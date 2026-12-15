@@ -393,6 +393,13 @@
   startsWith(entry, "UniProtKB")
 }
 
+# Whether UniProt answered with an inactive (deleted) entry. Called only for an
+# id exists() reported absent. A 200 answer is then an entry UniProt knows that
+# is no longer active; a 404 is an unknown accession.
+.uniprot_inactive <- function(status, body) {
+  status == 200
+}
+
 # A UniProt secondary accession resolves to the entry of its primary accession,
 # so an active entry whose primaryAccession differs from the requested id is not
 # current; the primary accession is the suggestion. A body with no
@@ -649,7 +656,10 @@
 # from a status and body, and names the minimal body to persist. A resolver is
 # selected by source$remote$resolver and names its cache and fixture subtree.
 # An optional successor_kind(id, successor) names the suggestion kind of a
-# successor; without it the kind is "replaced".
+# successor; without it the kind is "replaced". An optional inactive(status,
+# body) decides, for an id exists() reported absent, whether the source still
+# knows it as an inactive record (reason "not_current") and not as an unknown
+# id (reason "not_found"); without it the id is unknown.
 .remote_resolvers <- list(
   ols = list(
     name = "ols",
@@ -774,7 +784,8 @@
     species_ok = function(source, id, body, species) {
       .uniprot_species_ok(source, body, species)
     },
-    retired = .uniprot_retired
+    retired = .uniprot_retired,
+    inactive = .uniprot_inactive
   ),
   mutalyzer = list(
     name = "mutalyzer",
@@ -1305,7 +1316,8 @@
         valid = NA,
         suggestion = NULL,
         fetched_at = .utc_stamp(),
-        error = out$error
+        error = out$error,
+        reason = NA_character_
       ))
     }
     resp <- out$resp
@@ -1326,37 +1338,48 @@
       path
     )
   }
+  verdict <- .remote_verdict(resolver, source, id, resp, exists, species)
+  verdict$fetched_at <- fetched_at
+  verdict$error <- NA_character_
+  verdict
+}
+
+# The verdict of one decided response, as list(valid, suggestion, reason). An
+# absent id is "species_mismatch" when its own prefix names another species
+# than the one asked for (Ensembl), which outranks "not_found"; else
+# "not_current" when the resolver's inactive() says the source still knows it,
+# else "not_found". An id that exists is "species_mismatch" when the resolver's
+# species check fails (before retirement, so a secondary accession of another
+# organism gets no suggestion), "not_current" when it is retired, with or
+# without a successor, and valid otherwise. Mirrors _verdict() in the Python
+# package; a cached response gives the same reason as a fresh one.
+.remote_verdict <- function(resolver, source, id, resp, exists, species) {
+  invalid <- function(reason, suggestion = NULL) {
+    list(valid = FALSE, suggestion = suggestion, reason = reason)
+  }
   if (!isTRUE(exists)) {
-    return(list(
-      valid = FALSE,
-      suggestion = NULL,
-      fetched_at = fetched_at,
-      error = NA_character_
-    ))
+    if (!.species_ok(source, id, species)) {
+      return(invalid("species_mismatch"))
+    }
+    if (.resolver_inactive(resolver, resp$status, resp$body)) {
+      return(invalid("not_current"))
+    }
+    return(invalid("not_found"))
   }
   if (!isTRUE(resolver$species_ok(source, id, resp$body, species))) {
-    return(list(
-      valid = FALSE,
-      suggestion = NULL,
-      fetched_at = fetched_at,
-      error = NA_character_
-    ))
+    return(invalid("species_mismatch"))
   }
   ret <- resolver$retired(source, id, resp$body)
   if (isTRUE(ret$retired)) {
-    return(list(
-      valid = FALSE,
-      suggestion = ret$successor,
-      fetched_at = fetched_at,
-      error = NA_character_
-    ))
+    return(invalid("not_current", ret$successor))
   }
-  list(
-    valid = TRUE,
-    suggestion = NULL,
-    fetched_at = fetched_at,
-    error = NA_character_
-  )
+  list(valid = TRUE, suggestion = NULL, reason = NA_character_)
+}
+
+# Whether a resolver says an absent id is an inactive record it still knows.
+# FALSE for a resolver with no inactive() hook.
+.resolver_inactive <- function(resolver, status, body) {
+  is.function(resolver$inactive) && isTRUE(resolver$inactive(status, body))
 }
 
 # Whether an id already has a fresh (not stale, per BIOBOUNCER_REMOTE_TTL) cache
@@ -1466,11 +1489,12 @@
 }
 
 # Batch a resolver over a set of ids, returning a named list of the per-id
-# list(valid, suggestion, fetched_at, error) results. valid is TRUE only when the
-# id exists, is current, and matches the requested species, and NA when the
-# lookup could not be decided under on_error = "indeterminate". suggestion is a
-# retired id's successor or NULL; fetched_at is when its response was retrieved;
-# error is the reason an undecided lookup failed, else NA.
+# list(valid, suggestion, reason, fetched_at, error) results. valid is TRUE only
+# when the id exists, is current, and matches the requested species, and NA when
+# the lookup could not be decided under on_error = "indeterminate". suggestion
+# is a retired id's successor or NULL; reason is why an invalid id failed (see
+# .remote_verdict()), else NA; fetched_at is when its response was retrieved;
+# error is the failure message of an undecided lookup, else NA.
 .resolve_ids <- function(
   resolver,
   source,
@@ -1541,6 +1565,12 @@
 # timestamp, NA where nothing was fetched. refresh skips any cached response and
 # refetches. Under on_error = "indeterminate" a well-formed id whose lookup
 # could not complete is NA with the failure in error.
+#
+# The reason of an input with whitespace, or one that fails the pattern, is
+# "wrong_prefix" or "malformed" whatever its repair's lookup gives. A
+# well-formed input takes the reason of its own lookup (see .remote_verdict()),
+# except that a successor of kind "format" (a genenames case answer) makes it
+# "malformed".
 .remote_verdicts <- function(
   source,
   x,
@@ -1565,9 +1595,12 @@
     normalized = rep(NA_character_, m),
     suggestion = rep(NA_character_, m),
     kind = rep(NA_character_, m),
+    reason = rep(NA_character_, m),
     version = rep(NA_character_, m),
     error = rep(NA_character_, m)
   )
+  shaped <- p$plan != "id"
+  v$reason[shaped] <- .malformed_reason(source, uniq[shaped])
   for (j in seq_len(m)) {
     if (p$plan[j] == "none") {
       next
@@ -1583,9 +1616,17 @@
       } else if (isTRUE(res$valid)) {
         v$valid[j] <- TRUE
         v$normalized[j] <- p$form[j]
-      } else if (!is.null(successor)) {
-        v$suggestion[j] <- successor
-        v$kind[j] <- .successor_kind(resolver, p$lookup[j], successor)
+      } else {
+        v$reason[j] <- res$reason
+        if (!is.null(successor)) {
+          v$suggestion[j] <- successor
+          v$kind[j] <- .successor_kind(resolver, p$lookup[j], successor)
+          # A case answer (kind "format") means the id was written in the
+          # wrong case, which outranks the lookup's own reason.
+          if (identical(v$kind[j], "format")) {
+            v$reason[j] <- "malformed"
+          }
+        }
       }
     } else if (is.na(res$error) && isTRUE(res$valid)) {
       # A malformed input is invalid regardless. Its repair is suggested when it

@@ -233,8 +233,8 @@ is_valid_id(
 A lookup raises an error when the service cannot be reached, when it answers
 with a rate limit or a server error, or when its reply lacks the field the
 verdict reads. The result in those cases is never `FALSE`. With
-`on_error = "indeterminate"`, `check_id()` leaves that id `NA` with the reason
-in the `error` column and checks the rest.
+`on_error = "indeterminate"`, `check_id()` leaves that id `NA` with the
+failure message in the `error` column and checks the rest.
 
 ## Check that gnomAD has observed a variant
 

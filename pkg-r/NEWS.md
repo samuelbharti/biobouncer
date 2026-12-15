@@ -6,9 +6,9 @@
   UniProt secondary accession is `FALSE` with the primary accession as the
   suggestion. A withdrawn dbSNP rsID is `FALSE`.
 * A 200 response that lacks the field a verdict reads, such as an outage page,
-  now raises `biobouncer_error_remote`, or gives `NA` with the reason in `error`
-  under `on_error = "indeterminate"`. It is never cached. It used to count as
-  absent, and that answer stayed in the cache.
+  now raises `biobouncer_error_remote`, or gives `NA` with the failure message in
+  `error` under `on_error = "indeterminate"`. It is never cached. It used to
+  count as absent, and that answer stayed in the cache.
 * Remote cache file names carry a hash of the exact id, so two ids that differ
   only in punctuation or case no longer share one answer. Answers cached by an
   earlier version are fetched again once. `cli (>= 3.6.0)` is now required.
@@ -52,6 +52,15 @@
   of `report_id()` leaves out `"nearest"` suggestions, and `synthesize_ids()`
   sorts a value whose only suggestion is `"nearest"` as invalid and returns a
   `suggestion_kind` column.
+* Every invalid value says why in a `reason` column, after `suggestion_kind`:
+  `"wrong_prefix"` (a CURIE of another source, such as `GO:0006915` checked
+  against `mondo`), `"malformed"` (not the source's shape, including
+  surrounding whitespace and anything a `"format"` suggestion fixes),
+  `"species_mismatch"`, `"not_current"` (retired, obsolete, merged, secondary,
+  withdrawn, an inactive UniProt entry, or an HGNC previous or alias symbol), or
+  `"not_found"` (absent from the snapshot or the source). When several apply,
+  the first in that list wins. `reason` is `NA` for a valid, missing, or
+  indeterminate value, and `synthesize_ids()` returns it too.
 * Cache mode with no `version` reads the source's pinned snapshot, else the
   newest one `biobouncer_pull()` downloaded. It no longer falls back to the
   bundled `"sample"`: with nothing else installed it raises

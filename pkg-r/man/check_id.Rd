@@ -53,20 +53,42 @@ by the offline modes.}
 
 \item{on_error}{How a per-id remote failure is handled. \code{"raise"} (the
 default) lets the failure unwind the whole call. \code{"indeterminate"} leaves
-just that id \code{NA} with the reason in its \code{error} column and checks the rest
-of the batch, so one unreachable id does not lose the others. Ignored by the
-offline modes.}
+just that id \code{NA} with the failure message in its \code{error} column and checks
+the rest of the batch, so one unreachable id does not lose the others.
+Ignored by the offline modes.}
 }
 \value{
 A \link[tibble:tibble]{tibble} with one row per element of \code{x} and the
 columns \code{input}, \code{valid}, \code{normalized}, \code{suggestion}, \code{suggestion_kind},
-\code{source_db}, \code{version}, \code{species}, \code{how}, and \code{error}. \code{suggestion_kind}
-says where a suggestion came from, and is \code{NA} exactly when \code{suggestion} is
-\code{NA}: \code{"format"} for the same id written differently (case, padding,
-prefix, whitespace, underscore or IRI form), \code{"replaced"} for the successor
-of a retired or merged id, \code{"alias"} for the approved symbol of an alias,
-and \code{"nearest"} for an edit-distance guess, which \code{\link[=repair_id]{repair_id()}} applies only
-with \code{fuzzy = TRUE}.
+\code{reason}, \code{source_db}, \code{version}, \code{species}, \code{how}, and \code{error}.
+\code{suggestion_kind} says where a suggestion came from, and is \code{NA} exactly
+when \code{suggestion} is \code{NA}: \code{"format"} for the same id written differently
+(case, padding, prefix, whitespace, underscore or IRI form), \code{"replaced"}
+for the successor of a retired or merged id, \code{"alias"} for the approved
+symbol of an alias, and \code{"nearest"} for an edit-distance guess, which
+\code{\link[=repair_id]{repair_id()}} applies only with \code{fuzzy = TRUE}.
+
+\code{reason} says why an invalid value failed, and is \code{NA} for a valid,
+missing, or indeterminate one. When several codes apply, the first in this
+list wins:
+\itemize{
+\item \code{"wrong_prefix"}: a CURIE whose prefix belongs to another source, such
+as \code{"GO:0006915"} checked against \code{"mondo"}. Only a source with a CURIE
+prefix gives it.
+\item \code{"malformed"}: not the source's shape, including surrounding whitespace,
+an empty value, and anything a \code{"format"} suggestion fixes, such as
+\code{"tp53"} in HGNC cache mode.
+\item \code{"species_mismatch"}: a well-formed id of another species than
+\code{species}.
+\item \code{"not_current"}: known to the source but not a current id: retired,
+obsolete, merged, secondary, withdrawn, an inactive UniProt entry, or an
+HGNC previous or alias symbol.
+\item \code{"not_found"}: well formed, but absent from the snapshot or the source. A
+\code{"nearest"} suggestion keeps this reason.
+}
+
+Pattern mode gives only the first three. Existence mode gives the reason
+of the mode that answered.
 }
 \description{
 Validate a vector of identifiers against a source. \code{pattern} mode checks that

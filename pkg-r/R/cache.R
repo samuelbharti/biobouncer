@@ -292,18 +292,20 @@
 # Cache-mode verdicts for a whole vector at once. Each distinct input is checked
 # once and its verdict fanned back out in input order. An input with leading or
 # trailing whitespace is invalid; its suggestion follows the trimmed value (see
-# .trim_verdicts()). Returns list(valid, normalized, suggestion, kind).
+# .trim_verdicts()). Returns list(valid, normalized, suggestion, kind, reason).
 .cache_verdicts <- function(source, x, is_na, ids, retired = .empty_retired()) {
   uniq <- unique(x[!is_na])
-  v <- .trim_verdicts(uniq, function(s) .cache_core(source, s, ids, retired))
+  v <- .trim_verdicts(source, uniq, function(s) {
+    .cache_core(source, s, ids, retired)
+  })
   .fan_out(x, is_na, uniq, v)
 }
 
 # Cache-mode verdicts for distinct values with no surrounding whitespace. A
 # well-formed id (one-letter HGVS included) whose base id is in the id set is
 # valid, and its normalized form is the form given. Any other value is invalid
-# with the suggestion from .cache_suggestions(), which reads the base id of a
-# well-formed value and the value itself otherwise.
+# with the suggestion and reason from .cache_suggestions(), which reads the
+# base id of a well-formed value and the value itself otherwise.
 .cache_core <- function(source, s, ids, retired) {
   canonical <- .canonical_form(source, s)
   wellformed <- !is.na(canonical)
@@ -314,6 +316,7 @@
   normalized[valid] <- canonical[valid]
   suggestion <- rep(NA_character_, length(s))
   kind <- rep(NA_character_, length(s))
+  reason <- rep(NA_character_, length(s))
   open <- !valid
   if (any(open)) {
     sg <- .cache_suggestions(
@@ -325,12 +328,14 @@
     )
     suggestion[open] <- sg$suggestion
     kind[open] <- sg$kind
+    reason[open] <- sg$reason
   }
   list(
     valid = valid,
     normalized = normalized,
     suggestion = suggestion,
-    kind = kind
+    kind = kind,
+    reason = reason
   )
 }
 
@@ -362,11 +367,17 @@
 #      kind is "alias" when every such key is an alias, else "replaced".
 #   4. The nearest id by edit distance, when the source has a fuzzy config. A
 #      guess equal to x ignoring case is kind "format", any other "nearest".
-# Returns list(suggestion, kind). Mirrors cache_check() in the Python package.
+# The reason of a malformed x is "wrong_prefix" or "malformed" whatever the
+# suggestion. A well-formed x is "not_current" when rule 1 or 3 matches,
+# "malformed" when its only suggestion is a case fix (rule 4, kind "format"),
+# and "not_found" otherwise, with or without a "nearest" guess. Returns
+# list(suggestion, kind, reason). Mirrors cache_check() in the Python package.
 .cache_suggestions <- function(source, x, wellformed, ids, retired) {
   out <- rep(NA_character_, length(x))
   kind <- rep(NA_character_, length(x))
   done <- rep(FALSE, length(x))
+  reason <- rep("not_found", length(x))
+  reason[!wellformed] <- .malformed_reason(source, x[!wellformed])
   keys <- names(retired)
   if (is.null(keys)) {
     keys <- character(0)
@@ -381,6 +392,7 @@
   out[hit] <- .successor_or_na(retired[at[hit]])
   kind[hit] <- .retired_kind(x[hit], out[hit], aliases)
   done[hit] <- TRUE
+  reason[hit & wellformed] <- "not_current"
 
   fix <- .suggest_many(source, ifelse(done | wellformed, NA_character_, x))
   fix_key <- .base_id(source, fix)
@@ -426,6 +438,8 @@
         "replaced"
       )
       done[open[found]] <- TRUE
+      matched <- open[found]
+      reason[matched[wellformed[matched]]] <- "not_current"
     }
   }
 
@@ -438,8 +452,12 @@
       NA_character_,
       ifelse(tolower(guess) == tolower(x[rest]), "format", "nearest")
     )
+    # A case fix of a well-formed id makes it "malformed", which outranks
+    # "not_found".
+    case_fix <- rest[kind[rest] %in% "format" & wellformed[rest]]
+    reason[case_fix] <- "malformed"
   }
-  list(suggestion = out, kind = kind)
+  list(suggestion = out, kind = kind, reason = reason)
 }
 
 #' Snapshot cache directory

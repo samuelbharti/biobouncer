@@ -66,8 +66,8 @@ is_valid_id("P04637", source_db = "uniprot")
 ```
 
 `check_id()` returns a tibble with one row per input and the columns `input`,
-`valid`, `normalized`, `suggestion`, `suggestion_kind`, `source_db`, `version`,
-`species`, `how` (the mode that gave the answer), and `error` (the reason a
+`valid`, `normalized`, `suggestion`, `suggestion_kind`, `reason`, `source_db`,
+`version`, `species`, `how` (the mode that gave the answer), and `error` (why a
 remote check was left indeterminate, else `NA`).
 
 `suggestion_kind` says what the suggestion is. `format` is the same id in its
@@ -75,6 +75,11 @@ canonical form, `replaced` the successor of a retired id, and `alias` the
 approved symbol for an HGNC alias. `repair_id()` applies these three. `nearest`
 is an edit-distance guess, which `repair_id()` applies only with
 `fuzzy = TRUE`.
+
+`reason` says why a value is invalid: `wrong_prefix` (another source's CURIE,
+such as `GO:0006915` in a `mondo` column), `malformed`, `species_mismatch`,
+`not_current` (retired, obsolete, or a previous symbol), or `not_found`. A
+valid or missing value has no reason.
 
 In `cache` mode with no `version`, the check reads the source's pinned snapshot
 or the newest one `biobouncer_pull()` downloaded. It never falls back to the
