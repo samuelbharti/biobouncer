@@ -130,6 +130,7 @@ def _row(source_db: str, value, how: str, version: str | None) -> dict:
         "normalized": result.normalized,
         "suggestion": result.suggestion,
         "suggestion_kind": result.suggestion_kind,
+        "reason": result.reason,
     }
 
 
@@ -219,8 +220,8 @@ def synthesize(
     Returns:
         A list of row dicts, woven so the categories are interleaved. Each row has
         ``input``, ``category`` (``"valid"``, ``"repairable"``, ``"invalid"``, or
-        ``"missing"``), and the ``valid``, ``normalized``, ``suggestion``, and
-        ``suggestion_kind`` the checker returned for that input. A
+        ``"missing"``), and the ``valid``, ``normalized``, ``suggestion``,
+        ``suggestion_kind``, and ``reason`` the checker returned for that input. A
         ``"repairable"`` row is one ``Report.repair()`` fixes by default, so an
         input whose only suggestion is an edit-distance guess is
         ``"invalid"``. Categories a source cannot produce are absent.

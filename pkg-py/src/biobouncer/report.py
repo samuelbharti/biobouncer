@@ -29,6 +29,7 @@ _FRAME_COLUMNS = (
     "normalized",
     "suggestion",
     "suggestion_kind",
+    "reason",
     "error",
 )
 
@@ -111,11 +112,12 @@ class Report:
         """Return a native data frame of the per-row verdicts.
 
         The frame has the columns ``input``, ``valid``, ``normalized``,
-        ``suggestion``, ``suggestion_kind``, and ``error`` (the reason a remote
-        check was left indeterminate, else null). It comes back on the same backend as the column
-        passed to ``report`` (pandas, polars, or pyarrow); a report built from a
-        plain list defaults to pandas. Pass ``backend`` to force one. Requires
-        narwhals.
+        ``suggestion``, ``suggestion_kind``, ``reason`` (why an invalid value is
+        invalid, see :class:`Result`), and ``error`` (why a remote check was
+        left indeterminate, else null). It comes back on the same backend as the
+        column passed to ``report`` (pandas, polars, or pyarrow); a report built
+        from a plain list defaults to pandas. Pass ``backend`` to force one.
+        Requires narwhals.
         """
         nw = _require_narwhals()
         target = backend if backend is not None else self._backend

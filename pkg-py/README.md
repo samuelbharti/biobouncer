@@ -60,17 +60,22 @@ r.repair()  # substitute the repairable values, leave everything else alone
 # ['MONDO:0005148', 'MONDO:0005148', 'NOTANID', None]
 
 r.to_frame()  # a verdict table (pandas, polars, or pyarrow via narwhals)
-#            input  valid     normalized     suggestion suggestion_kind error
-# 0  MONDO:0005148   True  MONDO:0005148            NaN             NaN  None
-# 1     mondo:5148  False            NaN  MONDO:0005148          format  None
-# 2        NOTANID  False            NaN            NaN             NaN  None
-# 3            NaN   None            NaN            NaN             NaN  None
+#            input  valid     normalized     suggestion suggestion_kind     reason error
+# 0  MONDO:0005148   True  MONDO:0005148            NaN             NaN        NaN  None
+# 1     mondo:5148  False            NaN  MONDO:0005148          format  malformed  None
+# 2        NOTANID  False            NaN            NaN             NaN  malformed  None
+# 3            NaN   None            NaN            NaN             NaN        NaN  None
 ```
 
 `suggestion_kind` names the kind of correction. `format` is the same id in its
 canonical form, `replaced` the successor of a retired id, and `alias` the
 approved symbol for an HGNC alias. `repair()` applies these three. `nearest` is
 an edit-distance guess, which `repair()` applies only with `fuzzy=True`.
+
+`reason` says why a value is invalid: `wrong_prefix` (another source's CURIE,
+such as `GO:0006915` in a `mondo` column), `malformed`, `species_mismatch`,
+`not_current` (retired, obsolete, or a previous symbol), or `not_found`. A
+valid or missing value has no reason.
 
 Checks run in four modes: `pattern` (offline shape), `cache` (offline existence
 against a pinned snapshot), `remote` (live existence against the source API), and

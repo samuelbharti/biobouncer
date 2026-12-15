@@ -44,9 +44,11 @@ def test_to_frame_defaults_to_pandas_for_a_list():
         "normalized",
         "suggestion",
         "suggestion_kind",
+        "reason",
         "error",
     ]
     assert frame["suggestion"].iloc[1] == "KMT2A"
+    assert frame["reason"].iloc[1] == "not_current"
     assert bool(frame["valid"].iloc[0]) is True
 
 

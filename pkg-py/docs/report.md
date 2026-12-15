@@ -26,12 +26,18 @@ symbol is `KMT2A`. `notagene` is invalid with no fix. `None` is missing, not a f
 
 ```python
 rep.to_frame()
-#       input  valid normalized suggestion suggestion_kind error
-# 0      TP53   True       TP53        NaN             NaN  None
-# 1       MLL  False        NaN      KMT2A        replaced  None
-# 2  notagene  False        NaN        NaN             NaN  None
-# 3       NaN   None        NaN        NaN             NaN  None
+#       input  valid normalized suggestion suggestion_kind       reason error
+# 0      TP53   True       TP53        NaN             NaN          NaN  None
+# 1       MLL  False        NaN      KMT2A        replaced  not_current  None
+# 2  notagene  False        NaN        NaN             NaN    not_found  None
+# 3       NaN   None        NaN        NaN             NaN          NaN  None
 ```
+
+`reason` says why a value failed. `MLL` is `not_current`: HGNC knows it, but as
+a previous symbol. `notagene` is `not_found`: it has the shape of a symbol, but
+no approved or previous symbol matches. The other codes are `wrong_prefix`,
+`malformed`, and `species_mismatch`; the [guide](guide.md#reasons) lists them
+all.
 
 ## Repair what you can
 
@@ -53,12 +59,12 @@ symbol it can be a different gene. Pass `fuzzy=True` to apply it as well.
 ```python
 rep = bg.report(["TP53", "MLL", "ERBB1", "TP52", "tp53"], "hgnc", how="cache")
 rep.to_frame()
-#    input  valid normalized suggestion suggestion_kind error
-# 0   TP53   True       TP53        NaN             NaN  None
-# 1    MLL  False        NaN      KMT2A        replaced  None
-# 2  ERBB1  False        NaN       EGFR           alias  None
-# 3   TP52  False        NaN       TP53         nearest  None
-# 4   tp53  False        NaN       TP53          format  None
+#    input  valid normalized suggestion suggestion_kind       reason error
+# 0   TP53   True       TP53        NaN             NaN          NaN  None
+# 1    MLL  False        NaN      KMT2A        replaced  not_current  None
+# 2  ERBB1  False        NaN       EGFR           alias  not_current  None
+# 3   TP52  False        NaN       TP53         nearest    not_found  None
+# 4   tp53  False        NaN       TP53          format    malformed  None
 
 rep.repair()
 # ['TP53', 'KMT2A', 'EGFR', 'TP52', 'TP53']

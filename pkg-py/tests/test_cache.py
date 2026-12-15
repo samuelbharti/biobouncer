@@ -142,6 +142,8 @@ def test_retired_id_with_no_successor_gets_no_suggestion(tmp_path):
     _install(tmp_path, "hgnc", "t1", ["TP53", "TP63"], {"TP52": ""})
     res = biobouncer.check_id("TP52", "hgnc", how="cache", version="t1")[0]
     assert (res.valid, res.suggestion) == (False, None)
+    # A retired id is not current even when it has no successor.
+    assert res.reason == "not_current"
     # Without the retired entry the fuzzy match would suggest TP53.
     guess = biobouncer.check_id("TP51", "hgnc", how="cache", version="t1")[0]
     assert guess.suggestion == "TP53"
@@ -189,16 +191,23 @@ def test_case_insensitive_retired_match_needs_the_source_flag():
         )
 
     snapshot = Snapshot(frozenset({"KMT2A"}), {"MLL": "KMT2A"})
-    assert cache_check(_source(None), "mll", snapshot) == (False, None, None, None)
+    assert cache_check(_source(None), "mll", snapshot) == (
+        False,
+        None,
+        None,
+        None,
+        "not_found",
+    )
     flagged = _source({"case_insensitive": True})
     assert cache_check(flagged, "mll", snapshot) == (
         False,
         None,
         "KMT2A",
         "replaced",
+        "not_current",
     )
     aliased = Snapshot(frozenset({"KMT2A"}), {"MLL": "KMT2A"}, frozenset({"MLL"}))
-    assert cache_check(flagged, "mll", aliased)[2:] == ("KMT2A", "alias")
+    assert cache_check(flagged, "mll", aliased)[2:] == ("KMT2A", "alias", "not_current")
 
 
 def test_default_version_uses_natural_order(tmp_path):

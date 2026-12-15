@@ -20,6 +20,7 @@ def _result(input_, valid, suggestion=None, error=None, kind=None):
         normalized=input_ if valid else None,
         suggestion=suggestion,
         suggestion_kind=kind if kind else ("format" if suggestion else None),
+        reason="malformed" if valid is False else None,
         source_db="mondo",
         version=None,
         species=None,

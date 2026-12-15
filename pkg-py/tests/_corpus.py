@@ -24,7 +24,8 @@ def assert_case(case, **extra):
     ``expect.raises`` names an error the call raises instead of returning.
     ``expect.warning`` names a warning the call gives exactly once. ``how``,
     ``species``, and ``version`` in ``expect`` are compared with the result when
-    present. ``suggestion_kind`` is always compared; absent means None.
+    present. ``suggestion_kind`` and ``reason`` are always compared; absent
+    means None.
     """
     expect = case["expect"]
     kwargs = {
@@ -50,6 +51,7 @@ def assert_case(case, **extra):
     assert result.normalized == expect.get("normalized")
     assert result.suggestion == expect.get("suggestion")
     assert result.suggestion_kind == expect.get("suggestion_kind")
+    assert result.reason == expect.get("reason")
     for key in ("how", "species", "version"):
         if key in expect:
             assert getattr(result, key) == expect[key]

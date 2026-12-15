@@ -15,20 +15,23 @@ biobouncer --version
 ```console
 $ biobouncer check --source mondo MONDO:0005148 mondo:5148 GO:0006915
 ok    MONDO:0005148
-FAIL  mondo:5148  did you mean MONDO:0005148? (format)
-FAIL  GO:0006915
+FAIL  mondo:5148  malformed; did you mean MONDO:0005148? (format)
+FAIL  GO:0006915  wrong_prefix
 ```
 
-The word in brackets is the suggestion's kind: `format` (the same id in its
-canonical form), `replaced` (the successor of a retired id), `alias` (the
-approved symbol for an HGNC alias), or `nearest` (an edit-distance guess, which
-may be a different id).
+A failed id is followed by its reason: `wrong_prefix` (a CURIE of another
+source), `malformed` (not the source's shape), `species_mismatch`,
+`not_current` (retired, obsolete, or a previous symbol), or `not_found` (absent
+from the snapshot or the source). The word in brackets is the suggestion's kind:
+`format` (the same id in its canonical form), `replaced` (the successor of a
+retired id), `alias` (the approved symbol for an HGNC alias), or `nearest` (an
+edit-distance guess, which may be a different id).
 
 The exit code is `0` when every input is valid, `1` when any input is invalid,
 `2` on a usage error such as an unknown source or an input file that cannot be
 read, and `3` when a remote check cannot reach the source API or cannot read its
 answer. A remote id that cannot be checked does not sink the whole run: it
-prints as `ERR` with the reason, the ids that could be checked still print their
+prints as `ERR` with the error message, the ids that could be checked still print their
 verdicts, and the run exits `3`. That makes it usable as a gate:
 
 ```bash
@@ -76,9 +79,9 @@ and `--invalid-only` to print only the failures.
 
 ```console
 $ biobouncer check --source uniprot --format tsv -q P04637 p04637
-input   valid   normalized      suggestion      suggestion_kind error
+input   valid   normalized      suggestion      suggestion_kind reason  error
 P04637  true    P04637
-p04637  false           P04637  format
+p04637  false           P04637  format  malformed
 ```
 
 The `error` column and, in the JSON output, an `indeterminate` count carry the
@@ -86,7 +89,7 @@ ids a remote check could not reach.
 
 The JSON output is a versioned envelope: a `schema_version`, a `summary` with the
 counts over the whole batch, and a `results` list with one object per id carrying
-every field, including `version` and `species`.
+every field, including `reason`, `version`, and `species`.
 
 ```bash
 biobouncer check --source mondo --format json mondo:5148 | jq '.results[0].suggestion'

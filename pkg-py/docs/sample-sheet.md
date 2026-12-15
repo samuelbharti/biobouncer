@@ -81,6 +81,7 @@ for col, rep in reports.items():
                     "input": result.input,
                     "suggestion": result.suggestion,
                     "kind": result.suggestion_kind,
+                    "reason": result.reason,
                 }
             )
 issues = pd.DataFrame(rows)
@@ -88,18 +89,20 @@ print(issues.to_string(index=False))
 ```
 
 ```text
-sample_id    column       input     suggestion   kind
-      S02    tissue uberon:2107 UBERON:0002107 format
-      S06    tissue        lung            NaN    NaN
-      S03   disease  mondo:4975  MONDO:0004975 format
-      S04 cell_type  CL_0000540     CL:0000540 format
-      S03 phenotype     hp:1250     HP:0001250 format
+sample_id    column       input     suggestion   kind    reason
+      S02    tissue uberon:2107 UBERON:0002107 format malformed
+      S06    tissue        lung            NaN    NaN malformed
+      S03   disease  mondo:4975  MONDO:0004975 format malformed
+      S04 cell_type  CL_0000540     CL:0000540 format malformed
+      S03 phenotype     hp:1250     HP:0001250 format malformed
 ```
 
 Three values have a lowercase prefix and missing zero padding, and `CL_0000540`
 uses the underscore form of the CURIE. Their fix is certain, so the suggestion
 is the canonical form and its kind is `format`. One has no fix: `lung` is a
-free-text label, not a term, so it needs a person.
+free-text label, not a term, so it needs a person. All five are `malformed`:
+the shape pass judges only the shape. A term that has the right shape but is
+retired shows up in the existence pass below.
 
 ## Repair what has a fix
 

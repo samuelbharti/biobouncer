@@ -59,6 +59,7 @@ def test_labels_are_self_consistent(source_db):
         assert row["normalized"] == result.normalized
         assert row["suggestion"] == result.suggestion
         assert row["suggestion_kind"] == result.suggestion_kind
+        assert row["reason"] == result.reason
 
 
 @pytest.mark.parametrize("source_db", _SOURCES)
@@ -86,6 +87,7 @@ def test_reproduces_committed_fixture(source_db):
                 "normalized": row["normalized"],
                 "suggestion": row["suggestion"],
                 "suggestion_kind": row["suggestion_kind"],
+                "reason": row["reason"],
             },
         }
         for row in bb.synthesize(source_db)
@@ -128,6 +130,7 @@ def test_cache_labels_are_self_consistent(source_db):
         assert row["valid"] == result.valid
         assert row["suggestion"] == result.suggestion
         assert row["suggestion_kind"] == result.suggestion_kind
+        assert row["reason"] == result.reason
 
 
 @pytest.mark.parametrize("source_db", _CACHE_SOURCES)
@@ -144,6 +147,7 @@ def test_cache_reproduces_committed_fixture(source_db):
                 "normalized": row["normalized"],
                 "suggestion": row["suggestion"],
                 "suggestion_kind": row["suggestion_kind"],
+                "reason": row["reason"],
             },
         }
         for row in bb.synthesize(source_db, how="cache", version="sample")

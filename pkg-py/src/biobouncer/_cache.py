@@ -25,12 +25,16 @@ from ._fuzzy import fuzzy_index, fuzzy_suggest
 from ._pattern import (
     ALIAS,
     FORMAT,
+    MALFORMED,
     NEAREST,
+    NOT_CURRENT,
+    NOT_FOUND,
     REPLACED,
     Verdict,
     _suggest,
     base_id,
     canonical_form,
+    malformed_reason,
     matches,
     trim,
 )
@@ -427,16 +431,19 @@ def snapshot_set(source_db: str, version: str) -> frozenset[str]:
     return require_snapshot(source_db, version).ids
 
 
-def _fuzzy_fallback(source: Source, s: str, snapshot: Snapshot) -> Verdict:
+def _fuzzy_fallback(source: Source, s: str, snapshot: Snapshot, reason: str) -> Verdict:
     """The edit-distance suggestion, when the source configures ``suggest.fuzzy``.
 
     A suggestion that equals the input ignoring case is a case fix, so its kind
-    is ``"format"``; any other is ``"nearest"``.
+    is ``"format"``; any other is ``"nearest"``. ``reason`` is the input's shape
+    reason for a malformed input and ``"not_found"`` for a well-formed one. A
+    case fix of a well-formed input makes it ``"malformed"``, which outranks
+    ``"not_found"``.
     """
     suggest = source.suggest or {}
     cfg = suggest.get("fuzzy")
     if not cfg:
-        return False, None, None, None
+        return False, None, None, None, reason
     guess = fuzzy_suggest(
         s,
         snapshot.fuzzy_index(),
@@ -444,20 +451,22 @@ def _fuzzy_fallback(source: Source, s: str, snapshot: Snapshot) -> Verdict:
         bool(suggest.get("case_insensitive")),
     )
     if guess is None:
-        return False, None, None, None
-    return False, None, guess, FORMAT if guess.lower() == s.lower() else NEAREST
+        return False, None, None, None, reason
+    if guess.lower() == s.lower():
+        return False, None, guess, FORMAT, MALFORMED if reason == NOT_FOUND else reason
+    return False, None, guess, NEAREST, reason
 
 
-def _retired_verdict(snapshot: Snapshot, old: str) -> Verdict:
+def _retired_verdict(snapshot: Snapshot, old: str, reason: str) -> Verdict:
     """The verdict for a retired id: its successor and kind, or no suggestion."""
     successor = snapshot.retired[old]
     if not successor:
-        return False, None, None, None
-    return False, None, successor, snapshot.retired_kind(old)
+        return False, None, None, None, reason
+    return False, None, successor, snapshot.retired_kind(old), reason
 
 
 def cache_check(source: Source, s: str, snapshot: Snapshot) -> Verdict:
-    """Return ``(valid, normalized, suggestion, suggestion_kind)`` for one input.
+    """Return ``(valid, normalized, suggestion, suggestion_kind, reason)``.
 
     ``s`` is not missing. An input with leading or trailing whitespace is
     invalid; the trimmed value is checked, and its normalized form (when valid)
@@ -481,35 +490,44 @@ def cache_check(source: Source, s: str, snapshot: Snapshot) -> Verdict:
     suggests the approved spelling. It is not the id in the snapshot, so calling
     it valid would accept input the source does not define, and would stop an
     adapter flagging the cell.
+
+    The reason of an input with whitespace, or one that fails the pattern, is
+    ``"wrong_prefix"`` or ``"malformed"`` whatever the suggestion. A well-formed
+    input is ``"not_current"`` when rule 1 or 3 matches, ``"malformed"`` when
+    its only suggestion is a case fix (rule 4, kind ``"format"``), and
+    ``"not_found"`` otherwise, with or without a ``"nearest"`` guess.
     """
     trimmed = trim(s)
     if not trimmed:
         # A blank value has nothing to repair. Fuzzy matching would otherwise
         # offer any symbol within the edit distance of the empty string.
-        return False, None, None, None
+        return False, None, None, None, malformed_reason(source, s)
     if trimmed != s:
-        valid, normalized, suggestion, kind = cache_check(source, trimmed, snapshot)
+        valid, normalized, suggestion, kind, _ = cache_check(source, trimmed, snapshot)
+        reason = malformed_reason(source, s)
         if valid:
-            return False, None, normalized, FORMAT
-        return False, None, suggestion, kind
+            return False, None, normalized, FORMAT, reason
+        return False, None, suggestion, kind, reason
     canonical = canonical_form(source, s)
     retired = snapshot.retired
     if canonical is not None:
         key = base_id(source, canonical)
         if key in snapshot.ids:
-            return True, canonical, None, None
+            return True, canonical, None, None, None
         repair = None
+        reason = None
     else:
         key = s
         repair = _suggest(source, s)
+        reason = malformed_reason(source, s)
     if key in retired:
-        return _retired_verdict(snapshot, key)
+        return _retired_verdict(snapshot, key, reason or NOT_CURRENT)
     if repair is not None:
         repair_key = base_id(source, repair)
         if repair_key in snapshot.ids:
-            return False, None, repair, FORMAT
+            return False, None, repair, FORMAT, reason
         if repair_key in retired:
-            return _retired_verdict(snapshot, repair_key)
+            return _retired_verdict(snapshot, repair_key, reason)
     if (source.suggest or {}).get("case_insensitive"):
         spellings = snapshot.retired_folded().get(key.lower())
         if spellings is not None:
@@ -522,8 +540,8 @@ def cache_check(source: Source, s: str, snapshot: Snapshot) -> Verdict:
                         if all(old in snapshot.aliases for old in spellings)
                         else REPLACED
                     )
-                    return False, None, successor, kind
-    return _fuzzy_fallback(source, key, snapshot)
+                    return False, None, successor, kind, reason or NOT_CURRENT
+    return _fuzzy_fallback(source, key, snapshot, reason or NOT_FOUND)
 
 
 def _snapshot_rows(base, location: str) -> list[dict]:

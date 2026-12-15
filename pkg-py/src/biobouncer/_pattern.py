@@ -3,11 +3,19 @@
 The regexes live in the shared spec and use ASCII classes so that R (PCRE),
 Python (re), and JavaScript (RegExp) agree element for element.
 
-Every check returns ``(valid, normalized, suggestion, suggestion_kind)``. The
-kind says where a suggestion came from: ``"format"`` for the same id written
-differently, ``"replaced"`` for a retired id and its successor, ``"alias"`` for
-an alias of one approved symbol, and ``"nearest"`` for an edit-distance guess.
-Pattern mode only ever makes ``"format"`` suggestions.
+Every check returns ``(valid, normalized, suggestion, suggestion_kind,
+reason)``. The kind says where a suggestion came from: ``"format"`` for the same
+id written differently, ``"replaced"`` for a retired id and its successor,
+``"alias"`` for an alias of one approved symbol, and ``"nearest"`` for an
+edit-distance guess. Pattern mode only ever makes ``"format"`` suggestions.
+
+The reason says why an invalid input is invalid, and is None for a valid one.
+When several reasons apply, the first in ``REASONS`` wins: ``"wrong_prefix"``
+(a CURIE of another source), ``"malformed"`` (not the source's shape, including
+surrounding whitespace and anything a ``"format"`` suggestion fixes),
+``"species_mismatch"``, ``"not_current"`` (retired, obsolete, merged, secondary,
+withdrawn, or an alias), then ``"not_found"``. Pattern mode gives only the first
+three.
 """
 
 from __future__ import annotations
@@ -21,6 +29,14 @@ FORMAT = "format"
 REPLACED = "replaced"
 ALIAS = "alias"
 NEAREST = "nearest"
+
+WRONG_PREFIX = "wrong_prefix"
+MALFORMED = "malformed"
+SPECIES_MISMATCH = "species_mismatch"
+NOT_CURRENT = "not_current"
+NOT_FOUND = "not_found"
+# The reason codes in precedence order: when several apply, the first wins.
+REASONS = (WRONG_PREFIX, MALFORMED, SPECIES_MISMATCH, NOT_CURRENT, NOT_FOUND)
 
 _LOCAL_DIGITS = re.compile("[0-9]+")
 
@@ -37,7 +53,10 @@ WHITESPACE = (
     "\u2028\u2029\u202f\u205f\u3000\ufeff"
 )
 
-Verdict = tuple[bool, "str | None", "str | None", "str | None"]
+# The head of a CURIE: a letter, then letters, digits, dots, or hyphens.
+_CURIE_HEAD = re.compile("[A-Za-z][A-Za-z0-9.-]*")
+
+Verdict = tuple[bool, "str | None", "str | None", "str | None", "str | None"]
 
 
 @functools.lru_cache(maxsize=256)
@@ -161,6 +180,46 @@ def _curie_suggest(source: Source, s: str) -> str | None:
     return None
 
 
+def _foreign_prefix(source: Source, s: str) -> bool:
+    """Whether ``s`` is a CURIE whose prefix belongs to another source.
+
+    Only a source with a ``curie`` block reads prefixes. ``s`` is a trimmed input
+    that does not match the pattern. After one of ``iri_bases`` is removed, the
+    value splits at its first ``:`` (or, inside such an IRI, its first ``:`` or
+    ``_``, as an OBO PURL tail writes it). The part before is the prefix: a
+    letter, then letters, digits, dots, or hyphens. The part after is not empty
+    and does not start with ``/``, so an unlisted IRI such as
+    ``http://example.org/x`` is not read as the prefix ``http``. The input is a
+    foreign CURIE when that prefix is neither ``prefix`` nor one of
+    ``alt_prefixes``, ignoring case.
+    """
+    curie = source.curie
+    if not curie:
+        return False
+    rest, from_iri = _strip_iri(curie.get("iri_bases") or [], s)
+    cut = _first_separator(rest) if from_iri else rest.find(":")
+    if cut < 0:
+        return False
+    head, local = rest[:cut], rest[cut + 1 :]
+    if not local or local.startswith("/") or not _CURIE_HEAD.fullmatch(head):
+        return False
+    heads = {p.lower() for p in [curie["prefix"], *(curie.get("alt_prefixes") or [])]}
+    return head.lower() not in heads
+
+
+def malformed_reason(source: Source, s: str) -> str:
+    """The reason for an input that is not a well-formed id as given.
+
+    ``s`` has surrounding whitespace or does not match the pattern. The reason
+    is ``"wrong_prefix"`` when its trimmed value is a CURIE of another source,
+    else ``"malformed"``.
+    """
+    trimmed = trim(s)
+    if canonical_form(source, trimmed) is None and _foreign_prefix(source, trimmed):
+        return WRONG_PREFIX
+    return MALFORMED
+
+
 def _suggest(source: Source, s: str) -> str | None:
     """A format repair for an input that does not match the pattern, or None.
 
@@ -227,26 +286,31 @@ def _species_ok(source: Source, ident: str, species: str | None) -> bool:
 
 
 def check_one(source: Source, s: str, species: str | None = None) -> Verdict:
-    """Return ``(valid, normalized, suggestion, suggestion_kind)`` for one input.
+    """Return ``(valid, normalized, suggestion, suggestion_kind, reason)``.
 
     An input with leading or trailing whitespace is invalid. Its suggestion is
     the trimmed value when that is valid, or the trimmed value's own repair, and
-    its kind is ``"format"``.
+    its kind is ``"format"``. An input that does not match the pattern is
+    ``"wrong_prefix"`` or ``"malformed"`` (see ``malformed_reason``), and so is an
+    input with whitespace. A well-formed id of another species than the one
+    asked for is ``"species_mismatch"``.
     """
     trimmed = trim(s)
     if trimmed != s:
-        valid, normalized, suggestion, _ = check_one(source, trimmed, species)
+        valid, normalized, suggestion, _, _ = check_one(source, trimmed, species)
+        reason = malformed_reason(source, s)
         if valid:
-            return False, None, normalized, FORMAT
+            return False, None, normalized, FORMAT, reason
         if suggestion is not None:
-            return False, None, suggestion, FORMAT
-        return False, None, None, None
+            return False, None, suggestion, FORMAT, reason
+        return False, None, None, None, reason
     canonical = canonical_form(source, s)
     if canonical is not None:
         if _species_ok(source, canonical, species):
-            return True, canonical, None, None
-        return False, None, None, None
+            return True, canonical, None, None, None
+        return False, None, None, None, SPECIES_MISMATCH
+    reason = malformed_reason(source, s)
     candidate = _suggest(source, s)
     if candidate is not None and _species_ok(source, candidate, species):
-        return False, None, candidate, FORMAT
-    return False, None, None, None
+        return False, None, candidate, FORMAT, reason
+    return False, None, None, None, reason
