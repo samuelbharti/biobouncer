@@ -90,9 +90,9 @@ annotation tools such as biomaRt, ensembldb, or mygene.
   filter or repair a whole column.
 - **Species and versions.** `species` restricts a check to one organism for the
   sources that support it, and `version` picks the snapshot a `cache` check reads.
-- **Adapters.** `pandera`, `pydantic`, `great_expectations`, and `narwhals` in
-  Python, `shinyvalidate`, `checkmate`, and `assertr`/`validate`/`pointblank` in
-  R, and Standard Schema in JavaScript.
+- **Adapters.** `pandera`, `pydantic`, `great_expectations`, `narwhals`, and
+  `shiny_validate` in Python, `shinyvalidate`, `checkmate`, and
+  `assertr`/`validate`/`pointblank` in R, and Standard Schema in JavaScript.
 - **Command line.** The Python package installs a `biobouncer` command that
   validates ids from a file or a pipe and exits non-zero on any invalid input,
   for use in scripts and CI.
@@ -403,6 +403,17 @@ class Association(BaseModel):
 iv <- InputValidator$new()
 iv$add_rule("gene", sv_biobouncer(source_db = "hgnc", how = "cache", version = "sample"))
 iv$enable()
+```
+
+**shiny_validate (Python)**
+
+```python
+from shiny_validate import InputValidator
+from biobouncer.shiny import id_rule
+
+iv = InputValidator()
+iv.add_rule("gene", id_rule("hgnc", how="cache", version="sample"))
+iv.enable()
 ```
 
 **checkmate / assertr (R)**

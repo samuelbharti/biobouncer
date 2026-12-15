@@ -274,7 +274,8 @@ id indeterminate under `on_error="indeterminate"`.
 ## Framework adapters
 
 The adapters call the same checks as `check_id`, so they return the same
-verdicts. Install them with `pip install "biobouncer[adapters]"`.
+verdicts. Install the pandera and pydantic adapters with
+`pip install "biobouncer[adapters]"`. The Shiny rule needs no extra.
 
 ### pandera
 
@@ -328,6 +329,55 @@ whose message names the suggestion: `'mondo:5148' is not a valid mondo id; did
 you mean MONDO:0005148?`. `Id` takes `on_error` and `refresh` as well. Under
 `on_error="indeterminate"`, a value whose remote check could not complete fails
 with `'X' could not be checked against mondo: <error>`.
+
+### Shiny
+
+`biobouncer.shiny.id_rule` returns a validation rule for an input in a Shiny for
+Python app. The rule is a plain function for the `add_rule()` method of
+[shiny_validate](https://github.com/posit-dev/py-shiny-validate), the Python port
+of shinyvalidate, so biobouncer itself does not depend on Shiny.
+
+```python
+from shiny import App, render, req, ui
+from shiny_validate import InputValidator, check
+
+from biobouncer.shiny import id_rule
+
+app_ui = ui.page_fluid(
+    ui.input_text("disease", "MONDO id"),
+    ui.output_text("chosen"),
+)
+
+
+def server(input, output, session):
+    iv = InputValidator()
+    iv.add_rule("disease", check.required())
+    iv.add_rule("disease", id_rule("mondo"))
+    iv.enable()
+
+    @render.text
+    def chosen():
+        req(iv.is_valid())
+        return f"Disease: {input.disease()}"
+
+
+app = App(app_ui, server)
+```
+
+The rule returns `None` for a valid id. For an invalid one it returns the
+message that shiny_validate displays: `'mondo:5148' is not a valid mondo id; did
+you mean MONDO:0005148?`, or the fixed text passed as `message`. An empty input
+(`None` or `""`) passes the rule, which leaves `check.required()` to decide
+whether a value is needed. A value of only spaces fails, since
+`check.required()` counts it as filled in. A multiple-choice input gives a
+tuple, and the rule checks each value in it, skips empty ones, and names the
+first that fails.
+
+`id_rule` takes `on_error` and `refresh` as well. Under
+`on_error="indeterminate"`, a value whose remote check could not complete fails
+with `'X' could not be checked against mondo: <reason>`. Under the default
+`"raise"`, the rule raises the remote error, and shiny_validate shows its text
+as an unexpected error.
 
 ## Generating test data
 

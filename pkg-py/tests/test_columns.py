@@ -120,6 +120,24 @@ def test_pandera_flags_the_messy_column(source_db):
         schema.validate(pd.DataFrame({"id": _column(rows)}))
 
 
+def _assert_shiny_rule(rule, rows):
+    # The rule sees one cell at a time, as a Shiny input gives it: a message
+    # exactly when the cell is invalid, and None for a valid or empty cell.
+    for row in rows:
+        message = rule(row["input"])
+        if row["category"] in ("valid", "missing"):
+            assert message is None, row["input"]
+        else:
+            assert isinstance(message, str), row["input"]
+
+
+@pytest.mark.parametrize("source_db", _SOURCES)
+def test_shiny_rule_per_cell(source_db):
+    from biobouncer.shiny import id_rule
+
+    _assert_shiny_rule(id_rule(source_db), _rows(source_db))
+
+
 @pytest.mark.parametrize("source_db", _CACHE_SOURCES)
 def test_cache_report_summary_matches_categories(source_db):
     rows = _cache_rows(source_db)
@@ -175,3 +193,11 @@ def test_cache_narwhals_mask_over_the_column(source_db):
     )
     for row, passes in zip(rows, mask, strict=True):
         assert passes == (row["category"] not in ("repairable", "invalid"))
+
+
+@pytest.mark.parametrize("source_db", _CACHE_SOURCES)
+def test_cache_shiny_rule_per_cell(source_db):
+    from biobouncer.shiny import id_rule
+
+    rule = id_rule(source_db, how="cache", version="sample")
+    _assert_shiny_rule(rule, _cache_rows(source_db))

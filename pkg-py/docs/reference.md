@@ -67,7 +67,8 @@ returning `False`.
 ## Framework adapters
 
 The pandera and pydantic adapters install with `pip install "biobouncer[adapters]"`;
-the narwhals adapter with `pip install "biobouncer[narwhals]"`.
+the narwhals adapter with `pip install "biobouncer[narwhals]"`. The Shiny rule
+needs no extra.
 
 ::: biobouncer.checks.is_id
 
@@ -76,3 +77,5 @@ the narwhals adapter with `pip install "biobouncer[narwhals]"`.
 ::: biobouncer.narwhals.valid_id_mask
 
 ::: biobouncer.gx.ExpectColumnValuesToBeValidId
+
+::: biobouncer.shiny.id_rule
