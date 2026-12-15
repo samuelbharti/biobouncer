@@ -1,7 +1,7 @@
 # biobouncer
 
-biobouncer validates biological identifiers and inputs. It answers one question,
-"is this a valid identifier?", with the same verdict in Python, R, and
+biobouncer checks gene symbols, ontology terms, variant formats, and database
+identifiers, and gives the same verdict for the same input in Python, R, and
 JavaScript. The [R](https://www.samuelbharti.com/biobouncer/r/) and
 [JavaScript](https://www.samuelbharti.com/biobouncer/js/) packages have their
 own documentation sites.
@@ -46,9 +46,8 @@ a list. It preserves the order and length of the input.
 ## Rich results
 
 `check_id` returns a list of `Result` records, one per input, in the same order.
-Each record carries enough context to be self-describing: the verdict, the
-canonical form of a valid input, and a best-effort correction for an invalid but
-mappable one.
+Each record has the verdict, the canonical form of a valid input, and a
+best-effort correction for an invalid but mappable one.
 
 ```python
 for r in bg.check_id(["MONDO:0005148", "mondo:5148", "GO:0006915"], source_db="mondo"):
@@ -78,6 +77,6 @@ awareness, HGVS syntax, and the framework adapters, or jump to the
 
 ## Acknowledgements
 
-Barret Schloerke and Carson Sievert advise this work as thesis advisors.
+Barret Schloerke and Carson Sievert are the thesis advisors for this work.
 Posit Software, PBC funded early work on this package and holds copyright
 together with the author.

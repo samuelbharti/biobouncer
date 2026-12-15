@@ -1,20 +1,20 @@
 # biobouncer implementation plan
 
-A build plan for `biobouncer`, a cross-language (R + Python) validator for
-biological identifiers and inputs. This document is written to be handed to
-Claude Code (or any implementer): it fixes the architecture, the public API,
-and a phased task list with acceptance criteria. Read it top to bottom before
-writing code; each phase has a **Definition of Done**.
+A build plan for `biobouncer`, a cross-language validator for biological
+identifiers and inputs. This document is written for the implementer: it fixes
+the architecture, the public API, and a phased task list with acceptance
+criteria. Read it top to bottom before writing code; each phase has a
+**Definition of Done**.
 
-> **Status (2026-07):** Phases 0 through 7 are delivered. This document is kept as
+> **Status (2026-12):** Phases 0 through 7 are delivered. This document is kept as
 > the original design spec, for the architecture and the rationale. A few details
-> below describe the original intent and differ from the shipped code: the Python
+> below describe the original intent and differ from the shipped code. The Python
 > package uses flat modules (`core.py`, `_registry.py`, `_pattern.py`, `_cache.py`,
-> `_remote.py`), not the `modes/`/`resolvers/` layout in section 3; the source
-> schema uses `curie:`/`case:` blocks instead of the `normalize:` and
-> `default_version:` keys shown in section 5; and the Open Targets connector is
-> planned, not built. For the current, accurate source list and the modes each
-> source supports, run `source_info()` or read the package docs.
+> `_remote.py`), not the `modes/`/`resolvers/` layout in section 3. The sections
+> below name R and Python only; the JavaScript/TypeScript package in `pkg-js/`
+> reads the same shared spec and passes the same corpus. For the current source
+> list and the modes each source supports, run `source_info()` or read the
+> package docs.
 
 ---
 
@@ -35,9 +35,9 @@ writing code; each phase has a **Definition of Done**.
 **Non-goals (explicitly out of scope)**
 
 - **No Rust / no compiled core.** Pure R and pure Python. Vectorize instead.
-- Not an annotation/retrieval engine. We validate inputs; we do not replace
-  biomaRt, ensembldb, mygene, etc. `remote` mode may *call* such sources but
-  only to answer existence, not to return annotations.
+- Not an annotation/retrieval engine. biobouncer validates inputs and does not
+  replace biomaRt, ensembldb, mygene, etc. `remote` mode may *call* such sources
+  but only to answer existence, not to return annotations.
 - No reference-base or coordinate-level HGVS validation in v1 (grammar/syntax
   only; deeper HGVS checks are a later phase).
 
@@ -386,12 +386,13 @@ pip install "git+https://github.com/YOURORG/biobouncer.git#subdirectory=pkg-py"
 
 ## 11. Conventions (source for CLAUDE.md)
 
-- Pure R and pure Python. No Rust, no compiled extensions.
-- One monorepo; the R package is in `pkg-r/`, the Python package in `pkg-py/`.
+- Pure R, Python, and TypeScript. No Rust, no compiled extensions.
+- One monorepo; the R package is in `pkg-r/`, the Python package in `pkg-py/`,
+  the JavaScript package in `pkg-js/`.
 - Never hard-code a pattern outside `shared/sources/`.
-- Never edit a vendored copy (`pkg-r/inst/extdata/`, `pkg-py/src/biobouncer/_data/`)
-  by hand; edit `shared/` and re-run `tools/sync_shared.py`. CI drift check
-  enforces this.
+- Never edit a vendored copy (`pkg-r/inst/extdata/`, `pkg-py/src/biobouncer/_data/`,
+  `pkg-js/src/_data/`) by hand; edit `shared/` and re-run `tools/sync_shared.py`.
+  CI drift check enforces this.
 - Every extrinsic result carries its `version`/timestamp.
 - Adapters wrap the core classifier; never duplicate validation logic.
 - A source is "done" only with: source file + patterns cited + corpus cases +

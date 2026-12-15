@@ -1,5 +1,5 @@
-// The biobouncer demo in JavaScript. It runs the same story as the Python and R
-// notebooks, over the same messy data, so all three return the same answers.
+// The biobouncer demo in JavaScript. It runs the same seven steps as the Python
+// and R notebooks on the same data, and prints the same verdicts.
 //
 // Run it from the repo root after building the package:
 //   npm --prefix pkg-js run build && node demo/biobouncer_js.mjs
@@ -56,14 +56,14 @@ for (const s of snapshots().filter((row) => row.version === "sample").slice(0, 4
   console.log(`  ${s.source} @ ${s.version}: ${s.nIds} ids (${s.location})`);
 }
 
-// 3. pattern mode: is the string well-formed? --------------------------------
+// 3. pattern mode: the shape of the string -----------------------------------
 heading("3. pattern mode (offline shape check)");
 for (const id of ["MONDO:0005148", "mondo:5148", "MONDO:banana"]) {
   const r = checkId(id, "mondo", { how: "pattern" })[0];
   console.log(`  ${id.padEnd(16)} valid=${r.valid} suggestion=${r.suggestion ?? "-"}`);
 }
 
-// 4. cache mode: does the id exist? repair renamed and obsolete ids ----------
+// 4. cache mode: existence in a snapshot, and repair of renamed ids ----------
 heading("4. cache mode (offline existence + repair)");
 for (const [col, src] of [
   ["gene", "hgnc"],

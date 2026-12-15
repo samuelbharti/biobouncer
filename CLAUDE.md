@@ -3,7 +3,7 @@
 Conventions for anyone (human or agent) working in this repo. This is a short
 digest. `PLAN.md` has the full architecture and the phased task list.
 
-## What biobouncer is
+## Overview
 
 A cross-language validator for biological identifiers. One monorepo: the R
 package lives in `pkg-r/`, the Python package in `pkg-py/`, the

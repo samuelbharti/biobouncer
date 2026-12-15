@@ -11,9 +11,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/samuelbharti/biobouncer/blob/main/LICENSE)
 <!-- badges: end -->
 
-> A gate for biological inputs. Validate gene symbols, ontology terms, variant
-> formats, and database identifiers, the same way, with the same answer, in
-> **R**, **Python**, and **JavaScript**.
+> biobouncer checks gene symbols, ontology terms, variant formats, and database
+> identifiers, and gives the same verdict for the same input in **R**,
+> **Python**, and **JavaScript**.
 
 <p align="center">
   <img src="docs-hub/assets/overview.svg" width="820"
@@ -70,49 +70,40 @@ targets and the async entry points.
 ## Motivation
 
 If you build analyses or Shiny/Dash apps in computational biology, you keep
-rewriting the same checks: *is this a real gene symbol? a well-formed MONDO id?
-a valid HGVS string? a UniProt accession that actually exists?* Those checks end
-up scattered across projects as ad-hoc regexes and utility functions, and the R
+rewriting the same checks: whether a gene symbol is approved, a MONDO id is well
+formed, an HGVS string parses, or a UniProt accession exists. Those checks end up
+scattered across projects as ad-hoc regexes and utility functions, and the R
 version and the Python version silently disagree on edge cases.
 
-`biobouncer` puts those checks in one place, behind one small API, and guarantees
-that R, Python, and JavaScript give the **same verdict** for the same input by
-testing all three against a shared conformance corpus. It does not try to replace annotation
-engines like biomaRt, ensembldb, or mygene. It validates *inputs* before they
-reach those tools.
+`biobouncer` puts those checks in one place, behind one small API, and tests the R,
+Python, and JavaScript packages against a shared conformance corpus so they give
+the **same verdict** for the same input. It checks inputs before they reach
+annotation tools such as biomaRt, ensembldb, or mygene.
 
 ## Features
 
-- **One entry point, many sources.** `check_id()` / `is_valid_id()` work across
-  50 databases and ontologies (MONDO, EFO, HGNC, Ensembl, RefSeq, dbSNP, UniProt,
-  ChEBI, GO, HGVS, and more) selected with a single `source_db` argument.
-- **Checking modes.** Choose how strict and how online you want to be:
-  `pattern` (offline regex/grammar), `cache` (offline existence against a pinned
-  snapshot), `remote` (live existence against the source's API), or `existence`
-  (the snapshot that `version` names, else remote, else pattern).
-- **Species-, source-, and version-aware.** A check can name the species and the
-  snapshot version, so it answers *"was this valid for this species, in this
-  source, at this version?"*
-- **One result per input.** A check returns a table of `valid`, `normalized`,
-  and `suggestion` with one row per input, so you can filter or repair a whole
-  column.
-- **Plugs into the tools you already use.** Adapters for `pandera`, `pydantic`,
-  `great_expectations`, and `narwhals` in Python, and `shinyvalidate`,
-  `checkmate`, and `assertr`/`validate`/`pointblank` in R.
-- **Works from the shell.** The Python package installs a `biobouncer` command that
+- **Sources.** `check_id()` / `is_valid_id()` work across 50 databases and
+  ontologies (MONDO, EFO, HGNC, Ensembl, RefSeq, dbSNP, UniProt, ChEBI, GO, HGVS,
+  and more), selected with a single `source_db` argument.
+- **Results.** A check returns one row per input, in input order, with `valid`,
+  `normalized`, and `suggestion`, so you can filter or repair a whole column.
+- **Species and versions.** `species` restricts a check to one organism for the
+  sources that support it, and `version` picks the snapshot a `cache` check reads.
+- **Adapters.** `pandera`, `pydantic`, `great_expectations`, and `narwhals` in
+  Python, `shinyvalidate`, `checkmate`, and `assertr`/`validate`/`pointblank` in
+  R, and Standard Schema in JavaScript.
+- **Command line.** The Python package installs a `biobouncer` command that
   validates ids from a file or a pipe and exits non-zero on any invalid input,
   for use in scripts and CI.
-- **Reproducible by design.** `pattern` and `cache` modes are pure functions of
-  pinned data; every result records the snapshot version it came from.
 
 ## Demos
 
 [`demo/`](demo/) has two notebooks, one in
 [Python](demo/biobouncer_python.ipynb) and one in [R](demo/biobouncer_r.ipynb),
-and a [JavaScript script](demo/biobouncer_js.mjs). All three run the same story
-over the same messy data so you can see the packages reach the same answers.
-The notebooks cover all four modes and end with the framework adapters; the
-script covers `pattern`, `cache`, and `remote`. All run offline.
+and a [JavaScript script](demo/biobouncer_js.mjs). All three run the same steps
+on the same data and print the same verdicts. They cover `pattern`, `cache`, and
+`remote` mode and end with the framework adapters. The `remote` step catches the
+network error, so all three also run offline.
 
 ## AI agents
 
@@ -216,12 +207,12 @@ checkId(["MONDO:0005148", "MONDO:9999999", "mondo:5148"], "mondo", {
 
 ## Cleaning a column
 
-The everyday job is a whole column: which values are wrong, and can you fix the
-ones you can. `report_id()` / `report()` validate the column and print a summary;
-`repair_id()` / `Report.repair()` substitute the fixable values (a previous gene
-symbol becomes its approved symbol) and leave valid, unmappable, and missing values
-untouched. In cache mode the snapshot version defaults to the latest installed,
-so you do not have to name one.
+Most input arrives as a whole column. `report_id()` / `report()` validate the
+column and print a summary; `repair_id()` / `Report.repair()` substitute the
+fixable values (a previous gene symbol becomes its approved symbol) and leave
+valid, unmappable, and missing values untouched. Cache mode needs no snapshot
+version: it uses the source's pinned default when one is set, else the newest
+installed snapshot, with the bundled `sample` as the last choice.
 
 **R**
 
@@ -271,7 +262,8 @@ rep.repair();
 ```
 
 `report`/`report_id` are for inspecting and cleaning; to enforce validity inside
-a framework (pandera, Great Expectations, pydantic, shiny) use the adapters.
+a framework (pandera, Great Expectations, pydantic, shinyvalidate) use the
+adapters.
 
 ## Modes
 
@@ -287,14 +279,15 @@ source with no remote resolver it falls back to `pattern`.
 
 The split matters for reproducibility: `pattern` and `cache` are pure functions
 of code and pinned data, so the same call always returns the same answer.
-`remote` reflects the live source and can change between runs; every result
-records which mode and snapshot produced it.
+`remote` reflects the live source and can change between runs. Every result
+records its mode, and either the snapshot version or the time of the remote
+lookup.
 
 ## Species and versions
 
-Identifiers are not valid in a vacuum. A symbol can be current in one species
-and meaningless in another; an id can exist in one release of a source and be
-retired in the next. `biobouncer` makes these explicit arguments:
+A symbol can be current in one species and unknown in another, and an id can
+exist in one release of a source and be retired in the next. So `check_id()`
+takes `species` and `version` as arguments:
 
 ```r
 # Same accession, different species contexts
@@ -314,14 +307,15 @@ check_id("MLL", source_db = "hgnc", how = "cache", version = "sample")
 - `species` accepts a name (`"homo_sapiens"`) or an NCBI Taxonomy id (`9606`). It
   is enforced by the sources for which it applies (such as Ensembl and UniProt)
   and ignored by the rest.
-- `version` selects the snapshot for `cache` mode and defaults to the newest one
-  installed. The packages ship a `sample` snapshot for each of the 13 cache
-  sources and a full, dated snapshot for `hgnc`; `biobouncer_pull()` fetches a
-  fresh, dated snapshot.
+- `version` selects the snapshot for `cache` mode. It defaults to the source's
+  pinned version when one is set (`hgnc` pins its dated snapshot), else to the
+  newest one installed, with `sample` as the last choice. The packages ship a `sample` snapshot for each of the 13
+  cache sources and a full, dated snapshot for `hgnc`; `biobouncer_pull()`
+  fetches a fresh, dated snapshot.
 
 ## Result schema
 
-Every `check_id()` row carries enough context to be self-describing:
+Each `check_id()` row has these columns:
 
 | column       | meaning                                                        |
 |--------------|----------------------------------------------------------------|
@@ -368,8 +362,8 @@ Identifiers.org / Bioregistry registries where available.
 
 ## Validation frameworks
 
-`biobouncer` provides the domain checks; your existing validation framework
-provides the plumbing.
+The adapters run biobouncer checks inside a validation framework you already
+use.
 
 **pandera (Python)**
 
@@ -418,10 +412,9 @@ df |> assertr::verify(
 
 ## Caching
 
-Offline `cache` mode reads versioned snapshots of source identifier sets.
-Snapshots are pinned (never auto-updated silently) so analyses stay
-reproducible, and are distributed separately from the code so they can be
-refreshed without a package release:
+Offline `cache` mode reads versioned snapshots of source identifier sets. A
+snapshot never changes on its own. `biobouncer_pull()` fetches a newer one into
+the user cache directory, with no package release needed:
 
 ```r
 biobouncer_snapshots()          # list installed snapshots
@@ -442,7 +435,7 @@ resolver. See `CONTRIBUTING.md` and the source-registry spec in `PLAN.md`.
 
 ## Acknowledgements
 
-Barret Schloerke and Carson Sievert advise this work as thesis advisors.
+Barret Schloerke and Carson Sievert are the thesis advisors for this work.
 Posit Software, PBC funded early work on this package and holds copyright
 together with the author.
 

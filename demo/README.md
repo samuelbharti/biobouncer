@@ -1,16 +1,14 @@
 # biobouncer demo
 
-Two notebooks and a script that run the same story through
-[biobouncer](https://github.com/samuelbharti/biobouncer) in Python, R, and
-JavaScript, over the same messy data, so you can see all three packages return the
-same answers.
-
-All three follow the same seven steps:
+This folder has a Python notebook, an R notebook, and a JavaScript script for
+[biobouncer](https://github.com/samuelbharti/biobouncer). All three run the seven
+steps below on the data in `data/`, and they return the same verdicts.
 
 1. **Discover**: `sources()` (50 databases) and `source_info()`
 2. **Snapshots**: the bundled offline data (`snapshots()`, `cache_dir()`)
-3. **`pattern` mode**: is the string well-formed? (offline)
-4. **`cache` mode**: does the id exist? repair renamed and obsolete ids (offline)
+3. **`pattern` mode**: the shape of the string (offline)
+4. **`cache` mode**: existence in a snapshot, and repair of renamed and obsolete
+   ids (offline)
 5. **`pattern` across many sources**: UniProt, Ensembl, RefSeq, dbSNP, HGVS, ChEBI
 6. **`remote` mode**: a live API check, species aware (needs a network, skips
    cleanly without one)
@@ -32,8 +30,8 @@ demo/
 
 The data is deliberately messy: retired gene symbols (`MLL` is now `KMT2A`,
 `CARS` is now `CARS1`), an obsolete GO term (`GO:0006917` is now `GO:0006915`), a
-mis-cased id (`mondo:5148`), an id that does not exist, and a missing value. Every
-validation mode has something to find.
+mis-cased id (`mondo:5148`), values that do not exist (`notagene`,
+`MONDO:9999999`, `GO:9999999`), and missing values.
 
 ## Run it
 
