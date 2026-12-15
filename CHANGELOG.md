@@ -8,6 +8,8 @@ JavaScript packages share one version, so one changelog covers all three.
 
 ### Changed
 
+- Python 3.10 or newer is required. Python 3.9 reached its end of life in
+  October 2025.
 - Remote mode marks more ids as not current, matching what cache mode already
   says:
   - A mis-cased HGNC symbol is invalid, with the approved symbol as the

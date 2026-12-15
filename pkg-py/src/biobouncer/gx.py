@@ -28,8 +28,6 @@ the core API before handing the frame to Great Expectations.
 
 from __future__ import annotations
 
-from typing import Optional
-
 from ._deps import MissingDependencyError
 
 try:
@@ -75,6 +73,4 @@ class ExpectColumnValuesToBeValidId(ColumnMapExpectation):
 
     source_db: str
     how: str = "pattern"
-    # Optional[...] not "str | None": Great Expectations resolves these field
-    # annotations at runtime through pydantic v1, which fails on Python 3.9.
-    species: Optional[str] = None  # noqa: UP045
+    species: str | None = None

@@ -282,7 +282,7 @@ def _natural_compare(a: str, b: str) -> int:
     code-point order of the whole strings.
     """
     runs_a, runs_b = _VERSION_RUNS.findall(a), _VERSION_RUNS.findall(b)
-    for x, y in zip(runs_a, runs_b):
+    for x, y in zip(runs_a, runs_b, strict=False):
         if x == y:
             continue
         if x[0].isascii() and x[0].isdigit() and y[0].isascii() and y[0].isdigit():
