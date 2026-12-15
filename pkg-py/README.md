@@ -30,6 +30,9 @@ pip install "biobouncer[gx]"         # Great Expectations
 pip install "biobouncer[narwhals]"   # column checks over pandas, polars, or pyarrow
 ```
 
+The Shiny for Python rule, `biobouncer.shiny.id_rule()`, needs no extra. It
+plugs into `InputValidator.add_rule()` from `shiny_validate`.
+
 ## Usage
 
 ```python
