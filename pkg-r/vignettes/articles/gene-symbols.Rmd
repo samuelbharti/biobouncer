@@ -42,12 +42,12 @@ suggestions are right. `NOTAGENE` has none. The `version` column is the date
 of the HGNC snapshot that gave the answer.
 
 Read the suggestions before you apply them. A suggestion is the approved
-symbol behind a previous symbol or an alias, and that lookup is
-case-sensitive. When it finds nothing, the suggestion is the approved symbol
-with the nearest spelling, which can be a different gene. `NRF2` is an alias
-of two genes, `NFE2L2` and `GABPA`, so the snapshot cannot resolve it, and its
-suggestion here is `BRF2`. Case has the same effect: `MLL` resolves to
-`KMT2A`, while lowercase `mll` gets the nearest spelling, `ELL`.
+symbol behind a previous symbol or an alias, and that lookup ignores case, so
+lowercase `mll` resolves to `KMT2A` as `MLL` does. When the lookup finds
+nothing, the suggestion is the approved symbol with the nearest spelling,
+which can be a different gene. `NRF2` is an alias of two genes, `NFE2L2` and
+`GABPA`, so the snapshot cannot resolve it, and its suggestion here is
+`BRF2`.
 
 Reject the suggestions that are wrong, then apply the others. One pass over
 the result gives the repaired column and the rows to set aside.
@@ -69,12 +69,12 @@ clean[!keep]
 
 ```{r, include = FALSE}
 # The prose above and the pasted lookup output below depend on these values.
-# A new HGNC snapshot that changes them must fail the build here, so the page
+# A new HGNC snapshot that changes them fails the build here, so the page
 # cannot contradict itself.
 stopifnot(
   identical(human, c("TP53", "KMT2A", "BRCA1", "NF1")),
   identical(res$suggestion[res$input == "NRF2"], "BRF2"),
-  identical(check_id("mll", "hgnc", how = "cache")$suggestion, "ELL")
+  identical(check_id("mll", "hgnc", how = "cache")$suggestion, "KMT2A")
 )
 ```
 
