@@ -1,9 +1,9 @@
 """Fuzzy "did you mean" suggestions by bounded edit distance.
 
 A pure, deterministic Levenshtein used only in cache and existence modes, where a
-local set of valid ids is available. It is specified exactly so R and Python make
-the identical suggestion: bounded edit distance with unit costs, ties broken by
-the code-point-smallest candidate.
+local set of valid ids is available. It is specified exactly so every package
+makes the same suggestion: bounded edit distance with unit costs, ties broken
+by the code-point-smallest candidate.
 """
 
 from __future__ import annotations
@@ -53,8 +53,8 @@ def fuzzy_suggest(
 
     Only candidates whose length is within ``k`` of ``s`` can be within distance
     ``k``, so the search visits just those length buckets. Among the candidates at
-    the smallest distance, the code-point-smallest is chosen, so R and Python
-    always agree.
+    the smallest distance, the code-point-smallest is chosen, so R, Python, and
+    JavaScript always agree.
 
     With ``ignore_case``, distance is measured between lowercase forms, so a
     difference in case costs nothing. A source whose ids have no single case

@@ -12,7 +12,7 @@ template:
   opengraph:
     image:
       src: https://www.samuelbharti.com/biobouncer/r/social-card.png
-      alt: "biobouncer: validate biological identifiers, the same verdict in R, Python, and JavaScript"
+      alt: "biobouncer validates biological identifiers and gives the same verdict in R, Python, and JavaScript."
 
 home:
   title: biobouncer

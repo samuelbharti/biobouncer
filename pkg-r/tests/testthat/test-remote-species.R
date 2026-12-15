@@ -187,7 +187,7 @@ test_that("a uniprot species verdict round-trips through the cache", {
   # A forbidding transport proves the species verdict reads from the cache.
   withr::local_options(
     biobouncer.remote_transport = function(url, timeout) {
-      stop("network must not be used when a cached response exists")
+      stop("network called despite a cached response")
     }
   )
   expect_true(

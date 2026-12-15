@@ -95,9 +95,11 @@
 #'   different species is invalid: Ensembl is checked from its id prefix (in
 #'   `pattern` and `remote` modes), and UniProt from the entry's organism in
 #'   `remote` mode. A species outside the source map is not checked.
-#' @param version Snapshot version. In `cache` mode it selects the snapshot and
-#'   defaults to the latest installed one when omitted; it selects the snapshot
-#'   for `existence` mode; ignored in `pattern` and `remote` modes.
+#' @param version Snapshot version for `cache` and `existence` modes. When it is
+#'   omitted in `cache` mode, the source's pinned default version is used if that
+#'   snapshot is installed, else the newest installed version other than
+#'   `"sample"`, else `"sample"`. In `existence` mode a snapshot answers only when
+#'   `version` names an installed one. Ignored in `pattern` and `remote` modes.
 #' @param refresh In remote checks, skip any cached response and refetch. Ignored
 #'   by the offline modes.
 #' @param on_error How a per-id remote failure is handled. `"raise"` (the
@@ -133,8 +135,9 @@ check_id <- function(
 
   if (identical(how, "cache")) {
     if (is.null(version)) {
-      # Default to the latest installed snapshot so the caller does not have
-      # to name a version. Only abort when nothing is installed.
+      # Default to an installed snapshot (see .default_cache_version()) so the
+      # caller does not have to name a version. Only abort when nothing is
+      # installed.
       version <- .default_cache_version(source_db, source)
       if (is.null(version)) {
         if (!.has_builder(source)) {

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Check that built Python artifacts carry the vendored spec and nothing else.
 
-biobouncer is mostly data. The code in src/ is inert without the spec vendored
-into src/biobouncer/_data/ by tools/sync_shared.py, so a wheel that loses that
-tree still installs and imports and then fails on the first real call, for
-everyone, with no way to replace the file: PyPI does not allow re-uploading a
-version. The same goes the other way, where a build sweeps in whatever happens to
-be sitting in the working tree. Both are cheap to check and expensive to miss.
+The code in src/ reads the spec that tools/sync_shared.py vendors into
+src/biobouncer/_data/. A wheel without that tree installs and then fails on
+import, because biobouncer.schema reads _data/schema/result.json when the
+package loads. PyPI does not allow re-uploading a version, so a broken wheel
+cannot be replaced. The check also catches the opposite fault: a build that
+sweeps in whatever sits in the working tree.
 
     python tools/check_dist.py pkg-py/dist
 
@@ -21,9 +21,8 @@ import tarfile
 import zipfile
 from pathlib import Path
 
-# Every subdirectory of _data that sync_shared.py vendors, and the count below
-# which the tree is certainly truncated, not merely trimmed. These are
-# floors, not exact counts, so adding a source does not break the release.
+# The minimum file count for each _data subdirectory that sync_shared.py
+# vendors. Adding a source only raises the real count, so it never fails here.
 REQUIRED_DATA = {
     "sources": 40,
     "snapshots": 10,
@@ -32,8 +31,8 @@ REQUIRED_DATA = {
     "schema": 1,
 }
 
-# Directories that exist in pkg-py/ but have no business in a source release.
-# site/ is the built mkdocs output and is the one that has actually leaked.
+# Directories that exist in pkg-py/ but do not belong in a source release.
+# site/ is the built mkdocs output.
 SDIST_JUNK = ("site", "docs", "examples", "overrides", ".venv", "dist")
 
 

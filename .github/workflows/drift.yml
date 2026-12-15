@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      # One gate for the shared specs, whichever package a change targets.
+      # Checks the shared specs once, whichever package a change targets.
       - name: Validate the shared source specs
         run: pip install pyyaml && python tools/check_sources.py
       - name: Sync shared spec into packages

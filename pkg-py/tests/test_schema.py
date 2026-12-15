@@ -1,4 +1,4 @@
-"""The shared result schema: the versioned serialization contract."""
+"""The shared result schema: the versioned serialization format."""
 
 import dataclasses
 

@@ -68,8 +68,8 @@ and `error` (the reason a remote check was left indeterminate, else `NA`).
 
 ## Validation frameworks
 
-Adapters wrap the core classifier so it plugs into common validation
-frameworks. They never reimplement any checks.
+The adapters call the same checks as `check_id()`, so they return the same
+verdicts.
 
 ```r
 # checkmate style: check, assert, or test.

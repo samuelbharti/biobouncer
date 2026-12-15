@@ -1,4 +1,4 @@
-"""PROSITE remote mode: live existence checks via the ExPASy entry endpoint."""
+"""PROSITE remote mode: existence via the ExPASy entry endpoint, network stubbed."""
 
 import pytest
 
@@ -58,7 +58,7 @@ def test_lowercase_suggests_the_uppercase_form(monkeypatch):
 
 def test_malformed_skips_the_network(monkeypatch):
     def _forbidden(url, timeout=30):
-        raise AssertionError("a malformed id must not reach the network")
+        raise AssertionError("a malformed id reached the network")
 
     monkeypatch.setattr(remote, "_http_get", _forbidden)
     res = biobouncer.check_id("PS001", source_db="prosite", how="remote")[0]

@@ -56,7 +56,7 @@ def test_reference_inconsistent_variant_is_invalid(monkeypatch):
 
 def test_malformed_variant_skips_the_network(monkeypatch):
     def _forbidden(url, timeout=30):
-        raise AssertionError("a malformed variant must not reach the network")
+        raise AssertionError("a malformed variant reached the network")
 
     monkeypatch.setattr(remote, "_http_get", _forbidden)
     # insertion without a flanking range fails the offline grammar first

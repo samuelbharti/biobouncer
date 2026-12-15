@@ -3,7 +3,7 @@
 # should not be reached, so the chosen path is unambiguous.
 
 .forbid_network <- function(url, timeout) {
-  stop("existence must use the snapshot, not the network")
+  stop("existence mode reached the network")
 }
 
 .stub_mondo_present <- function(url, timeout) {

@@ -198,7 +198,7 @@ test_that("an on-disk cached response short-circuits the network", {
 
   withr::local_options(
     biobouncer.remote_transport = function(url, timeout) {
-      stop("network must not be used when a cached response exists")
+      stop("network called despite a cached response")
     }
   )
   res <- check_id("MONDO:0005148", source_db = "mondo", how = "remote")
@@ -254,7 +254,7 @@ test_that("ensembl and uniprot verdicts round-trip through the cache", {
   # A second lookup comes from the cache and never touches the network.
   withr::local_options(
     biobouncer.remote_transport = function(url, timeout) {
-      stop("network must not be used when a cached response exists")
+      stop("network called despite a cached response")
     }
   )
   expect_true(
@@ -302,7 +302,7 @@ test_that("a cached verdict reports its original fetch time", {
   )
   withr::local_options(
     biobouncer.remote_transport = function(url, timeout) {
-      stop("network must not be used when a cached response exists")
+      stop("network called despite a cached response")
     }
   )
   res <- check_id("MONDO:0005148", source_db = "mondo", how = "remote")

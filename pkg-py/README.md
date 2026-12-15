@@ -7,15 +7,14 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/samuelbharti/biobouncer/blob/main/LICENSE)
 <!-- badges: end -->
 
-> A gate for biological inputs. Validate gene symbols, ontology terms, variant
-> formats, and database identifiers, the same way, with the same answer, in
-> **R**, **Python**, and **JavaScript**.
+> biobouncer checks gene symbols, ontology terms, variant formats, and database
+> identifiers, and gives the same verdict for the same input in **R**,
+> **Python**, and **JavaScript**.
 
 
-This is the Python package. An [R package](https://www.samuelbharti.com/biobouncer/r/)
-and a [JavaScript package](https://www.samuelbharti.com/biobouncer/js/) are built
-alongside it, and a shared conformance corpus holds all three to the same verdict
-for the same input.
+This is the Python package. The [R package](https://www.samuelbharti.com/biobouncer/r/)
+and the [JavaScript package](https://www.samuelbharti.com/biobouncer/js/) are built
+from the same repository.
 
 ## Install
 
@@ -92,7 +91,7 @@ a source request.
 
 ## Acknowledgements
 
-Barret Schloerke and Carson Sievert advise this work as thesis advisors.
+Barret Schloerke and Carson Sievert are the thesis advisors for this work.
 Posit Software, PBC funded early work on this package and holds copyright
 together with the author.
 

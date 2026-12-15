@@ -1,6 +1,8 @@
 # Pattern mode: offline, deterministic checks against a source regex.
 # Full-string PCRE anchors (\A ... \z) match Python's re.fullmatch element for
-# element, given ASCII character classes in the shared patterns.
+# element, given ASCII character classes in the shared patterns. The *_many
+# helpers are vectorized, so a column is matched in one regex pass, not one call
+# per element.
 
 .full_pattern <- function(pattern) {
   paste0("\\A(?:", pattern, ")\\z")
@@ -15,8 +17,7 @@
 }
 
 # A repair candidate for each element of x, or NA: a wrong-case or unpadded
-# form that maps to a valid id. An NA element stays NA. Vectorized, so a column
-# is folded and matched in one pass, not one regex call per element.
+# form that maps to a valid id. An NA element stays NA.
 .suggest_many <- function(source, x) {
   out <- rep(NA_character_, length(x))
   pos <- which(!is.na(x))
@@ -70,7 +71,7 @@
 # is not in the map. Matches by name or by NCBI taxon id. The taxon branch only
 # fires for a numeric species, mirroring Python's `entry["taxon"] == species`
 # where an int never equals a string: a string like "9606" is not treated as a
-# taxon here (only a name), so R and Python agree.
+# taxon here (only a name), so R, Python, and JS agree.
 .ensembl_species_prefix <- function(species_block, species) {
   for (entry in species_block$map) {
     if (
@@ -85,8 +86,7 @@
 
 # For each id, TRUE unless the source is species-aware, the id is an Ensembl
 # stable id, the requested species is in the map, and the id's species code does
-# not match. An NA id is TRUE. Vectorized, so a column is checked with one regex
-# pass, not one call per element.
+# not match. An NA id is TRUE.
 .species_ok_many <- function(source, ids, species) {
   ok <- rep(TRUE, length(ids))
   if (is.null(species)) {

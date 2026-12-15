@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Run the demo notebooks against the working tree.
+"""Run the demos against the working tree.
 
-A demo that is not executed rots, and a rotted demo misrepresents the package to
-exactly the people deciding whether to use it. This runs the notebooks in CI so a
-change that breaks them fails the pull request instead of being found later.
+The demos are a Python notebook, an R notebook, and a JavaScript script. CI runs
+them, so a change that breaks one fails the pull request.
 
     python tools/run_demo.py python     # execute the Python notebook
     python tools/run_demo.py r          # run the R notebook's code through Rscript
@@ -18,7 +17,7 @@ The cell tagged "install" is skipped in both notebooks. It installs biobouncer
 from PyPI or R-universe for a reader, but CI needs the checkout under test, not
 the last release, or a break would not surface until after it shipped.
 
-The remote-mode cells reach the network. Both notebooks already wrap them, with
+The remote-mode cells reach the network. Both notebooks wrap them, with
 try/except in Python and tryCatch in R, so this runs offline as well.
 """
 
@@ -139,7 +138,7 @@ def run_r() -> int:
 
 
 def run_js() -> int:
-    """Run the JS demo through Node. pkg-js must be built first (npm run build)."""
+    """Run the JS demo through Node. Build pkg-js first (npm run build)."""
     print(f"  running {JS_DEMO.name} through node")
     proc = subprocess.run(
         ["node", str(JS_DEMO)], cwd=ROOT, text=True, capture_output=True

@@ -76,7 +76,7 @@ biobouncer check --source mondo --format json mondo:5148 | jq '.results[0].sugge
 ## Discover sources
 
 `biobouncer sources` lists the keys, and `biobouncer info` shows a valid example and
-the supported modes for each, so you never have to guess.
+the supported modes for each.
 
 ```console
 $ biobouncer info --source mondo

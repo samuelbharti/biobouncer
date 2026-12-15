@@ -46,8 +46,8 @@ sources <- function() {
 
 #' Describe the available sources
 #'
-#' Answers "what does a valid id look like and how can I check it?" for each
-#' source.
+#' Lists each source with an example of a valid id and the checking modes it
+#' supports.
 #'
 #' @return A [tibble][tibble::tibble] with one row per source and the columns
 #'   `key`, `name`, `example` (a valid identifier for the source), `modes` (the

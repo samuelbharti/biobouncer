@@ -34,8 +34,8 @@ def test_absent_suggestion_is_not_offered():
 
 
 def test_cache_defaults_to_latest_installed_snapshot():
-    # With no version, cache mode uses the latest installed snapshot instead of
-    # forcing a magic version="sample". The bundled sample is the only one here.
+    # With no version, cache mode uses the latest installed snapshot. The
+    # bundled sample is the only one here.
     res = biobouncer.check_id("MONDO:0005148", source_db="mondo", how="cache")[0]
     assert res.valid is True
     assert res.version == "sample"
@@ -48,9 +48,9 @@ def test_cache_default_prefers_pinned_default_version():
     assert res.version == "2026-07-07"
 
 
-def test_cache_defaults_for_newly_snapshotted_obo_source():
-    # doid now ships a bundled sample snapshot, so a defaulted cache check
-    # resolves to it instead of erroring.
+def test_cache_defaults_to_the_bundled_doid_sample():
+    # doid ships a bundled sample snapshot, so a cache check with no version
+    # resolves to it.
     res = biobouncer.check_id("DOID:9352", source_db="doid", how="cache")[0]
     assert res.valid is True
     assert res.version == "sample"

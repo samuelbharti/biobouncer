@@ -224,7 +224,7 @@ def test_uniprot_secondary_accession_suggests_the_primary(monkeypatch):
     assert (cached.valid, cached.suggestion) == (False, "P04637")
 
 
-def test_uniprot_body_without_primary_accession_is_read_as_before(monkeypatch):
+def test_uniprot_body_without_primary_accession_is_valid(monkeypatch):
     _serve(monkeypatch, {"entryType": "UniProtKB reviewed (Swiss-Prot)"})
     res = biobouncer.check_id("Q15086", source_db="uniprot", how="remote")[0]
     assert (res.valid, res.normalized) == (True, "Q15086")

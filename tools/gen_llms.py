@@ -109,17 +109,16 @@ def header(version: str, sources: int) -> str:
     """The generated preamble of llms-full.txt: what biobouncer is and how to call it."""
     return f"""# biobouncer
 
-> A gate for biological inputs. It validates gene symbols, ontology terms,
-> variant formats, and database identifiers, and returns the same verdict in
-> Python, R, and JavaScript.
+> biobouncer checks gene symbols, ontology terms, variant formats, and database
+> identifiers, and gives the same verdict for the same input in Python, R, and
+> JavaScript.
 
 Version {version}. {sources} sources.
 
-biobouncer answers one question, "is this a valid identifier?", for a value or a
-whole column. It is offline by default and has no required heavy dependencies.
-The Python, R, and JavaScript packages return the same verdict for the same
-input, enforced by a shared conformance corpus, so the API below applies to all
-three.
+biobouncer checks a single value or a whole column. It runs offline by default
+and has no required heavy dependencies. The Python, R, and JavaScript packages
+share one source spec and one conformance corpus, so the API below applies to
+all three.
 
 ## Install
 
@@ -142,15 +141,16 @@ npm install biobouncer
 
 `check_id(..., how=)` selects how strict and how online the check is.
 
-| mode | question | network |
-|------|----------|---------|
-| `pattern` | is the string well-formed? (default) | offline |
-| `cache` | does the id exist in a pinned local snapshot? | offline |
-| `remote` | does the id exist right now in the source? | live |
-| `existence` | snapshot if present, else remote, else pattern | live |
+| mode | checks | network |
+|------|--------|---------|
+| `pattern` | the shape of the string (default) | offline |
+| `cache` | that the id exists in a pinned local snapshot | offline |
+| `remote` | that the id exists in the source today | live |
+| `existence` | a snapshot for the given `version`, else remote, else pattern | offline when a snapshot answers, else live |
 
-Cache mode uses the newest snapshot already installed for the source, so no
-`version` argument is needed. `hgnc` and several ontologies ship one, so
+With no `version` argument, cache mode uses the source's pinned default snapshot,
+else the newest installed snapshot other than the bundled sample, else the
+sample. `hgnc` and several ontologies ship a snapshot, so
 `how="cache"` works offline with no download. `pull()` downloads a fresh snapshot
 for a source that has no bundled one, or to update an existing one.
 
@@ -200,7 +200,7 @@ Example prompt:
 > the `gene` column of `data.csv` against `hgnc` in cache mode, write the cleaned
 > table to `data_clean.csv`, and preserve the row order.
 
-The everyday job is one call. `report(column, source_db, how="cache")` returns a
+Cleaning a column takes one call. `report(column, source_db, how="cache")` returns a
 report whose `.repair()` substitutes the fixable values and leaves valid, missing,
 and unmappable ones untouched, preserving order and length. In R the same call is
 `repair_id(column, source_db, how = "cache")`. In JavaScript it is
@@ -224,9 +224,9 @@ def build_index(version: str, sources: int) -> str:
     """The curated llms.txt index: a summary and links, no full content."""
     return f"""# biobouncer
 
-> A gate for biological inputs. It validates gene symbols, ontology terms,
-> variant formats, and database identifiers across {sources} sources, and returns
-> the same verdict in Python, R, and JavaScript. Version {version}.
+> biobouncer checks gene symbols, ontology terms, variant formats, and database
+> identifiers across {sources} sources, and gives the same verdict in Python, R,
+> and JavaScript. Version {version}.
 
 ## Documentation
 

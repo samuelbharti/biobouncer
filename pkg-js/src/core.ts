@@ -1,4 +1,4 @@
-// Dispatch: checkId (sync, offline) and checkIdAsync (all modes). Ported from
+// Dispatch: checkId (sync, offline) and checkIdAsync (all modes). Mirrors
 // pkg-py/src/biobouncer/core.py. Network I/O is async in JS, so remote mode is
 // only available through the async entry points.
 

@@ -1,4 +1,8 @@
-# Remote fixtures
+# shared/fixtures
+
+Test fixtures shared by the R, Python, and JavaScript test suites.
+
+## Remote fixtures
 
 Recorded responses for `remote` mode so the default test suite stays offline.
 
@@ -55,3 +59,13 @@ prefix (offline), UniProt from the entry's organism taxon id.
 All three packages load these through the same transport seam they use for live
 requests, so a fixture exercises the real existence logic. Live requests are
 opt-in through the `BIOBOUNCER_REMOTE_TESTS` environment variable.
+
+## Column fixtures
+
+`columns/<source>.cases.jsonl` holds a synthetic messy column for each source,
+checked in `pattern` mode, with each row labeled valid, repairable, invalid, or
+missing. A source that ships a snapshot also has `columns/<source>.cache.jsonl`,
+checked in `cache` mode against the `sample` snapshot. `python tools/gen_columns.py`
+writes these files. The column tests feed each column through the report
+function, and the synthetic-generator tests check that the generator reproduces
+it.

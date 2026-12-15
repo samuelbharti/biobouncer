@@ -1,5 +1,6 @@
 # Offline tests for hgvs remote mode. Existence is checked against the Mutalyzer
-# normalizer; the biobouncer.remote_transport option replaces the network.
+# normalizer. Responses come from a stub set in the biobouncer.remote_transport
+# option.
 
 .stub_mutalyzer_status <- function(status) {
   function(url, timeout) list(status = status, body = NULL)
@@ -48,7 +49,7 @@ test_that("a malformed variant skips the network", {
   withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
   withr::local_options(
     biobouncer.remote_transport = function(url, timeout) {
-      stop("a malformed variant must not reach the network")
+      stop("a malformed variant reached the network")
     }
   )
   res <- check_id("NM_004006.2:c.76insG", "hgvs", how = "remote")

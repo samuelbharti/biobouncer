@@ -7,15 +7,11 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/samuelbharti/biobouncer/blob/main/LICENSE)
 <!-- badges: end -->
 
-Validate biological identifiers and inputs, the same way and with the same
-verdict as the [R and Python packages](https://github.com/samuelbharti/biobouncer).
-One small API checks gene symbols, ontology terms, variant formats, and database
-identifiers across 50 sources, and returns a result that matches the other two
-packages, enforced by a shared conformance corpus.
-
-This is the JavaScript/TypeScript implementation. It is part of the biobouncer
-monorepo and shares its identifier spec and corpus with the R and Python
-packages.
+biobouncer checks gene symbols, ontology terms, variant formats, and database
+identifiers across 50 sources. This is the JavaScript/TypeScript package. It
+shares its identifier spec and a conformance corpus with the
+[R and Python packages](https://github.com/samuelbharti/biobouncer), so all three
+give the same verdict for the same input.
 
 **Documentation:** [API reference](https://www.samuelbharti.com/biobouncer/js/),
 generated from the TypeScript types. The
@@ -108,14 +104,13 @@ the server and in the client.
   snapshots from disk.
 - **The browser** (React, Vite, Next.js client components, any bundler targeting
   the web): `pattern` (pure logic) and `remote` (via `fetch`) work. `cache` needs
-  a filesystem, so it is not available client-side: `cache` throws a clear error
-  and `snapshots()` returns an empty list instead of breaking the build. Put
-  existence checks that need a snapshot on the server, or use `remote`.
+  a filesystem, so it is not available client-side: `cache` throws a
+  `MissingDependencyError` and `snapshots()` returns an empty list instead of
+  breaking the build. Put existence checks that need a snapshot on the server,
+  or use `remote`.
 
-It is authored in TypeScript and ships type declarations, so a `.ts`/`.tsx`
-project gets full types and autocomplete. There is no browser-only setup: the
-browser build has no Node builtins, so a client bundle never fails to resolve
-`node:fs` and friends.
+The package is written in TypeScript and ships type declarations. The browser
+build imports no Node builtins, so a client bundle needs no extra setup.
 
 ## Framework integration (Standard Schema)
 
@@ -155,11 +150,11 @@ JSON the R and Python packages write. Function map:
 
 The runnable
 [`demo/biobouncer_js.mjs`](https://github.com/samuelbharti/biobouncer/blob/main/demo/biobouncer_js.mjs)
-tours every mode.
+runs `pattern`, `cache`, and `remote` mode and the Standard Schema adapter.
 
 ## Acknowledgements
 
-Barret Schloerke and Carson Sievert advise this work as thesis advisors.
+Barret Schloerke and Carson Sievert are the thesis advisors for this work.
 Posit Software, PBC funded early work on this package and holds copyright
 together with the author.
 

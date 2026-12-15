@@ -2,8 +2,8 @@
 
 This module requires narwhals, an optional dependency. Install it with
 ``pip install biobouncer[narwhals]``. narwhals is a thin, dataframe-agnostic layer,
-so one check covers pandas, polars, and pyarrow alike. The adapter never
-duplicates validation logic; it calls :func:`biobouncer.is_valid_id`.
+so one check covers pandas, polars, and pyarrow alike. The mask comes from
+:func:`biobouncer.is_valid_id`, so its verdicts match the core API.
 
 Example:
     >>> import polars as pl

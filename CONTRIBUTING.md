@@ -36,14 +36,15 @@ Then before every push:
 prek run --all-files
 ```
 
-The hooks run air (R formatting), ruff (Python lint and format), and a set of
-general checks. R work also runs `R CMD check` and lintr in CI; Python work runs
-ruff and pytest in CI.
+The hooks run air (R formatting), ruff (Python lint and format), Biome
+(JavaScript/TypeScript lint and format), and a set of general checks. In CI, R
+work also runs `R CMD check` and lintr, Python work runs ruff and pytest, and
+JavaScript work runs Biome, the type check, the build, and the tests.
 
 ## Editing the shared spec
 
-Edit files under `shared/`, never the vendored copies under `pkg-r/inst/extdata/`
-or `pkg-py/src/biobouncer/_data/`. After editing, run:
+Edit files under `shared/`, never the vendored copies under `pkg-r/inst/extdata/`,
+`pkg-py/src/biobouncer/_data/`, or `pkg-js/src/_data/`. After editing, run:
 
 ```sh
 python tools/sync_shared.py
@@ -53,7 +54,7 @@ The drift CI job fails if the vendored copies do not match a fresh sync.
 
 ## Adding a source
 
-Adding a source is declarative. A pattern-only source needs no code in either
+Adding a source is declarative. A pattern-only source needs no code in any
 package, only data:
 
 1. Create `shared/sources/<key>.yaml` with `key`, `name`, `description`, and a

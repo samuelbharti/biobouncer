@@ -1,8 +1,8 @@
 # Result schema
 
 `result.json` is the single, language-neutral description of a serialized
-`check_id` result. Both packages read it from their vendored copy so the R and
-Python serializations cannot drift.
+`check_id` result. The R, Python, and JavaScript packages read it from their
+vendored copies, so all three serialize a result the same way.
 
 - `schema_version` labels the payload shape. Bump it when a field is added,
   removed, or renamed. Consumers read the version before the fields.
@@ -14,6 +14,6 @@ Python serializations cannot drift.
   is a subset of `invalid`; `total` is `valid + invalid + missing +
   indeterminate`.
 
-This file is vendored into `pkg-r/inst/extdata/schema/` and
-`pkg-py/src/biobouncer/_data/schema/` by `tools/sync_shared.py`. Edit it here, never
-in a vendored copy.
+This file is vendored into `pkg-r/inst/extdata/schema/`,
+`pkg-py/src/biobouncer/_data/schema/`, and `pkg-js/src/_data/schema/` by
+`tools/sync_shared.py`. Edit it here, never in a vendored copy.

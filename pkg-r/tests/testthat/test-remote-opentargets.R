@@ -1,5 +1,6 @@
-# The Open Targets resolver: the first GraphQL (POST) remote check. The test
-# transport for POST receives the request body and reads the id from it.
+# Offline tests for the Open Targets resolver, the only one that sends a GraphQL
+# query by POST. The test transport for POST receives the request body and reads
+# the id from it.
 
 .ot_post_stub <- function(covered) {
   function(url, body, timeout) {

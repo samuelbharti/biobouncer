@@ -1,8 +1,8 @@
 """pydantic integration: a validating string type for biological identifiers.
 
 This module requires pydantic, an optional dependency. Install it with
-``pip install biobouncer[adapters]``. The adapter never duplicates validation
-logic; it calls :func:`biobouncer.is_valid_id`.
+``pip install biobouncer[adapters]``. The type checks each value with
+:func:`biobouncer.is_valid_id`, so its verdicts match the core API.
 
 Example:
     >>> from pydantic import BaseModel

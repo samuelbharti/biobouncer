@@ -3,14 +3,8 @@
 Remote mode mirrors cache mode, with membership in a pinned snapshot replaced by
 live existence via a resolver. A resolver names one API and knows how to build a
 lookup URL, read a status and body into an existence verdict, and reduce a
-response to the minimal body to cache. The resolvers cover OLS (EBI
-Ontology Lookup Service) for the ontology sources, Ensembl for stable ids,
-UniProt for protein accessions, Mutalyzer for HGVS variant descriptions, dbSNP
-for reference SNP ids, RCSB PDB for structure ids, ChEMBL for compound and other
-entity ids, Reactome for pathway stable ids, the EBI InterPro API for InterPro
-and Pfam accessions, Rfam for RNA families, UniParc for unique sequences, the EBI
-Complex Portal for macromolecular complexes, WikiPathways for pathways, and NCBI
-E-utilities for RefSeq and ClinVar accessions.
+response to the minimal body to cache. ``_RESOLVERS`` maps each
+``remote.resolver`` name in the source specs to its resolver.
 """
 
 from __future__ import annotations
@@ -37,8 +31,8 @@ from pathlib import Path
 from ._cache import _atomic_write_text, cache_dir
 from ._pattern import _species_ok, _suggest, matches
 from ._registry import Source
+from ._version import _USER_AGENT
 
-_USER_AGENT = "biobouncer/0.1 (+https://github.com/samuelbharti/biobouncer)"
 _OLS_BASE = "https://www.ebi.ac.uk/ols4/api"
 _MUTALYZER_BASE = "https://mutalyzer.nl/api/normalize/"
 _RCSB_BASE = "https://data.rcsb.org/rest/v1/core/entry/"

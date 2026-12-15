@@ -1,8 +1,8 @@
 # Generate a synthetic, labeled column of identifiers for any source. This mirrors
-# the Python biobouncer.synthesize element for element, so both languages produce
-# identical columns; the committed fixtures under inst/extdata/fixtures/columns are
-# the shared parity gate. Every value is labeled by running the pattern-mode
-# checker, so the categories are always correct.
+# the Python biobouncer.synthesize and the JS synthesize() element for element, so
+# all three packages produce identical columns; the committed fixtures under
+# inst/extdata/fixtures/columns are the shared parity gate. Each value is labeled
+# with the verdict check_id() gives it in the requested mode, pattern or cache.
 
 .synth_categories <- c("valid", "repairable", "invalid", "missing")
 
@@ -192,13 +192,13 @@
 #'
 #' `synthesize_ids()` builds a small "messy column" for a source: a mix of
 #' well-formed ids, repairable ids (a wrong-case or unpadded form that suggests a
-#' valid one), hard-invalid ids, and missing cells. Every value is labeled by
-#' running the checker, so the labels are always correct and match what the Python
-#' `synthesize()` produces for the same source. It works in `pattern` mode (the
-#' shape) for any source and in `cache` mode (the snapshot) for a source that ships
-#' one. It is useful for exercising a validation pipeline (feed the column to
-#' [report_id()], [repair_id()], or an adapter) without hand-writing test data. The
-#' generation is deterministic and offline.
+#' valid one), hard-invalid ids, and missing cells. Each value is labeled with the
+#' verdict [check_id()] gives it, and the column matches what the Python and
+#' JavaScript `synthesize()` produce for the same source. It works in `pattern`
+#' mode (the shape) for any source and in `cache` mode (the snapshot) for a source
+#' that ships one. It is useful for exercising a validation pipeline (feed the
+#' column to [report_id()], [repair_id()], or an adapter) without hand-writing
+#' test data. The generation is deterministic and offline.
 #'
 #' @param source_db Source key, for example `"mondo"`. See [sources()].
 #' @param how Checking mode to label against: `"pattern"` (the shape, any source)
@@ -219,7 +219,7 @@
 #' @return A [tibble][tibble::tibble] with the columns `input`, `category`
 #'   (`"valid"`, `"repairable"`, `"invalid"`, or `"missing"`), and the `valid`,
 #'   `normalized`, and `suggestion` the checker returned for that input. Categories
-#'   a source cannot produce are simply absent.
+#'   a source cannot produce are absent.
 #' @seealso [report_id()], [check_id()].
 #' @examples
 #' synthesize_ids("mondo")

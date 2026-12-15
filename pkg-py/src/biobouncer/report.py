@@ -7,8 +7,8 @@ so the frame it returns is pandas, polars, or pyarrow to match the column you
 passed. Pure-Python callers can pass a list and read ``Report.results`` with no
 data-frame dependency at all.
 
-For enforcing validity inside a framework (pandera, Great Expectations, pydantic,
-shiny), reach for the adapters instead; ``report`` is for inspecting and cleaning.
+To enforce validity inside a framework (pandera, Great Expectations, pydantic),
+use the adapters instead; ``report`` is for inspecting and cleaning.
 """
 
 from __future__ import annotations

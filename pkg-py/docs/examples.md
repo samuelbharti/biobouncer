@@ -1,7 +1,7 @@
 # Examples
 
-Practical recipes. Each one is a short, real task. For the full list of sources
-and a valid example id for each, see the [sources cookbook](sources.md).
+Each section below solves one task. For the full list of sources and a valid
+example id for each, see the [sources cookbook](sources.md).
 
 ## Clean a column of identifiers
 
@@ -159,8 +159,7 @@ It takes the same `source_db`, `how`, `species`, and `version` as `is_valid_id`.
 
 ## Discover sources in code
 
-You never need to hard-code a key or guess an example. `source_info` lists every
-source with a valid example and its supported modes.
+`source_info` lists every source with a valid example and its supported modes.
 
 ```python
 for row in bg.source_info():

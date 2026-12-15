@@ -1,7 +1,8 @@
-// Cache mode: offline existence against a bundled or user-cache snapshot. Ported
-// from pkg-py/src/biobouncer/_cache.py. Filesystem access goes through the io seam,
-// which the browser build replaces with a no-op stub, so cache mode is Node-only
-// and degrades cleanly (no snapshots found) in the browser.
+// Cache mode: offline existence against a bundled or user-cache snapshot. Mirrors
+// pkg-py/src/biobouncer/_cache.py. Filesystem access goes through the io seam,
+// which the browser build replaces with a filesystem-free stub, so cache mode is
+// Node-only. In the browser a cache-mode check throws MissingDependencyError and
+// snapshots() lists nothing.
 
 import {
   InvalidVersionError,

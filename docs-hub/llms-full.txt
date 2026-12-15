@@ -1,16 +1,15 @@
 # biobouncer
 
-> A gate for biological inputs. It validates gene symbols, ontology terms,
-> variant formats, and database identifiers, and returns the same verdict in
-> Python, R, and JavaScript.
+> biobouncer checks gene symbols, ontology terms, variant formats, and database
+> identifiers, and gives the same verdict for the same input in Python, R, and
+> JavaScript.
 
 Version 0.3.0.dev0. 50 sources.
 
-biobouncer answers one question, "is this a valid identifier?", for a value or a
-whole column. It is offline by default and has no required heavy dependencies.
-The Python, R, and JavaScript packages return the same verdict for the same
-input, enforced by a shared conformance corpus, so the API below applies to all
-three.
+biobouncer checks a single value or a whole column. It runs offline by default
+and has no required heavy dependencies. The Python, R, and JavaScript packages
+share one source spec and one conformance corpus, so the API below applies to
+all three.
 
 ## Install
 
@@ -33,15 +32,16 @@ npm install biobouncer
 
 `check_id(..., how=)` selects how strict and how online the check is.
 
-| mode | question | network |
-|------|----------|---------|
-| `pattern` | is the string well-formed? (default) | offline |
-| `cache` | does the id exist in a pinned local snapshot? | offline |
-| `remote` | does the id exist right now in the source? | live |
-| `existence` | snapshot if present, else remote, else pattern | live |
+| mode | checks | network |
+|------|--------|---------|
+| `pattern` | the shape of the string (default) | offline |
+| `cache` | that the id exists in a pinned local snapshot | offline |
+| `remote` | that the id exists in the source today | live |
+| `existence` | a snapshot for the given `version`, else remote, else pattern | offline when a snapshot answers, else live |
 
-Cache mode uses the newest snapshot already installed for the source, so no
-`version` argument is needed. `hgnc` and several ontologies ship one, so
+With no `version` argument, cache mode uses the source's pinned default snapshot,
+else the newest installed snapshot other than the bundled sample, else the
+sample. `hgnc` and several ontologies ship a snapshot, so
 `how="cache"` works offline with no download. `pull()` downloads a fresh snapshot
 for a source that has no bundled one, or to update an existing one.
 
@@ -82,8 +82,8 @@ verdict are the same.
 
 # biobouncer
 
-biobouncer validates biological identifiers and inputs. It answers one question,
-"is this a valid identifier?", with the same verdict in Python, R, and
+biobouncer checks gene symbols, ontology terms, variant formats, and database
+identifiers, and gives the same verdict for the same input in Python, R, and
 JavaScript. The [R](https://www.samuelbharti.com/biobouncer/r/) and
 [JavaScript](https://www.samuelbharti.com/biobouncer/js/) packages have their
 own documentation sites.
@@ -128,9 +128,8 @@ a list. It preserves the order and length of the input.
 ## Rich results
 
 `check_id` returns a list of `Result` records, one per input, in the same order.
-Each record carries enough context to be self-describing: the verdict, the
-canonical form of a valid input, and a best-effort correction for an invalid but
-mappable one.
+Each record has the verdict, the canonical form of a valid input, and a
+best-effort correction for an invalid but mappable one.
 
 ```python
 for r in bg.check_id(["MONDO:0005148", "mondo:5148", "GO:0006915"], source_db="mondo"):
@@ -160,7 +159,7 @@ awareness, HGVS syntax, and the framework adapters, or jump to the
 
 ## Acknowledgements
 
-Barret Schloerke and Carson Sievert advise this work as thesis advisors.
+Barret Schloerke and Carson Sievert are the thesis advisors for this work.
 Posit Software, PBC funded early work on this package and holds copyright
 together with the author.
 
@@ -171,8 +170,8 @@ together with the author.
 # Guide
 
 This guide covers the checking modes, species and version awareness, HGVS
-syntax, and the validation framework adapters. Every example that does not call
-a network runs offline.
+syntax, and the validation framework adapters. Every example runs offline except
+the remote ones, which are shown without running.
 
 ## The checking modes
 
@@ -215,8 +214,8 @@ for r in bg.check_id(
 ```
 
 `MONDO:9999999` is well-formed, so it passes `pattern`, but it is not in the
-snapshot, so it fails `cache`. Choosing the mode is choosing how strict the
-check is. Snapshots are managed with `pull`, `snapshots`, and `cache_dir`.
+snapshot, so it fails `cache`. Snapshots are managed with `pull`, `snapshots`,
+and `cache_dir`.
 
 ### remote
 
@@ -230,8 +229,8 @@ bg.check_id("ENSG00000139618", source_db="ensembl", how="remote")
 A network failure in `remote` mode raises `RemoteError`. So does an answer that
 lacks the field the verdict reads, such as an outage page sent with status 200,
 and that answer is never cached. A failed lookup never returns a silent `False`,
-so it cannot be mistaken for an absent identifier. Every extrinsic result
-records the snapshot version or the timestamp that produced it.
+so it cannot be mistaken for an absent identifier. Every cache and remote result
+records the snapshot version or the time of the lookup.
 
 Some inputs still resolve at the source but are not the current id, and
 `remote` mode marks them invalid. An approved HGNC symbol written in the wrong
@@ -292,9 +291,8 @@ against the Mutalyzer normalizer, which goes beyond the offline syntax check.
 
 ## Framework adapters
 
-The adapters wrap the core classifier so it plugs into common validation
-frameworks. They never reimplement any checks. Install them with
-`pip install "biobouncer[adapters]"`.
+The adapters call the same checks as `check_id`, so they return the same
+verdicts. Install them with `pip install "biobouncer[adapters]"`.
 
 ### pandera
 
@@ -354,20 +352,12 @@ column = [row["input"] for row in rows]
 bg.report(column, "mondo").summary
 ```
 
-The column is deterministic and offline, and the R `synthesize_ids()` produces the
-same one. `ec`, `hgvs`, and `hgnc` have no repairable form, so they omit that
-category. Pass `how="cache"` for a snapshot-mode column, where a repairable value
-can be a retired id that maps to its successor. Any other mode raises a
-`ValueError`, so `synthesize` never reaches the network.
-
-## Summary
-
-- `pattern` checks shape, `cache` and `remote` check existence, and `existence`
-  uses a snapshot first and remote as a fallback.
-- Results are vectorized and preserve input order and length. Errors are
-  explicit, never a silent `False`.
-- The same inputs give the same verdicts in the R package, which is enforced by
-  a shared conformance corpus.
+The column is deterministic and offline, and the R `synthesize_ids()` and the
+JavaScript `synthesize()` produce the same one. `ec`, `hgvs`, and `hgnc` have no
+repairable form, so they omit that category. Pass `how="cache"` for a
+snapshot-mode column, where a repairable value can be a retired id that maps to
+its successor. Any other mode raises a `ValueError`, so `synthesize` never
+reaches the network.
 
 ---
 
@@ -375,11 +365,10 @@ can be a retired id that maps to its successor. Any other mode raises a
 
 # Clean a column
 
-The most common job is not "is this one id valid" but "here is a column of ids,
-which ones are wrong, and can you fix the ones you can". `report` does that in one
-call. It runs [`check_id`](https://www.samuelbharti.com/biobouncer/py/reference/#checking-identifiers) over the whole
-column and hands back a `Report` you can turn into a data frame, count, or use to
-substitute the fixable values.
+Most input arrives as a whole column. `report` checks the column in one call. It
+runs [`check_id`](https://www.samuelbharti.com/biobouncer/py/reference/#checking-identifiers) over every value and hands
+back a `Report` you can turn into a data frame, count, or use to substitute the
+fixable values.
 
 `report` works with a plain list or with a pandas, polars, or pyarrow series. The
 frame and the repaired column come back on the same backend you passed in.
@@ -455,8 +444,8 @@ framework (pandera, Great Expectations, pydantic, shiny), use the
 
 # Examples
 
-Practical recipes. Each one is a short, real task. For the full list of sources
-and a valid example id for each, see the [sources cookbook](https://www.samuelbharti.com/biobouncer/py/sources/).
+Each section below solves one task. For the full list of sources and a valid
+example id for each, see the [sources cookbook](https://www.samuelbharti.com/biobouncer/py/sources/).
 
 ## Clean a column of identifiers
 
@@ -614,8 +603,7 @@ It takes the same `source_db`, `how`, `species`, and `version` as `is_valid_id`.
 
 ## Discover sources in code
 
-You never need to hard-code a key or guess an example. `source_info` lists every
-source with a valid example and its supported modes.
+`source_info` lists every source with a valid example and its supported modes.
 
 ```python
 for row in bg.source_info():
@@ -1335,8 +1323,8 @@ the id states a C.
 
 A single passing id proves little about the build. A coordinate from the
 wrong build still passes when the other build happens to carry the same base
-at that position. Check a sample of rows, since each id is a separate
-request. On the wrong build, many of them fail.
+at that position. Check a sample of rows: on the wrong build, many of them fail.
+A sample also keeps the request count down, since each id is a separate request.
 
 ## Check a record id against its database
 
@@ -1456,7 +1444,7 @@ biobouncer check --source mondo --format json mondo:5148 | jq '.results[0].sugge
 ## Discover sources
 
 `biobouncer sources` lists the keys, and `biobouncer info` shows a valid example and
-the supported modes for each, so you never have to guess.
+the supported modes for each.
 
 ```console
 $ biobouncer info --source mondo
@@ -1515,8 +1503,7 @@ bg.is_valid_id("MONDO:0005148", source_db="mondo")
 # True
 ```
 
-The full table is also available in code, so you never have to guess a key or an
-example:
+`source_info()` returns the same table:
 
 ```python
 for row in bg.source_info():
@@ -1537,12 +1524,6 @@ pinned snapshot, and `remote` checks existence against the live source. See the
 | Orphanet. Rare diseases. | `orphanet` | `ORPHA:558` | pattern, remote | no |
 | NCI Thesaurus. Cancer and biomedical concepts. | `ncit` | `NCIT:C3224` | pattern, remote | no |
 
-Check any id in the group the same way:
-
-```python
-bg.is_valid_id("MONDO:0005148", source_db="mondo")
-```
-
 ## Phenotypes and traits
 
 | Source | `source_db` | Example | Modes | Species-aware |
@@ -1550,12 +1531,6 @@ bg.is_valid_id("MONDO:0005148", source_db="mondo")
 | Human Phenotype Ontology. Human phenotypic abnormalities used in clinical genetics. | `hp` | `HP:0001250` | pattern, cache, remote | no |
 | Mammalian Phenotype Ontology. Mammalian phenotypes, common in mouse studies. | `mp` | `MP:0001262` | pattern, cache, remote | no |
 | Phenotype And Trait Ontology. Qualities and traits, often composed with other ontologies. | `pato` | `PATO:0000001` | pattern, cache, remote | no |
-
-Check any id in the group the same way:
-
-```python
-bg.is_valid_id("HP:0001250", source_db="hp")
-```
 
 ## Anatomy, cells, and tissues
 
@@ -1565,23 +1540,11 @@ bg.is_valid_id("HP:0001250", source_db="hp")
 | Cell Ontology. Cell types. | `cl` | `CL:0000236` | pattern, cache, remote | no |
 | BRENDA Tissue Ontology. Tissues and cell lines from BRENDA. | `bto` | `BTO:0000759` | pattern, cache, remote | no |
 
-Check any id in the group the same way:
-
-```python
-bg.is_valid_id("UBERON:0002107", source_db="uberon")
-```
-
 ## Organisms and taxa
 
 | Source | `source_db` | Example | Modes | Species-aware |
 |---|---|---|---|---|
 | NCBI Taxonomy. Organisms and other taxa. | `ncbitaxon` | `NCBITaxon:9606` | pattern, remote | no |
-
-Check any id in the group the same way:
-
-```python
-bg.is_valid_id("NCBITaxon:9606", source_db="ncbitaxon")
-```
 
 ## Genes
 
@@ -1594,12 +1557,6 @@ bg.is_valid_id("NCBITaxon:9606", source_db="ncbitaxon")
 | Mouse Genome Informatics. MGI accessions for mouse genes and other features. | `mgi` | `MGI:97306` | pattern | no |
 | Rat Genome Database. RGD identifiers for rat genes and other objects. | `rgd` | `RGD:3059` | pattern | no |
 
-Check any id in the group the same way:
-
-```python
-bg.is_valid_id("TP53", source_db="hgnc")
-```
-
 ## Variants
 
 | Source | `source_db` | Example | Modes | Species-aware |
@@ -1611,12 +1568,6 @@ bg.is_valid_id("TP53", source_db="hgnc")
 | gnomAD variant. gnomAD-style coordinates, chrom-pos-ref-alt. | `gnomad` | `1-55516888-G-A` | pattern | no |
 | SPDI. NCBI SPDI notation, sequence:position:deletion:insertion. | `spdi` | `NC_000001.11:55516887:G:A` | pattern | no |
 
-Check any id in the group the same way:
-
-```python
-bg.is_valid_id("rs7412", source_db="dbsnp")
-```
-
 ## Proteins and structures
 
 | Source | `source_db` | Example | Modes | Species-aware |
@@ -1625,12 +1576,6 @@ bg.is_valid_id("rs7412", source_db="dbsnp")
 | UniParc. UniParc unique sequence identifiers. | `uniparc` | `UPI0000000001` | pattern, remote | no |
 | PDB. Protein Data Bank structures. | `pdb` | `4HHB` | pattern, remote | no |
 | Complex Portal. Macromolecular complexes. | `complexportal` | `CPX-2158` | pattern, remote | no |
-
-Check any id in the group the same way:
-
-```python
-bg.is_valid_id("P04637", source_db="uniprot")
-```
 
 ## Protein families and domains
 
@@ -1645,12 +1590,6 @@ bg.is_valid_id("P04637", source_db="uniprot")
 | PRINTS. Protein fingerprint accessions. | `prints` | `PR00001` | pattern, remote | no |
 | NCBIfam. NCBIfam and TIGRFAM models. | `ncbifam` | `TIGR00001` | pattern, remote | no |
 
-Check any id in the group the same way:
-
-```python
-bg.is_valid_id("PF00001", source_db="pfam")
-```
-
 ## Function, sequence, and enzymes
 
 | Source | `source_db` | Example | Modes | Species-aware |
@@ -1659,12 +1598,6 @@ bg.is_valid_id("PF00001", source_db="pfam")
 | Sequence Ontology. Sequence Ontology features. | `so` | `SO:0000704` | pattern, cache, remote | no |
 | EC number. Enzyme Commission numbers. | `ec` | `1.1.1.1` | pattern | no |
 | Evidence and Conclusion Ontology. Evidence types for annotations. | `eco` | `ECO:0000269` | pattern, remote | no |
-
-Check any id in the group the same way:
-
-```python
-bg.is_valid_id("GO:0006915", source_db="go")
-```
 
 ## Chemicals and drugs
 
@@ -1676,24 +1609,12 @@ bg.is_valid_id("GO:0006915", source_db="go")
 | PharmGKB. Pharmacogenomics accessions. | `pharmgkb` | `PA267` | pattern | no |
 | InChIKey. Hashed chemical structure keys. | `inchikey` | `BSYNRYMUTXBXSQ-UHFFFAOYSA-N` | pattern | no |
 
-Check any id in the group the same way:
-
-```python
-bg.is_valid_id("CHEBI:15377", source_db="chebi")
-```
-
 ## Pathways
 
 | Source | `source_db` | Example | Modes | Species-aware |
 |---|---|---|---|---|
 | Reactome. Reactome pathways, reactions, and entities. | `reactome` | `R-HSA-68886` | pattern, remote | no |
 | WikiPathways. Community-curated pathways. | `wikipathways` | `WP554` | pattern, remote | no |
-
-Check any id in the group the same way:
-
-```python
-bg.is_valid_id("R-HSA-68886", source_db="reactome")
-```
 
 ## RNA families
 
@@ -1702,12 +1623,6 @@ bg.is_valid_id("R-HSA-68886", source_db="reactome")
 | Rfam. RNA families. | `rfam` | `RF00001` | pattern, remote | no |
 | miRBase. Mature microRNAs. | `mirbase` | `MIMAT0000001` | pattern, remote | no |
 | miRBase hairpins. MicroRNA hairpin precursors. | `mirbase_hairpin` | `MI0000001` | pattern, remote | no |
-
-Check any id in the group the same way:
-
-```python
-bg.is_valid_id("RF00001", source_db="rfam")
-```
 
 ---
 
@@ -1722,7 +1637,7 @@ Example prompt:
 > the `gene` column of `data.csv` against `hgnc` in cache mode, write the cleaned
 > table to `data_clean.csv`, and preserve the row order.
 
-The everyday job is one call. `report(column, source_db, how="cache")` returns a
+Cleaning a column takes one call. `report(column, source_db, how="cache")` returns a
 report whose `.repair()` substitutes the fixable values and leaves valid, missing,
 and unmappable ones untouched, preserving order and length. In R the same call is
 `repair_id(column, source_db, how = "cache")`. In JavaScript it is

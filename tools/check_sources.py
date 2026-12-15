@@ -30,7 +30,7 @@ def check_one(path: Path) -> list[str]:
 
     pattern = spec.get("pattern")
     if not isinstance(pattern, str) or not pattern:
-        problems.append("pattern must be a non-empty string")
+        problems.append("pattern has to be a non-empty string")
         return problems
     try:
         compiled = re.compile(pattern)
@@ -47,16 +47,16 @@ def check_one(path: Path) -> list[str]:
         problems.append("curie and normalize cannot both be set; curie wins")
     if curie is not None:
         if not isinstance(curie.get("prefix"), str) or not curie["prefix"]:
-            problems.append("curie.prefix must be a non-empty string")
+            problems.append("curie.prefix has to be a non-empty string")
         pad_to = curie.get("pad_to")
         if pad_to is not None and (not isinstance(pad_to, int) or pad_to < 1):
-            problems.append("curie.pad_to must be a positive integer")
+            problems.append("curie.pad_to has to be a positive integer")
     if norm is not None:
         if norm.get("case") not in ("upper", "lower"):
-            problems.append("normalize.case must be upper or lower")
+            problems.append("normalize.case has to be upper or lower")
         prefix = norm.get("keep_prefix")
         if prefix is not None and (not isinstance(prefix, str) or not prefix):
-            problems.append("normalize.keep_prefix must be a non-empty string")
+            problems.append("normalize.keep_prefix has to be a non-empty string")
         unknown = set(norm) - {"case", "keep_prefix"}
         if unknown:
             problems.append(f"unknown normalize keys: {sorted(unknown)}")

@@ -12,8 +12,8 @@ A \link[tibble:tibble]{tibble} with one row per source and the columns
 checking modes it supports), \code{species_aware}, and \code{version_aware}.
 }
 \description{
-Answers "what does a valid id look like and how can I check it?" for each
-source.
+Lists each source with an example of a valid id and the checking modes it
+supports.
 }
 \examples{
 source_info()

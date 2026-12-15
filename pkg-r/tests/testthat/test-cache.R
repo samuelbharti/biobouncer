@@ -27,10 +27,10 @@ test_that("a well-formed but absent suggestion is not offered in cache mode", {
   expect_true(is.na(res$suggestion))
 })
 
-test_that("cache mode defaults to the latest installed snapshot", {
+test_that("cache mode with no version uses an installed snapshot", {
   withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
-  # With no version, cache mode uses the latest installed snapshot instead of
-  # forcing a magic version = "sample". The bundled sample is the only one here.
+  # With no version, cache mode picks an installed snapshot. The bundled sample
+  # is the only one here.
   res <- check_id("MONDO:0005148", source_db = "mondo", how = "cache")
   expect_true(res$valid)
   expect_identical(res$version, "sample")
@@ -44,10 +44,10 @@ test_that("cache default prefers the source's pinned default_version", {
   expect_identical(res$version, "2026-07-07")
 })
 
-test_that("a defaulted cache check resolves to a newly bundled snapshot", {
+test_that("a defaulted cache check on doid uses its bundled sample", {
   withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
-  # doid now ships a bundled sample snapshot, so a defaulted cache check
-  # resolves to it instead of erroring.
+  # doid ships a bundled sample snapshot, so a defaulted cache check resolves to
+  # it instead of erroring.
   res <- check_id("DOID:9352", source_db = "doid", how = "cache")
   expect_true(res$valid)
   expect_identical(res$version, "sample")

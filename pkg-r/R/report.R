@@ -1,14 +1,13 @@
 # Validate and repair a whole column in one call. report_id() classes the
 # check_id() table so it prints with a summary; repair_id() returns a repaired
-# vector for dplyr::mutate(). Both are thin wrappers over check_id(), so R and
-# Python stay in lockstep through the conformance corpus.
+# vector for dplyr::mutate(). Both are thin wrappers over check_id(), so the R,
+# Python, and JS packages stay in lockstep through the conformance corpus.
 
 #' Validate and report on a column of identifiers
 #'
 #' `report_id()` runs [check_id()] over a column and returns its result table
 #' with the extra class `biobouncer_report`, so it prints with a one-line summary of
-#' how many values are valid, repairable, invalid, or missing. It is the
-#' recommended entry point for inspecting and cleaning a column. Use [repair_id()]
+#' how many values are valid, repairable, invalid, or missing. Use [repair_id()]
 #' inside `dplyr::mutate()` to substitute the fixable values. For enforcing
 #' validity inside a framework, reach for the adapters such as [id_predicate()].
 #'

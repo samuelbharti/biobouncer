@@ -1,8 +1,9 @@
-# The single description of a serialized check result. Both packages read the
-# field order and version from one vendored file (extdata/schema/result.json),
-# so the R and Python serializations cannot drift. The report print and summary
-# methods count results through .summarize_results(); nothing else should
-# hand-build a result payload.
+# The single description of a serialized check result. The R, Python, and JS
+# packages read the field order and version from vendored copies of one file
+# (shared/schema/result.json, here extdata/schema/result.json), so their
+# serializations cannot drift. The report print and summary methods count
+# results through .summarize_results(); nothing else should hand-build a result
+# payload.
 
 .result_schema <- function() {
   if (!is.null(.biobouncer_cache$schema)) {

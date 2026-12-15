@@ -1,10 +1,9 @@
 # Clean a column
 
-The most common job is not "is this one id valid" but "here is a column of ids,
-which ones are wrong, and can you fix the ones you can". `report` does that in one
-call. It runs [`check_id`](reference.md#checking-identifiers) over the whole
-column and hands back a `Report` you can turn into a data frame, count, or use to
-substitute the fixable values.
+Most input arrives as a whole column. `report` checks the column in one call. It
+runs [`check_id`](reference.md#checking-identifiers) over every value and hands
+back a `Report` you can turn into a data frame, count, or use to substitute the
+fixable values.
 
 `report` works with a plain list or with a pandas, polars, or pyarrow series. The
 frame and the repaired column come back on the same backend you passed in.

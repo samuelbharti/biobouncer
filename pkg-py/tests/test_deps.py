@@ -1,4 +1,4 @@
-"""Optional dependencies fail with an actionable install hint, not a raw error."""
+"""A missing optional dependency raises an error that names the extra to install."""
 
 import importlib
 import sys
@@ -33,9 +33,10 @@ class _Block:
         return None
 
 
-def test_adapter_import_without_its_dependency_is_friendly():
-    # Importing the narwhals adapter with narwhals uninstalled raises the friendly
-    # error, naming the extra to install, instead of a bare ModuleNotFoundError.
+def test_adapter_import_without_its_dependency_names_the_extra():
+    # Importing the narwhals adapter with narwhals uninstalled raises
+    # MissingDependencyError, which names the extra to install, instead of a
+    # bare ModuleNotFoundError.
     import biobouncer.narwhals as nwmod
 
     dep = "narwhals"

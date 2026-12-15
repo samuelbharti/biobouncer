@@ -1,4 +1,4 @@
-"""Friendly errors for the optional dependencies adapters and the report use."""
+"""Install hints for the optional dependencies of the adapters and the report."""
 
 from __future__ import annotations
 

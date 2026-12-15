@@ -1,8 +1,8 @@
 # Guide
 
 This guide covers the checking modes, species and version awareness, HGVS
-syntax, and the validation framework adapters. Every example that does not call
-a network runs offline.
+syntax, and the validation framework adapters. Every example runs offline except
+the remote ones, which are shown without running.
 
 ## The checking modes
 
@@ -45,8 +45,8 @@ for r in bg.check_id(
 ```
 
 `MONDO:9999999` is well-formed, so it passes `pattern`, but it is not in the
-snapshot, so it fails `cache`. Choosing the mode is choosing how strict the
-check is. Snapshots are managed with `pull`, `snapshots`, and `cache_dir`.
+snapshot, so it fails `cache`. Snapshots are managed with `pull`, `snapshots`,
+and `cache_dir`.
 
 ### remote
 
@@ -60,8 +60,8 @@ bg.check_id("ENSG00000139618", source_db="ensembl", how="remote")
 A network failure in `remote` mode raises `RemoteError`. So does an answer that
 lacks the field the verdict reads, such as an outage page sent with status 200,
 and that answer is never cached. A failed lookup never returns a silent `False`,
-so it cannot be mistaken for an absent identifier. Every extrinsic result
-records the snapshot version or the timestamp that produced it.
+so it cannot be mistaken for an absent identifier. Every cache and remote result
+records the snapshot version or the time of the lookup.
 
 Some inputs still resolve at the source but are not the current id, and
 `remote` mode marks them invalid. An approved HGNC symbol written in the wrong
@@ -122,9 +122,8 @@ against the Mutalyzer normalizer, which goes beyond the offline syntax check.
 
 ## Framework adapters
 
-The adapters wrap the core classifier so it plugs into common validation
-frameworks. They never reimplement any checks. Install them with
-`pip install "biobouncer[adapters]"`.
+The adapters call the same checks as `check_id`, so they return the same
+verdicts. Install them with `pip install "biobouncer[adapters]"`.
 
 ### pandera
 
@@ -184,17 +183,9 @@ column = [row["input"] for row in rows]
 bg.report(column, "mondo").summary
 ```
 
-The column is deterministic and offline, and the R `synthesize_ids()` produces the
-same one. `ec`, `hgvs`, and `hgnc` have no repairable form, so they omit that
-category. Pass `how="cache"` for a snapshot-mode column, where a repairable value
-can be a retired id that maps to its successor. Any other mode raises a
-`ValueError`, so `synthesize` never reaches the network.
-
-## Summary
-
-- `pattern` checks shape, `cache` and `remote` check existence, and `existence`
-  uses a snapshot first and remote as a fallback.
-- Results are vectorized and preserve input order and length. Errors are
-  explicit, never a silent `False`.
-- The same inputs give the same verdicts in the R package, which is enforced by
-  a shared conformance corpus.
+The column is deterministic and offline, and the R `synthesize_ids()` and the
+JavaScript `synthesize()` produce the same one. `ec`, `hgvs`, and `hgnc` have no
+repairable form, so they omit that category. Pass `how="cache"` for a
+snapshot-mode column, where a repairable value can be a retired id that maps to
+its successor. Any other mode raises a `ValueError`, so `synthesize` never
+reaches the network.

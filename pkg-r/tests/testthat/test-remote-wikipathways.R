@@ -1,5 +1,6 @@
 # Offline tests for wikipathways remote mode. Existence is checked against the
-# published WikiPathways asset; the biobouncer.remote_transport option replaces it.
+# published WikiPathways asset. Responses come from a stub set in the
+# biobouncer.remote_transport option.
 
 .stub_wikipathways <- function(status, body = NULL) {
   function(url, timeout) list(status = status, body = body)
@@ -42,7 +43,7 @@ test_that("a malformed id skips the network", {
   withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
   withr::local_options(
     biobouncer.remote_transport = function(url, timeout) {
-      stop("a malformed id must not reach the network")
+      stop("a malformed id reached the network")
     }
   )
   res <- check_id("WPXYZ", "wikipathways", how = "remote")

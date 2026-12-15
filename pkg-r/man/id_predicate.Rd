@@ -20,9 +20,11 @@ different species is invalid: Ensembl is checked from its id prefix (in
 \code{pattern} and \code{remote} modes), and UniProt from the entry's organism in
 \code{remote} mode. A species outside the source map is not checked.}
 
-\item{version}{Snapshot version. In \code{cache} mode it selects the snapshot and
-defaults to the latest installed one when omitted; it selects the snapshot
-for \code{existence} mode; ignored in \code{pattern} and \code{remote} modes.}
+\item{version}{Snapshot version for \code{cache} and \code{existence} modes. When it is
+omitted in \code{cache} mode, the source's pinned default version is used if that
+snapshot is installed, else the newest installed version other than
+\code{"sample"}, else \code{"sample"}. In \code{existence} mode a snapshot answers only when
+\code{version} names an installed one. Ignored in \code{pattern} and \code{remote} modes.}
 }
 \value{
 A function of one argument that returns a logical vector the same

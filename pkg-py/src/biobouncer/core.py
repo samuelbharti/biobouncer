@@ -226,9 +226,8 @@ def check_id(
         elif source.remote:
             remote_out = remote_verdicts(source, items, species, refresh, on_error)
             result_version = _utc_stamp()
-        # else: no snapshot and no resolver. Fall through to the pattern path
-        # below, so existence degrades to a shape check instead of raising, which
-        # honors existence mode's graceful-fallback story for pattern-only sources.
+        # else: no snapshot and no resolver. Fall through to the pattern check
+        # below, so a pattern-only source gets shape verdicts instead of an error.
 
     # The offline verdict for an input depends only on its string, so each unique
     # input is checked once and the verdict fanned back out in input order.

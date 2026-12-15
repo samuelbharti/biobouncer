@@ -7,9 +7,8 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 library(biobouncer)
 ```
 
-Practical recipes. Each one is a short, real task. For the full list of sources
-and a valid example id for each, see the
-[sources cookbook](sources.html).
+Each section below solves one task. For the full list of sources and a valid
+example id for each, see the [sources cookbook](sources.html).
 
 ## Clean a column of identifiers
 
@@ -130,8 +129,8 @@ rule("mondo:5148") # a message
 
 ## Discover sources in code
 
-You never need to hard-code a key or guess an example. `source_info()` lists
-every source with a valid example and its supported modes.
+`source_info()` lists every source with a valid example and its supported
+modes.
 
 ```{r}
 source_info()

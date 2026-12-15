@@ -1,8 +1,8 @@
 # biobouncer
 
-> A gate for biological inputs. It validates gene symbols, ontology terms,
-> variant formats, and database identifiers across 50 sources, and returns
-> the same verdict in Python, R, and JavaScript. Version 0.3.0.dev0.
+> biobouncer checks gene symbols, ontology terms, variant formats, and database
+> identifiers across 50 sources, and gives the same verdict in Python, R,
+> and JavaScript. Version 0.3.0.dev0.
 
 ## Documentation
 

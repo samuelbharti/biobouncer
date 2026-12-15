@@ -2,8 +2,14 @@
 # Mirrors cache mode, with "membership in a snapshot set" replaced by
 # "exists via the resolver". Results carry a UTC retrieval timestamp.
 
+# The User-Agent for remote requests and snapshot downloads: the installed
+# package version and the repository URL.
 .remote_user_agent <- function() {
-  "biobouncer/0.1 (+https://github.com/samuelbharti/biobouncer)"
+  paste0(
+    "biobouncer/",
+    utils::packageVersion("biobouncer"),
+    " (+https://github.com/samuelbharti/biobouncer)"
+  )
 }
 
 # Parse a JSON body, tolerating an empty or non-json payload. A proxy or outage
@@ -48,17 +54,14 @@
   resp
 }
 
-# Single network seam. Tests replace it with the biobouncer.remote_transport option,
-# which is used directly. The real path retries a transient failure with
-# exponential backoff before giving up.
 # Query parameters that carry a credential, never persisted or logged.
 .redacted_params <- c("api_key", "email")
 
 # Mask secret query parameters (the NCBI key, contact email) in a URL. The
-# request URL is stored in the remote cache and shown in error messages, so any
-# credential in its query string is masked so it never leaks to disk or a bug
-# report. A URL with no secret parameter is returned unchanged, so offline
-# fixtures and cached files stay byte-identical.
+# request URL is stored in the remote cache and shown in error messages, and the
+# mask keeps a credential in its query string off disk and out of bug reports. A
+# URL with no secret parameter is returned unchanged, so offline fixtures and
+# cached files stay byte-identical.
 .redact_url <- function(url) {
   for (param in .redacted_params) {
     url <- gsub(
@@ -71,6 +74,10 @@
   url
 }
 
+# Single GET network seam. A function set in the biobouncer.remote_transport
+# option answers in place of the network, which is how the tests run offline.
+# The real path retries a transient failure with exponential backoff before
+# giving up.
 .remote_http_get <- function(url, timeout = 30) {
   transport <- getOption("biobouncer.remote_transport", NULL)
   if (is.function(transport)) {
@@ -107,8 +114,9 @@
 }
 
 # POST network seam for GraphQL resolvers (Open Targets), where the query travels
-# in the body. Tests replace it with the biobouncer.remote_transport_post option.
-# Mirrors .remote_http_get, retrying a transient failure before giving up.
+# in the body. A function set in the biobouncer.remote_transport_post option
+# answers in place of the network. Mirrors .remote_http_get, retrying a transient
+# failure before giving up.
 .remote_http_post <- function(url, body, timeout = 30) {
   transport <- getOption("biobouncer.remote_transport_post", NULL)
   if (is.function(transport)) {
@@ -1119,8 +1127,8 @@
 # A usable cached response for an id: list(status, body, fetched_at, exists), or
 # NULL when there is no cache file, the file is corrupt or has no status, it is
 # older than ttl seconds, or its verdict check raises. The last case is an entry
-# written by an older version that lacks a field the verdict now reads; like a
-# corrupt file, it is ignored so the id is refetched.
+# written by an older package version without a field the verdict reads; like
+# a corrupt file, it is ignored so the id is refetched.
 .remote_read_cache <- function(resolver, path, ttl) {
   if (!file.exists(path)) {
     return(NULL)
@@ -1263,10 +1271,6 @@
   )
 }
 
-# Batch a resolver over a set of ids, returning a named list of the per-id
-# list(valid, suggestion, fetched_at) results. valid is TRUE only when the id
-# exists and matches the requested species; suggestion carries an obsolete
-# term's successor; fetched_at is when its response was retrieved.
 # Whether an id already has a fresh (not stale, per BIOBOUNCER_REMOTE_TTL) cache
 # entry, so a concurrent prefetch can skip it.
 .remote_cache_is_fresh <- function(resolver, source, id, ttl) {
@@ -1361,6 +1365,12 @@
   invisible()
 }
 
+# Batch a resolver over a set of ids, returning a named list of the per-id
+# list(valid, suggestion, fetched_at, error) results. valid is TRUE only when the
+# id exists, is current, and matches the requested species, and NA when the
+# lookup could not be decided under on_error = "indeterminate". suggestion is a
+# retired id's successor or NULL; fetched_at is when its response was retrieved;
+# error is the reason an undecided lookup failed, else NA.
 .resolve_ids <- function(
   resolver,
   source,

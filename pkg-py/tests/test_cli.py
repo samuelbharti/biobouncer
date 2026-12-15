@@ -40,8 +40,7 @@ def test_check_json_format(capsys):
     assert row["input"] == "mondo:5148"
     assert row["valid"] is False
     assert row["suggestion"] == "MONDO:0005148"
-    # version and species used to be dropped from the JSON output; the schema
-    # carries every field now.
+    # The schema carries every field, version and species included.
     assert "version" in row
     assert "species" in row
 

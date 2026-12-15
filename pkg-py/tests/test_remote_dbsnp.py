@@ -52,7 +52,7 @@ def test_absent_rsid_is_invalid(monkeypatch):
 
 def test_malformed_skips_the_network(monkeypatch):
     def _forbidden(url, timeout=30):
-        raise AssertionError("a malformed id must not reach the network")
+        raise AssertionError("a malformed id reached the network")
 
     monkeypatch.setattr(remote, "_http_get", _forbidden)
     res = biobouncer.check_id("ss12345", source_db="dbsnp", how="remote")[0]
