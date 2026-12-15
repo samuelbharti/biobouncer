@@ -2,7 +2,7 @@
 
 > biobouncer checks gene symbols, ontology terms, variant formats, and database
 > identifiers across 50 sources, and gives the same answer in Python, R,
-> and JavaScript. Version 0.3.0.
+> and JavaScript. Version 0.4.0.dev0.
 
 ## Documentation
 
