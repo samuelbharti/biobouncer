@@ -1,6 +1,6 @@
 // Copy the runtime data the published package needs into dist. Only snapshots
 // are shipped (cache mode reads them at runtime); the sources are already inlined
-// into the bundle, and the corpus and fixtures are test-only.
+// into the bundle, and the shared test cases and fixtures are test-only.
 
 import { cpSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";

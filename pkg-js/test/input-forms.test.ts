@@ -1,6 +1,7 @@
 // Input forms (F1 to F4): surrounding whitespace, CURIE and IRI spellings,
-// versioned and isoform ids, and one-letter HGVS protein changes. The corpus
-// holds the verdicts; these tests pin the rules the corpus does not spell out.
+// versioned and isoform ids, and one-letter HGVS protein changes. The shared
+// test cases hold the expected answers; these tests pin the rules those cases
+// do not spell out.
 
 import { describe, expect, it } from "vitest";
 import { checkId } from "../src/core";

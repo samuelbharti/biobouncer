@@ -17,7 +17,7 @@ function validate(schema: ReturnType<typeof idSchema>, value: unknown) {
 describe("standard schema adapter", () => {
   const schema = idSchema("mondo");
 
-  it("rejects an indeterminate verdict instead of passing it", async () => {
+  it("rejects an indeterminate result instead of passing it", async () => {
     setRemoteTransport({
       get: async () => {
         throw new RemoteError("network down");

@@ -458,7 +458,7 @@ def _fuzzy_fallback(source: Source, s: str, snapshot: Snapshot, reason: str) -> 
 
 
 def _retired_verdict(snapshot: Snapshot, old: str, reason: str) -> Verdict:
-    """The verdict for a retired id: its successor and kind, or no suggestion."""
+    """The answer for a retired id: its successor and kind, or no suggestion."""
     successor = snapshot.retired[old]
     if not successor:
         return False, None, None, None, reason

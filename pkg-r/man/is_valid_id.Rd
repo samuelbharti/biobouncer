@@ -63,7 +63,8 @@ input, or, under \code{on_error = "indeterminate"}, an id whose remote check
 could not complete.
 }
 \description{
-A convenience wrapper over \code{\link[=check_id]{check_id()}} that returns only the verdict.
+A convenience wrapper over \code{\link[=check_id]{check_id()}} that returns only its \code{valid}
+column: \code{TRUE}, \code{FALSE}, or \code{NA} for each input.
 }
 \examples{
 is_valid_id(c("MONDO:0005148", "mondo:5148"), source_db = "mondo")

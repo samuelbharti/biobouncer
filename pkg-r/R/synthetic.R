@@ -2,7 +2,7 @@
 # the Python biobouncer.synthesize and the JS synthesize() element for element, so
 # all three packages produce identical columns; the committed fixtures under
 # inst/extdata/fixtures/columns are the shared parity gate. Each value is labeled
-# with the verdict check_id() gives it in the requested mode, pattern or cache.
+# with the answer check_id() gives it in the requested mode, pattern or cache.
 
 .synth_categories <- c("valid", "repairable", "invalid", "missing")
 
@@ -198,7 +198,7 @@
 #' `synthesize_ids()` builds a small "messy column" for a source: a mix of
 #' well-formed ids, repairable ids (a wrong-case or unpadded form that suggests a
 #' valid one), hard-invalid ids, and missing cells. Each value is labeled with the
-#' verdict [check_id()] gives it, and the column matches what the Python and
+#' answer [check_id()] gives it, and the column matches what the Python and
 #' JavaScript `synthesize()` produce for the same source. It works in `pattern`
 #' mode (the shape) for any source and in `cache` mode (the snapshot) for a source
 #' that ships one. It is useful for exercising a validation pipeline (feed the

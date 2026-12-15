@@ -1,14 +1,14 @@
 # biobouncer
 
 > biobouncer checks gene symbols, ontology terms, variant formats, and database
-> identifiers, and gives the same verdict for the same input in Python, R, and
+> identifiers, and gives the same answer for the same input in Python, R, and
 > JavaScript.
 
 Version 0.3.0.dev0. 50 sources.
 
 biobouncer checks a single value or a whole column. It runs offline by default
 and has no required heavy dependencies. The Python, R, and JavaScript packages
-share one source spec and one conformance corpus, so the API below applies to
+share one source spec and one set of test cases, so the API below applies to
 all three.
 
 ## Install
@@ -79,7 +79,7 @@ Options are an object, so `how="cache"` becomes `{ how: "cache" }`.
 
 The pages below are the Python documentation. Read a Python function name through
 the table above to get its R or JavaScript equivalent; the arguments and the
-verdict are the same.
+answers are the same.
 
 ---
 
@@ -88,7 +88,7 @@ verdict are the same.
 # biobouncer
 
 biobouncer checks gene symbols, ontology terms, variant formats, and database
-identifiers, and gives the same verdict for the same input in Python, R, and
+identifiers, and gives the same answer for the same input in Python, R, and
 JavaScript. The [R](https://www.samuelbharti.com/biobouncer/r/) and
 [JavaScript](https://www.samuelbharti.com/biobouncer/js/) packages have their
 own documentation sites.
@@ -133,9 +133,9 @@ a list. It preserves the order and length of the input.
 ## Rich results
 
 `check_id` returns a list of `Result` records, one per input, in the same order.
-Each record has the verdict, the canonical form of a valid input, a best-effort
-correction for an invalid but mappable one with the kind of correction it is,
-and the reason an invalid input failed.
+Each record has the `valid` field (`True`, `False`, or `None`), the canonical
+form of a valid input, a best-effort correction for an invalid but mappable one
+with the kind of correction it is, and the reason an invalid input failed.
 
 ```python
 for r in bg.check_id(["MONDO:0005148", "mondo:5148", "GO:0006915"], source_db="mondo"):
@@ -244,7 +244,7 @@ bg.check_id("ENSG00000139618", source_db="ensembl", how="remote")
 ```
 
 A network failure in `remote` mode raises `RemoteError`. So does an answer that
-lacks the field the verdict reads, such as an outage page sent with status 200,
+lacks the field the check reads, such as an outage page sent with status 200,
 and that answer is never cached. A failed lookup never returns a silent `False`,
 so it cannot be mistaken for an absent identifier. Every cache and remote result
 records the snapshot version or the time of the lookup.
@@ -268,7 +268,7 @@ bg.check_id(genes, source_db="hgnc", how="remote", on_error="indeterminate")
 
 Checking a large column live is faster with several requests in flight. Set
 `BIOBOUNCER_REMOTE_WORKERS` to the number of concurrent lookups (the default is `1`,
-sequential). Concurrency never changes a verdict, only the order the network is
+sequential). Concurrency never changes an answer, only the order the network is
 touched, and per-host politeness still applies: requests to NCBI hosts are held
 to three a second. With `NCBI_API_KEY` set, E-utilities requests carry the key
 and go at ten a second. Requests to other NCBI services, such as the dbSNP API,
@@ -449,8 +449,8 @@ id indeterminate under `on_error="indeterminate"`.
 
 ## Framework adapters
 
-The adapters call the same checks as `check_id`, so they return the same
-verdicts. Install the pandera and pydantic adapters with
+The adapters call the same checks as `check_id`, so they give the same
+answers. Install the pandera and pydantic adapters with
 `pip install "biobouncer[adapters]"`. The Shiny rule needs no extra.
 
 ### pandera
@@ -606,7 +606,7 @@ rep
 `MLL` is a previous symbol, so it is invalid but repairable: the approved
 symbol is `KMT2A`. `notagene` is invalid with no fix. `None` is missing, not a failure.
 
-## The verdict table
+## The results table
 
 ```python
 rep.to_frame()
@@ -667,7 +667,7 @@ df["gene"] = bg.report(df["gene"], "hgnc", how="cache").repair()
 
 ## Counts without a data frame
 
-`report` never requires a data-frame library for the verdicts themselves. Pass a
+`report` never requires a data-frame library for the results themselves. Pass a
 list and read `.results` (a list of `Result`) or `.summary` (the counts).
 `repairable` counts the values `repair()` changes by default, so a `nearest`
 suggestion is not counted:
@@ -704,10 +704,10 @@ Split a list into the ones that pass and the ones that do not, keeping order.
 import biobouncer as bg
 
 ids = ["MONDO:0005148", "mondo:5148", "MONDO:0018076", "banana"]
-verdicts = bg.is_valid_id(ids, source_db="mondo")
+answers = bg.is_valid_id(ids, source_db="mondo")
 
-good = [i for i, ok in zip(ids, verdicts) if ok]
-bad = [i for i, ok in zip(ids, verdicts) if not ok]
+good = [i for i, ok in zip(ids, answers) if ok]
+bad = [i for i, ok in zip(ids, answers) if not ok]
 # good -> ['MONDO:0005148', 'MONDO:0018076']
 # bad  -> ['mondo:5148', 'banana']
 ```
@@ -1106,7 +1106,7 @@ so its reason is `not_current` and the suggestion's kind is `replaced`.
 `notagene` is not a symbol at all, so its reason is `not_found`.
 
 A summary line, `2 of 5 invalid for hgnc (cache mode)`, goes to standard error,
-so redirecting standard output captures only the verdicts.
+so redirecting standard output captures only the results.
 
 The exit code is `0` when every id is valid, `1` when any is invalid, `2` for a
 usage error such as an unknown source or an unreadable file, and `3` when a
@@ -1603,9 +1603,9 @@ for r in bg.check_id(
 ```
 
 When Mutalyzer cannot retrieve the reference sequence, it answers with the
-error code `ERETR`. That is no verdict on the variant, so the check raises
-`bg.RemoteError` (or, under `on_error="indeterminate"`, returns `valid=None`
-with the message in `error`), and the answer is not stored:
+error code `ERETR`. That says nothing about the variant itself, so the check
+raises `bg.RemoteError` (or, under `on_error="indeterminate"`, returns
+`valid=None` with the message in `error`), and the answer is not stored:
 
 ```text
 RemoteError: Mutalyzer could not retrieve the reference sequence (ERETR).
@@ -1675,7 +1675,7 @@ bg.is_valid_id(
 
 A lookup raises `bg.RemoteError` when the service cannot be reached, when it
 answers with a rate limit or a server error, or when its answer lacks the field
-the verdict reads, such as an outage page. The result in those cases is never
+the check reads, such as an outage page. The result in those cases is never
 `False`.
 
 dbSNP lookups go to the NCBI Variation API without the NCBI API key, so they
@@ -1719,7 +1719,7 @@ The exit code is `0` when every input is valid, `1` when any input is invalid,
 read, and `3` when a remote check cannot reach the source API or cannot read its
 answer. A remote id that cannot be checked does not sink the whole run: it
 prints as `ERR` with the error message, the ids that could be checked still print their
-verdicts, and the run exits `3`. That makes it usable as a gate:
+results, and the run exits `3`. That makes it usable as a gate:
 
 ```bash
 biobouncer check --source mondo --file ids.txt || echo "some ids are invalid"
@@ -1761,7 +1761,7 @@ id up live again.
 `--format text` (the default) is human-readable. `--format tsv` and
 `--format json` are for scripts. When an input fails, every format also writes a
 summary line such as `2 of 3 invalid for mondo (pattern mode)` to standard
-error, so the verdicts on standard output stay clean. Add `--quiet` to drop it,
+error, so the results on standard output stay clean. Add `--quiet` to drop it,
 and `--invalid-only` to print only the failures.
 
 ```console

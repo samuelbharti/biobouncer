@@ -12,7 +12,7 @@ criteria. Read it top to bottom before writing code; each phase has a
 > package uses flat modules (`core.py`, `_registry.py`, `_pattern.py`, `_cache.py`,
 > `_remote.py`), not the `modes/`/`resolvers/` layout in section 3. The sections
 > below name R and Python only; the JavaScript/TypeScript package in `pkg-js/`
-> reads the same shared spec and passes the same corpus. For the current source
+> reads the same shared spec and passes the same shared test cases. For the current source
 > list and the modes each source supports, run `source_info()` or read the
 > package docs.
 
@@ -28,7 +28,7 @@ criteria. Read it top to bottom before writing code; each phase has a
   existence vs. pinned snapshot), `remote` (live existence vs. source API).
 - Species-, source-, and version-aware: answer "valid for *this* species /
   source / version?"
-- Identical verdicts in R and Python, enforced by a shared conformance corpus.
+- Identical answers in R and Python, checked by shared test cases.
 - Rich, vectorized results (`valid` / `normalized` / `suggestion`), not booleans.
 - Adapters into `pandera`, `pydantic`, `shinyvalidate`, `checkmate`, `assertr`.
 
@@ -54,7 +54,7 @@ or timestamp that produced the answer.
 classifier that returns the result schema below. Everything else (framework
 adapters, the convenience predicates) is a thin wrapper over that classifier.
 Adapters are written natively per language; only the *logic* is shared, via the
-corpus (§7), not shared binaries.
+shared test cases (§7), not shared binaries.
 
 **Reproducibility.** Snapshots are pinned and never silently auto-update.
 Distributed separately from code so they can be refreshed without a release.
@@ -75,7 +75,7 @@ biobouncer/                             # ONE monorepo
 │   │   ├── mondo.yaml
 │   │   ├── hgnc.yaml
 │   │   └── ...
-│   └── corpus/                      # cross-language conformance cases (§7)
+│   └── corpus/                      # shared test cases (§7)
 │       ├── mondo.cases.jsonl
 │       └── ...
 ├── tools/
@@ -126,7 +126,7 @@ So `shared/` is **copied into each package before build**:
   re-sync after editing `shared/`. This keeps R and Python provably in lockstep.
 - **Path-filtered CI:** `r.yml` triggers on `pkg-r/**` + `shared/**`, `python.yml`
   on `pkg-py/**` + `shared/**`; any `shared/**` change runs both (so the
-  conformance corpus is enforced on every spec edit).
+  shared test cases run on every spec edit).
 
 ---
 
@@ -156,7 +156,7 @@ is_valid_id(x, source_db, how = "pattern",
 | field        | type     | notes                                             |
 |--------------|----------|---------------------------------------------------|
 | `input`      | str      | original, unchanged                               |
-| `valid`      | bool     | verdict                                           |
+| `valid`      | bool     | whether the input is valid                        |
 | `normalized` | str/NA   | canonical form when valid                         |
 | `suggestion` | str/NA   | correction when invalid but mappable              |
 | `source_db`  | str      | echoed                                            |
@@ -233,7 +233,7 @@ sources can be added without touching the core.
 
 ---
 
-## 7. Cross-language conformance corpus
+## 7. Shared test cases
 
 The mechanism that guarantees R and Python agree.
 
@@ -251,7 +251,7 @@ The mechanism that guarantees R and Python agree.
 - `pattern` cases are the baseline (fully deterministic). `cache` cases pin a
   `version`. `remote` cases run only in a dedicated, network-flagged CI job (or
   against recorded fixtures) so the default test suite stays offline.
-- **Rule:** a new source is not "done" until it has corpus cases covering
+- **Rule:** a new source is not "done" until it has test cases covering
   valid, invalid, wrong-case, wrong-species (if applicable), and
   retired-in-newer-version (if applicable).
 
@@ -305,24 +305,24 @@ pip install "git+https://github.com/YOURORG/biobouncer.git#subdirectory=pkg-py"
 - **DoD:** `pattern` mode works for all initial sources in R and Python;
   identical result schema; input order/length preserved; bad-arg errors.
 
-### Phase 2: Conformance corpus + parity
-- Author corpus cases for every source's `pattern` mode.
-- Wire both test suites to consume the corpus.
-- **DoD:** both packages pass 100% of `pattern` corpus cases in CI; a
-  deliberately divergent implementation is caught by the corpus (verify with a
+### Phase 2: Shared test cases + parity
+- Author test cases for every source's `pattern` mode.
+- Wire both test suites to load the shared test cases.
+- **DoD:** both packages pass 100% of `pattern` test cases in CI; a
+  deliberately divergent implementation is caught by the test cases (verify with a
   temporary failing case).
 
 ### Phase 3: Cache mode + snapshots
 - Define the snapshot format and a builder per cacheable source.
 - Implement `cache` mode lookup and `biobouncer_pull()`/`snapshots()`/`cache_dir()`.
 - Distribute snapshots separately (release asset / data repo), pinned.
-- **DoD:** `cache` mode + `version` argument work for ≥4 sources; corpus `cache`
+- **DoD:** `cache` mode + `version` argument work for ≥4 sources; `cache` test
   cases pass; missing-snapshot path gives an actionable error.
 
 ### Phase 4: Remote mode
 - Implement resolvers (OLS, Ensembl REST, Open Targets, UniProt, dbSNP/RefSeq)
   with batching, on-disk response caching, timeouts, and rate limiting.
-- Record fixtures for a network-flagged corpus job.
+- Record fixtures for a network-flagged test job.
 - **DoD:** `remote` mode works for the resolver set; offline default suite still
   passes; network job passes against fixtures; failures error instead of
   silently returning `FALSE`.
@@ -332,7 +332,7 @@ pip install "git+https://github.com/YOURORG/biobouncer.git#subdirectory=pkg-py"
   RefSeq, UniProt, dbSNP, HGNC).
 - Support version-scoped validity in cache/remote (e.g. retired symbols with
   suggestions, à la HGNChelper's frozen maps).
-- **DoD:** species-mismatch and version-retirement corpus cases pass in both
+- **DoD:** species-mismatch and version-retirement test cases pass in both
   languages.
 
 ### Phase 6: Framework adapters
@@ -359,7 +359,7 @@ pip install "git+https://github.com/YOURORG/biobouncer.git#subdirectory=pkg-py"
 ## 9. Testing strategy
 
 - **Unit tests** per mode and per source in each language.
-- **Conformance corpus** (§7): the parity guarantee; runs in default CI.
+- **Shared test cases** (§7): the parity guarantee; runs in default CI.
 - **Snapshot reproducibility**: same `(source_db, version)` yields identical
   results across runs and machines.
 - **Network-isolated by default**: `remote` tests are opt-in / fixture-backed
@@ -373,8 +373,8 @@ pip install "git+https://github.com/YOURORG/biobouncer.git#subdirectory=pkg-py"
 - **Reference data goes stale.** → Pin snapshots, never auto-update, always
   report `version`; provide `biobouncer_pull()` to refresh deliberately.
 - **Remote APIs drift / rate-limit.** → Isolate resolvers, cache responses,
-  back off, and fail loudly instead of returning wrong verdicts.
-- **R and Python diverge.** → The corpus is mandatory; no source ships without
+  back off, and fail loudly instead of returning wrong answers.
+- **R and Python diverge.** → The shared test cases are mandatory; no source ships without
   cases; parity runs on every PR.
 - **Name/prefix clashes with ontologies (e.g. an Open Targets concept).** →
   Keep `source_db` keys in one registry; validate them against Bioregistry
@@ -395,7 +395,7 @@ pip install "git+https://github.com/YOURORG/biobouncer.git#subdirectory=pkg-py"
   CI drift check enforces this.
 - Every extrinsic result carries its `version`/timestamp.
 - Adapters wrap the core classifier; never duplicate validation logic.
-- A source is "done" only with: source file + patterns cited + corpus cases +
+- A source is "done" only with: source file + patterns cited + test cases +
   (if cacheable) snapshot builder + (if remote) resolver + docs example.
 - Default test suite runs fully offline.
 - Preserve input order and length; errors are explicit, never silent `FALSE`.

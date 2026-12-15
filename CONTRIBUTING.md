@@ -4,8 +4,8 @@ Thanks for helping. This guide covers the workflow and the local tooling.
 
 ## Repository layout
 
-- `shared/` is the single source of truth: source definitions and the
-  conformance corpus.
+- `shared/` is the single source of truth: source definitions and the shared
+  test cases.
 - `pkg-r/` is the R package. `pkg-py/` is the Python package. `pkg-js/` is the
   JavaScript/TypeScript package.
 - `tools/sync_shared.py` vendors `shared/` into each package.

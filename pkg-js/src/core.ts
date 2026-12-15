@@ -208,7 +208,7 @@ function assembleOffline(
   sourceDb: string,
 ): Result[] {
   const version = plan.mode === "cache" ? plan.version : null;
-  // Each distinct input is checked once; repeats reuse its verdict.
+  // Each distinct input is checked once; repeats reuse its answer.
   const seen = new Map<string, Verdict>();
   return items.map((s): Result => {
     let v: Verdict | undefined;
@@ -282,7 +282,7 @@ export async function checkAsync(
   const results: Result[] = [];
   for (let i = 0; i < items.length; i++) {
     const v = verdicts[i];
-    if (v === undefined) throw new Error("verdict length mismatch");
+    if (v === undefined) throw new Error("result length mismatch");
     results.push({
       input: items[i] ?? null,
       valid: v.valid,
@@ -342,9 +342,10 @@ function scalarize(
 }
 
 /**
- * Convenience over checkId: a bare verdict for a scalar, a list for a batch. A
- * verdict is true (valid), false (invalid), or null: a missing input, or under
- * `onError: "indeterminate"` an id whose remote check could not complete.
+ * Convenience over checkId that returns only the `valid` field: one value for a
+ * scalar, a list for a batch. Each value is `true` (valid), `false` (invalid), or
+ * `null`: a missing input, or under `onError: "indeterminate"` an id whose remote
+ * check could not complete.
  */
 export function isValidId(
   x: IdInput,
@@ -354,7 +355,7 @@ export function isValidId(
   return scalarize(x, checkId(x, sourceDb, opts));
 }
 
-/** Async isValidId supporting every mode, including remote. Verdicts as in isValidId. */
+/** Async isValidId supporting every mode, including remote. Values as in isValidId. */
 export async function isValidIdAsync(
   x: IdInput,
   sourceDb: string,

@@ -263,7 +263,7 @@ describe("snapshot reuse", () => {
     expect(snapshotSet("go", "t4").size).toBe(2);
   });
 
-  it("gives every copy of a repeated input the same verdict", () => {
+  it("gives every copy of a repeated input the same answer", () => {
     const out = checkId(Array(50).fill("Trp53"), "hgnc", { how: "cache" });
     expect(new Set(out.map((r) => r.suggestion))).toEqual(new Set(["TP53"]));
   });

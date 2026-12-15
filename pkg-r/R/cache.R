@@ -289,8 +289,8 @@
   successors
 }
 
-# Cache-mode verdicts for a whole vector at once. Each distinct input is checked
-# once and its verdict fanned back out in input order. An input with leading or
+# Cache-mode results for a whole vector at once. Each distinct input is checked
+# once and its result fanned back out in input order. An input with leading or
 # trailing whitespace is invalid; its suggestion follows the trimmed value (see
 # .trim_verdicts()). Returns list(valid, normalized, suggestion, kind, reason).
 .cache_verdicts <- function(source, x, is_na, ids, retired = .empty_retired()) {
@@ -301,7 +301,7 @@
   .fan_out(x, is_na, uniq, v)
 }
 
-# Cache-mode verdicts for distinct values with no surrounding whitespace. A
+# Cache-mode results for distinct values with no surrounding whitespace. A
 # well-formed id (one-letter HGVS included) whose base id is in the id set is
 # valid, and its normalized form is the form given. Any other value is invalid
 # with the suggestion and reason from .cache_suggestions(), which reads the

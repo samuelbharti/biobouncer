@@ -91,7 +91,7 @@ below writes each suggestion next to its input for a person to review.
 `checkIdAsync()` in `remote` mode asks the dbSNP API about each rsID. With
 `onError: "indeterminate"`, a request that fails does not stop the batch: that
 row comes back with `valid` set to `null` and the failure message in `error`,
-and the other rows still get a verdict.
+and the other rows still get an answer.
 
 ```js
 const rsids = await checkIdAsync(rows.map((r) => r.rsid), "dbsnp", {

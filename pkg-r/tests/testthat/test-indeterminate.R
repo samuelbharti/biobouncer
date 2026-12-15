@@ -34,7 +34,7 @@ test_that("indeterminate isolates the failure to one id", {
   )
   expect_true(res$valid[1])
   expect_true(is.na(res$error[1]))
-  # the unreachable id is indeterminate: NA verdict with a reason, not FALSE.
+  # the unreachable id is indeterminate: valid is NA with a reason, not FALSE.
   expect_true(is.na(res$valid[2]))
   expect_match(res$error[2], "connection refused")
 })

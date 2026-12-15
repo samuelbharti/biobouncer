@@ -168,7 +168,7 @@ test_that("a species outside the source map is an error before any lookup", {
   )
 })
 
-test_that("a uniprot species verdict round-trips through the cache", {
+test_that("a uniprot species answer round-trips through the cache", {
   withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
   withr::local_options(
     biobouncer.remote_transport = .stub_uniprot_species(list(
@@ -186,7 +186,7 @@ test_that("a uniprot species verdict round-trips through the cache", {
     )$valid
   )
 
-  # A forbidding transport proves the species verdict reads from the cache.
+  # A forbidding transport proves the species answer comes from the cache.
   withr::local_options(
     biobouncer.remote_transport = function(url, timeout) {
       stop("network called despite a cached response")

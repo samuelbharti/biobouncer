@@ -1,4 +1,4 @@
-test_that("cross-language conformance corpus passes", {
+test_that("shared cross-language test cases pass", {
   skip_if_not_installed("jsonlite")
   cases <- .corpus_cases(system.file(
     "extdata",

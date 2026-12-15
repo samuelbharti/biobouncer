@@ -96,7 +96,7 @@ test_that("a withdrawn rsID is invalid with no suggestion", {
   expect_false(res$valid)
   expect_true(is.na(res$normalized))
   expect_true(is.na(res$suggestion))
-  # The cache keeps a marker of the withdrawn block, so the verdict holds.
+  # The cache keeps a marker of the withdrawn block, so the answer holds.
   path <- .remote_cache_path("dbsnp", "refsnp", "rs2000023")
   record <- jsonlite::fromJSON(path, simplifyVector = FALSE)
   expect_identical(names(record$body), "withdrawn_snapshot_data")

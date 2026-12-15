@@ -56,9 +56,9 @@ an HTML outage page that parses to `null`, gives no answer. It raises the remote
 error, or leaves the id indeterminate under `on_error = "indeterminate"`, and it
 is never cached.
 
-Fixtures are distilled to the keys the verdict reads. A fixture whose `recorded`
+Fixtures are cut down to the keys the check reads. A fixture whose `recorded`
 field is `synthetic` stands for a response a live API returns only during an
-outage; the corpus cases that use one are marked `offline_only`.
+outage; the test cases that use one are marked `offline_only`.
 
 When a `species` is requested, remote mode also checks it: Ensembl from the id
 prefix (offline), UniProt from the entry's organism taxon id.

@@ -1,7 +1,7 @@
 // Public entry point for the biobouncer JavaScript/TypeScript package.
 //
-// The API mirrors the R and Python packages and returns the same verdicts,
-// enforced by the shared conformance corpus. Names are idiomatic camelCase in
+// The API mirrors the R and Python packages and gives the same answers,
+// enforced by the shared test cases. Names are idiomatic camelCase in
 // memory; serialized output uses the shared snake_case schema so result data is
 // identical across languages.
 

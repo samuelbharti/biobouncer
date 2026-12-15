@@ -76,7 +76,7 @@ jobs:
         run: npm run build
 
       # The tarball has to carry the built entry points and the snapshots, and
-      # leave out the corpus and fixtures. A publish cannot be undone, so check
+      # leave out the shared test cases and fixtures. A publish cannot be undone, so check
       # the contents first.
       - name: Check the tarball contents
         run: npm run check:pack

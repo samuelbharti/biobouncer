@@ -2,7 +2,7 @@ name: js
 
 # Build and test the JavaScript/TypeScript package against the shared spec.
 # Mirrors python.yml: it runs on changes to the package or to shared/, so the
-# conformance corpus is enforced on every spec edit.
+# shared test cases run on every spec edit.
 
 on:
   push:
@@ -57,5 +57,5 @@ jobs:
       - name: Browser bundle check
         run: npm run check:browser
 
-      - name: Test (conformance corpus)
+      - name: Test (shared test cases)
         run: npm test

@@ -25,7 +25,7 @@ test_that("empty input yields a zero-row result with the right columns", {
   expect_identical(ncol(res), 11L)
 })
 
-test_that("NA input yields an NA verdict and no normalized or suggestion", {
+test_that("NA input yields valid NA and no normalized or suggestion", {
   res <- check_id(NA_character_, source_db = "mondo")
   expect_true(is.na(res$valid))
   expect_true(is.na(res$normalized))

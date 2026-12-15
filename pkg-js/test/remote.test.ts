@@ -1,5 +1,5 @@
-// Remote conformance: run the shared remote corpus offline against recorded
-// fixtures, mirroring pkg-py/tests/test_remote_conformance.py. A GET is keyed by
+// Run the shared remote test cases offline against recorded fixtures,
+// mirroring pkg-py/tests/test_remote_conformance.py. A GET is keyed by
 // URL alone; the Open Targets POST is keyed by (url, ensemblId from the body).
 // Each case gets an empty cache directory (see _corpus.ts).
 
@@ -63,8 +63,8 @@ afterAll(() => resetRemoteTransport());
 
 const CASES = loadCases(corpusDir);
 
-describe("remote conformance", () => {
-  it("the remote corpus is not empty", () => {
+describe("shared test cases (remote)", () => {
+  it("loads at least one case", () => {
     expect(CASES.length).toBeGreaterThan(0);
   });
 

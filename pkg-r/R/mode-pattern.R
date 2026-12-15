@@ -7,7 +7,7 @@
 # "alias" for an alias of one approved symbol, and "nearest" for an
 # edit-distance guess. Pattern mode only makes "format" suggestions.
 #
-# Every invalid verdict also carries a reason that says why it failed, and a
+# Every invalid result also carries a reason that says why it failed, and a
 # valid one has none. When several reasons apply, the first in .reasons wins:
 # "wrong_prefix" (a CURIE of another source), "malformed" (not the source's
 # shape, including surrounding whitespace and anything a "format" suggestion
@@ -314,13 +314,13 @@
   .species_ok_many(source, id, species)
 }
 
-# Verdicts for distinct values, applying the whitespace rule around a check.
+# Results for distinct values, applying the whitespace rule around a check.
 # core() takes values with no surrounding whitespace and returns list(valid,
 # normalized, suggestion, kind, reason). A value with leading or trailing
 # whitespace is invalid: when its trimmed value is valid, the suggestion is that
 # value's normalized form, kind "format"; otherwise it keeps the trimmed value's
 # own suggestion and kind. Its reason is "wrong_prefix" or "malformed" (see
-# .malformed_reason()), whatever the trimmed value's verdict.
+# .malformed_reason()), whether or not the trimmed value is valid.
 .trim_verdicts <- function(source, uniq, core) {
   trimmed <- .trim_id(uniq)
   padded <- trimmed != uniq
@@ -347,7 +347,7 @@
   )
 }
 
-# Fan per-distinct-value verdicts back out to every element of x, in input
+# Fan per-distinct-value results back out to every element of x, in input
 # order. An NA element stays NA in every column.
 .fan_out <- function(x, is_na, uniq, v) {
   n <- length(x)
@@ -366,7 +366,7 @@
   out
 }
 
-# Shape-only verdicts for values with no surrounding whitespace. A value that
+# Shape-only results for values with no surrounding whitespace. A value that
 # matches the pattern (or the one-letter HGVS pattern) is valid unless its
 # species does not match, which makes it "species_mismatch". Any other value is
 # invalid, "wrong_prefix" or "malformed", with its format repair as the
@@ -392,8 +392,8 @@
   )
 }
 
-# Pattern-mode verdicts for a whole vector. Each distinct input is checked once
-# and its verdict fanned back out in input order. When a species is given, a
+# Pattern-mode results for a whole vector. Each distinct input is checked once
+# and its result fanned back out in input order. When a species is given, a
 # well-formed id whose species does not match is invalid.
 .pattern_verdicts <- function(source, x, is_na, species = NULL) {
   uniq <- unique(x[!is_na])

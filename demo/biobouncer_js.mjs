@@ -1,5 +1,5 @@
 // The biobouncer demo in JavaScript. It runs the same seven steps as the Python
-// and R notebooks on the same data, and prints the same verdicts.
+// and R notebooks on the same data, and prints the same answers.
 //
 // Run it from the repo root after building the package:
 //   npm --prefix pkg-js run build && node demo/biobouncer_js.mjs
@@ -105,8 +105,8 @@ heading("7. Standard Schema adapter (Zod / Valibot / ArkType)");
 const schema = idSchema("mondo");
 for (const value of ["MONDO:0005148", "mondo:5148"]) {
   const result = await schema["~standard"].validate(value);
-  const verdict = "issues" in result ? (result.issues[0]?.message ?? "invalid") : "ok";
-  console.log(`  ${value.padEnd(16)} -> ${verdict}`);
+  const outcome = "issues" in result ? (result.issues[0]?.message ?? "invalid") : "ok";
+  console.log(`  ${value.padEnd(16)} -> ${outcome}`);
 }
 
 console.log("\ndone.");

@@ -2,8 +2,8 @@
 // pkg-py/src/biobouncer/_remote.py. Network I/O is async in JS, so the remote
 // path is async (checkIdAsync) while the offline modes stay synchronous.
 //
-// The transport is injectable: the default uses global fetch; the conformance
-// suite injects a fixture-backed transport. Only inputs that pass the offline
+// The transport is injectable: the default uses global fetch; the cross-language
+// tests inject a fixture-backed transport. Only inputs that pass the offline
 // grammar (or a grammar-valid suggestion candidate) are ever looked up.
 
 // A named import so the bundler pulls in only the version, not all of package.json.
@@ -273,17 +273,17 @@ async function send(url: string, post: string | null): Promise<RemoteResponse> {
   return { status: r.status as number, body };
 }
 
-// Resolvers. Each one builds the request for an id and reads the existence
-// verdict from the response.
+// Resolvers. Each one builds the request for an id and reads from the response
+// whether the id exists.
 
 interface Resolver {
   name: string;
   /** The cache and fixture subfolder: the ontology for OLS, a fixed name otherwise. */
   subkey(spec: SourceSpec): string;
   url(spec: SourceSpec, id: string): string;
-  /** The existence verdict. Throws RemoteError when the answer is not readable. */
+  /** Whether the id exists. Throws RemoteError when the answer is not readable. */
   exists(status: number, body: unknown): boolean;
-  /** The smallest body that still gives the same verdict, for the disk cache. */
+  /** The smallest body that still gives the same answer, for the disk cache. */
   cacheBody(status: number, body: unknown): unknown | null;
   body?(spec: SourceSpec, id: string): string;
   speciesOk?(
@@ -799,7 +799,7 @@ interface Lookup {
 
 // The on-disk response cache (Node-only). A remote response is cached under the
 // cache dir so a repeat check of the same id does not hit the network. The cache
-// is local and per-language; it never changes a verdict, which is always
+// is local and per-language; it never changes an answer, which is always
 // recomputed from the cached status and body, with species compared at read time.
 // An indeterminate response is never cached. The browser build has no disk, so it
 // skips the cache.
@@ -896,7 +896,7 @@ function writeRemoteCache(
 }
 
 /**
- * Turn a (status, body) into a verdict. exists() throws when there is no answer.
+ * Turn a (status, body) into a Lookup. exists() throws when there is no answer.
  * An absent id whose own prefix names another species than the one asked for
  * (Ensembl) is "species_mismatch", which outranks "not_found". For an id that
  * exists, the species check comes before retirement.
@@ -996,7 +996,7 @@ async function remoteLookup(
   }
 }
 
-/** The verdict for one input item. fetchedAt is the stamp of the response used. */
+/** The answer for one input item. fetchedAt is the stamp of the response used. */
 export interface RemoteVerdict {
   valid: boolean | null;
   normalized: string | null;
@@ -1034,7 +1034,7 @@ function planFor(spec: SourceSpec, item: string): Plan {
 
 /**
  * Concurrent remote lookups, from BIOBOUNCER_REMOTE_WORKERS (default 1, the same
- * default as Python). One means sequential, which keeps the conformance corpus
+ * default as Python). One means sequential, which keeps the shared test cases
  * deterministic. A value that is not a whole number counts as 1.
  */
 export function remoteWorkers(): number {
@@ -1047,7 +1047,7 @@ export function remoteWorkers(): number {
  * Resolve each id. Sequential by default; with BIOBOUNCER_REMOTE_WORKERS above
  * one, up to that many lookups are in flight at once. Per-host spacing still
  * applies through the default transport. Each id writes its own cache file, and
- * the result is keyed by id, so concurrency never changes a verdict. When a
+ * the result is keyed by id, so concurrency never changes an answer. When a
  * lookup throws, no new lookup starts, the ones in flight finish, and the first
  * error is thrown.
  */

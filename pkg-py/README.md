@@ -8,7 +8,7 @@
 <!-- badges: end -->
 
 > biobouncer checks gene symbols, ontology terms, variant formats, and database
-> identifiers, and gives the same verdict for the same input in **R**,
+> identifiers, and gives the same answer for the same input in **R**,
 > **Python**, and **JavaScript**.
 
 
@@ -62,7 +62,7 @@ r.summary
 r.repair()  # substitute the repairable values, leave everything else alone
 # ['MONDO:0005148', 'MONDO:0005148', 'NOTANID', None]
 
-r.to_frame()  # a verdict table (pandas, polars, or pyarrow via narwhals)
+r.to_frame()  # a results table (pandas, polars, or pyarrow via narwhals)
 #            input  valid     normalized     suggestion suggestion_kind     reason error
 # 0  MONDO:0005148   True  MONDO:0005148            NaN             NaN        NaN  None
 # 1     mondo:5148  False            NaN  MONDO:0005148          format  malformed  None

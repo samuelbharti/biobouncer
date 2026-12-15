@@ -36,7 +36,7 @@ so its reason is `not_current` and the suggestion's kind is `replaced`.
 `notagene` is not a symbol at all, so its reason is `not_found`.
 
 A summary line, `2 of 5 invalid for hgnc (cache mode)`, goes to standard error,
-so redirecting standard output captures only the verdicts.
+so redirecting standard output captures only the results.
 
 The exit code is `0` when every id is valid, `1` when any is invalid, `2` for a
 usage error such as an unknown source or an unreadable file, and `3` when a

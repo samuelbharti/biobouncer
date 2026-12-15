@@ -1,4 +1,4 @@
-// The shared check for one conformance case, used by the offline and remote
+// The check for one shared test case, used by the offline and remote
 // runners. The case format is described in shared/corpus/README.md.
 
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
@@ -57,7 +57,7 @@ export function loadCases(dir: string): Case[] {
 }
 
 /**
- * Check one case: the verdict fields, and any optional expectations. Each case
+ * Check one case: the answer fields, and any optional expectations. Each case
  * gets an empty cache directory, so it sees only the bundled snapshots.
  * `expect.raises` names an error the call throws instead of returning;
  * `expect.warning` a warning it emits exactly once. `how`, `species`, and

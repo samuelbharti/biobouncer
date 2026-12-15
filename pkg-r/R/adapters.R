@@ -1,5 +1,5 @@
 # Adapters wrap the core classifier for other validation frameworks. They never
-# duplicate validation logic; each one calls check_id() and reads its verdicts.
+# duplicate validation logic; each one calls check_id() and reads its results.
 
 # Whether an adapter lets each row through: valid, or missing. A missing value
 # is left to the caller. An invalid value fails, and so does an id whose remote

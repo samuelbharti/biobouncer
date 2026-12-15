@@ -18,7 +18,7 @@ JavaScript packages share one version, so one changelog covers all three.
   - A UniProt secondary accession is invalid, with the primary accession as the
     suggestion, so `Q15086` suggests `P04637`.
   - A withdrawn dbSNP rsID is invalid.
-- A 200 response that lacks the field a verdict reads, such as an outage page or
+- A 200 response that lacks the field the check reads, such as an outage page or
   a GraphQL error, now raises the remote error, or leaves the id indeterminate
   under `on_error = "indeterminate"`. It is never cached. It used to count as
   absent, and that answer stayed in the cache.
@@ -125,7 +125,7 @@ JavaScript packages share one version, so one changelog covers all three.
 - R: an `on_error` that is not a single string raises
   `biobouncer_error_invalid_on_error`, and a failed cache write raises
   `biobouncer_error_write`.
-- JavaScript: the remote cache keeps only the fields a verdict reads (one UniProt
+- JavaScript: the remote cache keeps only the fields a check reads (one UniProt
   entry went from 849 KB to about 220 bytes). NCBI requests are spaced to three
   a second, and E-utilities requests carry `NCBI_API_KEY`.
   A custom transport that throws is retried and then reported as a

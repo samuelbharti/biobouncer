@@ -1,7 +1,7 @@
 # biobouncer
 
 biobouncer checks gene symbols, ontology terms, variant formats, and database
-identifiers, and gives the same verdict for the same input in Python, R, and
+identifiers, and gives the same answer for the same input in Python, R, and
 JavaScript. The [R](https://www.samuelbharti.com/biobouncer/r/) and
 [JavaScript](https://www.samuelbharti.com/biobouncer/js/) packages have their
 own documentation sites.
@@ -46,9 +46,9 @@ a list. It preserves the order and length of the input.
 ## Rich results
 
 `check_id` returns a list of `Result` records, one per input, in the same order.
-Each record has the verdict, the canonical form of a valid input, a best-effort
-correction for an invalid but mappable one with the kind of correction it is,
-and the reason an invalid input failed.
+Each record has the `valid` field (`True`, `False`, or `None`), the canonical
+form of a valid input, a best-effort correction for an invalid but mappable one
+with the kind of correction it is, and the reason an invalid input failed.
 
 ```python
 for r in bg.check_id(["MONDO:0005148", "mondo:5148", "GO:0006915"], source_db="mondo"):

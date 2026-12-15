@@ -51,7 +51,7 @@ def test_synthesize_is_deterministic(source_db):
 
 @pytest.mark.parametrize("source_db", _SOURCES)
 def test_labels_are_self_consistent(source_db):
-    # Every row's category and verdict fields match a fresh pattern check.
+    # Every row's category and result fields match a fresh pattern check.
     for row in bb.synthesize(source_db):
         result = check_id([row["input"]], source_db, how="pattern")[0]
         assert row["category"] == _category(result)

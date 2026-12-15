@@ -1,104 +1,172 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 520" role="img"
-     aria-label="biobouncer takes a messy column of biological identifiers, checks each through one gate with four modes, and returns one labeled verdict that is the same in R, Python, and JavaScript.">
-  <style>
-    .t    { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Source Sans 3", Roboto, "Helvetica Neue", Arial, sans-serif; }
-    .mono { font-family: "JetBrains Mono", SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
-    .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 2px; fill: #1a6b54; }
-  </style>
-
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620" role="img"
+     aria-label="A column of gene symbols, TP53, tp53, MLL, notagene and a missing value, is checked against HGNC. Each value gets one result: TP53 is valid, tp53 is malformed with the suggestion TP53, MLL is not current with the suggestion KMT2A, notagene is not found, and the missing value is not checked. The repair step changes tp53 to TP53 and MLL to KMT2A and keeps the other values. The same call works in R, Python, and JavaScript.">
   <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
-      <path d="M1,1.5 L9,5 L1,8.5 Z" fill="#a8b4ac"/>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="12" markerHeight="12"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1,1.5 L9,5 L1,8.5 Z" fill="#17624c"/>
     </marker>
+    <clipPath id="frame">
+      <rect width="1200" height="620" rx="14"/>
+    </clipPath>
   </defs>
 
-  <!-- panel: flat fill, hairline border, minimal radius -->
-  <rect x="0.5" y="0.5" width="1159" height="519" rx="4" fill="#f7f8f6" stroke="#d5ded8" stroke-width="1"/>
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="620" fill="#f7f8f6"/>
+  </g>
+  <rect x="0.5" y="0.5" width="1199" height="619" rx="14" fill="none" stroke="#d5ded8"/>
 
-  <g class="t">
-    <!-- column headers -->
-    <text x="205" y="66" text-anchor="middle" class="mono eyebrow">MESSY COLUMN</text>
-    <text x="925" y="66" text-anchor="middle" class="mono eyebrow">LABELED VERDICT</text>
+  <!-- column labels -->
+  <g font-family="'JetBrains Mono', Consolas, monospace" font-size="13" font-weight="600"
+     letter-spacing="2" fill="#17624c">
+    <text x="60" y="58">YOUR COLUMN</text>
+    <text x="360" y="58">ONE RESULT PER VALUE</text>
+    <text x="940" y="58">AFTER REPAIR</text>
+  </g>
 
-    <!-- flow connectors: one arrow per row, input into the gate and gate out to its verdict -->
-    <g fill="none" stroke="#a8b4ac" stroke-width="1.6" marker-end="url(#arrow)">
-      <path d="M332,133 H428"/>
-      <path d="M332,195 H428"/>
-      <path d="M332,257 H428"/>
-      <path d="M332,319 H428"/>
-      <path d="M730,133 H764"/>
-      <path d="M730,195 H764"/>
-      <path d="M730,257 H764"/>
-      <path d="M730,319 H764"/>
+  <!-- ============ the input column ============ -->
+  <g>
+    <rect x="60" y="76" width="200" height="284" rx="8" fill="#ffffff"/>
+    <rect x="60" y="76" width="200" height="44" rx="8" fill="#eef2ef"/>
+    <rect x="60" y="100" width="200" height="20" fill="#eef2ef"/>
+    <g stroke="#e3e9e5">
+      <line x1="60" y1="168" x2="260" y2="168"/>
+      <line x1="60" y1="216" x2="260" y2="216"/>
+      <line x1="60" y1="264" x2="260" y2="264"/>
+      <line x1="60" y1="312" x2="260" y2="312"/>
+    </g>
+    <line x1="60" y1="120" x2="260" y2="120" stroke="#d5ded8"/>
+    <rect x="60.5" y="76.5" width="199" height="283" rx="8" fill="none" stroke="#d5ded8"/>
+    <g font-family="'JetBrains Mono', Consolas, monospace">
+      <text x="84" y="104" font-size="15" font-weight="600" fill="#64756d">gene</text>
+      <g font-size="18" fill="#12241d">
+        <text x="84" y="150">TP53</text>
+        <text x="84" y="198">tp53</text>
+        <text x="84" y="246">MLL</text>
+        <text x="84" y="294">notagene</text>
+        <text x="84" y="342" fill="#9aa8a0">NA</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- check -->
+  <line x1="274" y1="240" x2="344" y2="240" stroke="#17624c" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="308" y="226" text-anchor="middle" font-family="'Source Sans 3', sans-serif"
+        font-size="17" font-weight="600" fill="#17624c">check</text>
+
+  <!-- ============ the results ============ -->
+  <g>
+    <rect x="360" y="76" width="480" height="284" rx="8" fill="#ffffff"/>
+    <rect x="360" y="76" width="480" height="44" rx="8" fill="#eef2ef"/>
+    <rect x="360" y="100" width="480" height="20" fill="#eef2ef"/>
+    <g stroke="#e3e9e5">
+      <line x1="360" y1="168" x2="840" y2="168"/>
+      <line x1="360" y1="216" x2="840" y2="216"/>
+      <line x1="360" y1="264" x2="840" y2="264"/>
+      <line x1="360" y1="312" x2="840" y2="312"/>
+    </g>
+    <line x1="360" y1="120" x2="840" y2="120" stroke="#d5ded8"/>
+    <rect x="360.5" y="76.5" width="479" height="283" rx="8" fill="none" stroke="#d5ded8"/>
+
+    <g font-family="'JetBrains Mono', Consolas, monospace" font-size="15" font-weight="600" fill="#64756d">
+      <text x="384" y="104">valid</text>
+      <text x="496" y="104">suggestion</text>
+      <text x="688" y="104">reason</text>
     </g>
 
-    <!-- ================= input chips ================= -->
-    <g class="mono" font-size="16" fill="#16262f">
-      <rect x="80" y="110" width="252" height="46" rx="4" fill="#ffffff" stroke="#d5ded8"/>
-      <rect x="80" y="172" width="252" height="46" rx="4" fill="#ffffff" stroke="#d5ded8"/>
-      <rect x="80" y="234" width="252" height="46" rx="4" fill="#ffffff" stroke="#d5ded8"/>
-      <rect x="80" y="296" width="252" height="46" rx="4" fill="#ffffff" stroke="#d5ded8"/>
-      <text x="206" y="139" text-anchor="middle">MONDO:0005148</text>
-      <text x="206" y="201" text-anchor="middle">mondo:5148</text>
-      <text x="206" y="263" text-anchor="middle">notagene</text>
-      <text x="206" y="325" text-anchor="middle">NA</text>
-    </g>
-    <text x="206" y="378" text-anchor="middle" class="t" font-size="12.5" font-style="italic" fill="#64756d">
-      gene symbols, ontology terms, accessions, variants
-    </text>
-
-    <!-- ================= the gate ================= -->
-    <rect x="430" y="96" width="300" height="332" rx="4" fill="#ffffff" stroke="#1a6b54" stroke-width="1.5"/>
-    <text x="580" y="152" text-anchor="middle" font-size="30" font-weight="800" letter-spacing="-0.5" fill="#16262f">biobouncer</text>
-    <rect x="554" y="167" width="52" height="3" fill="#b98a24"/>
-    <text x="580" y="196" text-anchor="middle" font-size="13.5" font-style="italic" fill="#64756d">a gate for biological inputs</text>
-
-    <!-- mode chips: flat, hairline border, mono -->
-    <g class="mono" font-size="12.5" font-weight="600" fill="#1a6b54" text-anchor="middle">
-      <rect x="452" y="216" width="112" height="28" rx="3" fill="none" stroke="#1a6b54" stroke-opacity="0.45"/>
-      <text x="508" y="234">pattern</text>
-      <rect x="596" y="216" width="112" height="28" rx="3" fill="none" stroke="#1a6b54" stroke-opacity="0.45"/>
-      <text x="652" y="234">cache</text>
-      <rect x="452" y="252" width="112" height="28" rx="3" fill="none" stroke="#1a6b54" stroke-opacity="0.45"/>
-      <text x="508" y="270">remote</text>
-      <rect x="596" y="252" width="112" height="28" rx="3" fill="none" stroke="#1a6b54" stroke-opacity="0.45"/>
-      <text x="652" y="270">existence</text>
+    <!-- valid column -->
+    <g font-family="'JetBrains Mono', Consolas, monospace" font-size="13" font-weight="600" text-anchor="middle">
+      <rect x="384" y="131" width="72" height="26" rx="13" fill="#17624c"/>
+      <text x="420" y="149" fill="#ffffff">TRUE</text>
+      <rect x="384" y="179" width="72" height="26" rx="13" fill="#f6e3e5"/>
+      <text x="420" y="197" fill="#a5323f">FALSE</text>
+      <rect x="384" y="227" width="72" height="26" rx="13" fill="#f6e3e5"/>
+      <text x="420" y="245" fill="#a5323f">FALSE</text>
+      <rect x="384" y="275" width="72" height="26" rx="13" fill="#f6e3e5"/>
+      <text x="420" y="293" fill="#a5323f">FALSE</text>
+      <rect x="384" y="323" width="72" height="26" rx="13" fill="#e3e9e5"/>
+      <text x="420" y="341" fill="#64756d">NA</text>
     </g>
 
-    <line x1="452" y1="300" x2="708" y2="300" stroke="#e3e9e5" stroke-width="1.4"/>
-
-    <!-- parity badge: flat, hairline gold border -->
-    <rect x="452" y="316" width="256" height="34" rx="3" fill="none" stroke="#b98a24" stroke-opacity="0.6"/>
-    <text x="580" y="338" text-anchor="middle" font-size="13" font-weight="700" fill="#8a6518">R &#183; Python &#183; JS &#183; one answer</text>
-    <text x="580" y="380" text-anchor="middle" font-size="11.5" font-style="italic" fill="#64756d">checked against a shared conformance corpus</text>
-
-    <!-- ================= verdict rows ================= -->
-    <g>
-      <!-- valid -->
-      <circle cx="786" cy="133" r="15" fill="#1a6b54"/>
-      <text x="786" y="139" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">&#10003;</text>
-      <text x="814" y="129" font-size="15" font-weight="700" fill="#16262f">valid</text>
-      <text x="814" y="147" class="mono" font-size="12.5" fill="#64756d">MONDO:0005148</text>
-      <!-- repairable -->
-      <circle cx="786" cy="195" r="15" fill="#b98a24"/>
-      <text x="786" y="201" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">&#8594;</text>
-      <text x="814" y="191" font-size="15" font-weight="700" fill="#16262f">repairable</text>
-      <text x="814" y="209" class="mono" font-size="12.5" fill="#8a6518">&#8594; MONDO:0005148</text>
-      <!-- invalid -->
-      <circle cx="786" cy="257" r="15" fill="#64756d"/>
-      <text x="786" y="263" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">&#10005;</text>
-      <text x="814" y="253" font-size="15" font-weight="700" fill="#16262f">invalid</text>
-      <text x="814" y="271" class="mono" font-size="12.5" fill="#64756d">notagene</text>
-      <!-- missing -->
-      <circle cx="786" cy="319" r="15" fill="#c4d0c9"/>
-      <text x="786" y="325" text-anchor="middle" font-size="17" font-weight="700" fill="#16262f">&#8211;</text>
-      <text x="814" y="315" font-size="15" font-weight="700" fill="#16262f">missing</text>
-      <text x="814" y="333" class="mono" font-size="12.5" fill="#64756d">NA</text>
+    <!-- suggestion column, with its kind -->
+    <g font-family="'JetBrains Mono', Consolas, monospace" font-size="18" fill="#12241d">
+      <text x="496" y="198">TP53</text>
+      <text x="496" y="246">KMT2A</text>
+    </g>
+    <g font-family="'Source Sans 3', sans-serif" font-size="15" fill="#8a6518">
+      <text x="572" y="197">format</text>
+      <text x="572" y="245">replaced</text>
     </g>
 
-    <!-- footer caption -->
-    <text x="580" y="470" text-anchor="middle" font-size="13" fill="#64756d">
-      One small API for R, Python, and JavaScript. Offline shape check, offline snapshot, or a live lookup. The same verdict every way.
-    </text>
+    <!-- reason column -->
+    <g font-family="'JetBrains Mono', Consolas, monospace" font-size="15" fill="#a5323f">
+      <text x="688" y="197">malformed</text>
+      <text x="688" y="245">not_current</text>
+      <text x="688" y="293">not_found</text>
+    </g>
+  </g>
+
+  <g font-family="'Source Sans 3', sans-serif" font-size="16" fill="#64756d">
+    <text x="360" y="392">Each row also records the source, the mode, and the snapshot:</text>
+  </g>
+  <text x="360" y="417" font-family="'JetBrains Mono', Consolas, monospace" font-size="14" fill="#17624c">hgnc · cache · 2026-07-07</text>
+
+  <!-- repair -->
+  <line x1="854" y1="240" x2="924" y2="240" stroke="#17624c" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="888" y="226" text-anchor="middle" font-family="'Source Sans 3', sans-serif"
+        font-size="17" font-weight="600" fill="#17624c">repair</text>
+
+  <!-- ============ the repaired column ============ -->
+  <g>
+    <rect x="940" y="76" width="200" height="284" rx="8" fill="#ffffff"/>
+    <rect x="940" y="76" width="200" height="44" rx="8" fill="#eef2ef"/>
+    <rect x="940" y="100" width="200" height="20" fill="#eef2ef"/>
+    <!-- the two repaired rows -->
+    <rect x="940" y="168" width="200" height="96" fill="#fbf1d9"/>
+    <rect x="940" y="168" width="4" height="96" fill="#b98a24"/>
+    <g stroke="#e3e9e5">
+      <line x1="940" y1="168" x2="1140" y2="168"/>
+      <line x1="944" y1="216" x2="1140" y2="216" stroke="#efdcae"/>
+      <line x1="940" y1="264" x2="1140" y2="264"/>
+      <line x1="940" y1="312" x2="1140" y2="312"/>
+    </g>
+    <line x1="940" y1="120" x2="1140" y2="120" stroke="#d5ded8"/>
+    <rect x="940.5" y="76.5" width="199" height="283" rx="8" fill="none" stroke="#d5ded8"/>
+    <g font-family="'JetBrains Mono', Consolas, monospace">
+      <text x="964" y="104" font-size="15" font-weight="600" fill="#64756d">gene</text>
+      <g font-size="18" fill="#12241d">
+        <text x="964" y="150">TP53</text>
+        <text x="964" y="198" font-weight="600">TP53</text>
+        <text x="964" y="246" font-weight="600">KMT2A</text>
+        <text x="964" y="294">notagene</text>
+        <text x="964" y="342" fill="#9aa8a0">NA</text>
+      </g>
+    </g>
+  </g>
+
+  <rect x="940" y="379" width="16" height="16" rx="3" fill="#fbf1d9" stroke="#b98a24"/>
+  <g font-family="'Source Sans 3', sans-serif" font-size="16" fill="#64756d">
+    <text x="964" y="392">repaired</text>
+    <text x="940" y="417">Other values are kept.</text>
+  </g>
+
+  <!-- ============ the same call in each language ============ -->
+  <text x="60" y="462" font-family="'JetBrains Mono', Consolas, monospace" font-size="13" font-weight="600"
+        letter-spacing="2" fill="#17624c">THE SAME CALL IN EACH LANGUAGE</text>
+  <rect x="60" y="478" width="1080" height="112" rx="10" fill="#0f3a2d"/>
+  <g font-family="'JetBrains Mono', Consolas, monospace">
+    <g font-size="13" font-weight="600" letter-spacing="1.5" fill="#e0af45">
+      <text x="88" y="514">R</text>
+      <text x="88" y="544">PYTHON</text>
+      <text x="88" y="574">JAVASCRIPT</text>
+    </g>
+    <g font-size="16" fill="#f4ecdb">
+      <text x="220" y="515">repair_id(genes, <tspan fill="#e9c77b">"hgnc"</tspan>, how = <tspan fill="#e9c77b">"cache"</tspan>)</text>
+      <text x="220" y="545">bg.report(genes, <tspan fill="#e9c77b">"hgnc"</tspan>, how=<tspan fill="#e9c77b">"cache"</tspan>).repair()</text>
+      <text x="220" y="575">report(genes, <tspan fill="#e9c77b">"hgnc"</tspan>, { how: <tspan fill="#e9c77b">"cache"</tspan> }).repair()</text>
+    </g>
+  </g>
+  <g font-family="'Source Sans 3', sans-serif" font-size="16" fill="#9fc7b5" text-anchor="end">
+    <text x="1112" y="530">Shared test cases check</text>
+    <text x="1112" y="554">that all three agree.</text>
   </g>
 </svg>

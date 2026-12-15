@@ -11,7 +11,7 @@
 
 Validate gene symbols, ontology terms, variant formats, and database
 accessions from R. Checks run offline against identifier patterns and pinned
-snapshots, or live against the source, and return the same verdict as the
+snapshots, or live against the source, and give the same answer as the
 companion Python and JavaScript packages for the same input.
 
 `pattern` mode covers all 50 sources, `cache` mode the 13 that ship a
@@ -61,7 +61,7 @@ biobouncer_snapshots()
 biobouncer_cache_dir()
 biobouncer_pull("go") # download a full snapshot into the cache directory
 
-# Just the verdict.
+# Just the valid column: TRUE, FALSE, or NA.
 is_valid_id("P04637", source_db = "uniprot")
 ```
 
@@ -87,8 +87,8 @@ small bundled sample; pass `version = "sample"` to check against that.
 
 ## Validation frameworks
 
-The adapters call the same checks as `check_id()`, so they return the same
-verdicts.
+The adapters call the same checks as `check_id()`, so they give the same
+answers.
 
 ```r
 # checkmate style: check, assert, or test. A failure names the value and its

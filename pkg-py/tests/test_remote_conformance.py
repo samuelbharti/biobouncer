@@ -1,4 +1,4 @@
-"""Run the remote conformance corpus against vendored OLS fixtures.
+"""Run the shared remote test cases against vendored OLS fixtures.
 
 The offline test replaces the network seam with a fixture reader. A live test
 runs the same cases against the real API and is skipped unless opted in.
@@ -82,7 +82,7 @@ def _isolate_cache(tmp_path, monkeypatch):
 
 
 def _assert_case(case):
-    """Check one remote case through the shared conformance checker.
+    """Check one remote case through the shared ``assert_case`` checker.
 
     A case runs in its own ``how`` (``remote``, or ``existence`` with no
     installed snapshot), with its ``on_error``. An indeterminate case carries an
@@ -98,7 +98,7 @@ def _assert_case(case):
 
 
 def test_remote_corpus_is_not_empty():
-    assert CASES, "no remote conformance cases were found in the vendored corpus"
+    assert CASES, "no remote test cases were found in _data/corpus/remote"
 
 
 @pytest.mark.parametrize("case", CASES, ids=_IDS)

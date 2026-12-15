@@ -2,8 +2,8 @@
 
 Remote mode mirrors cache mode, with membership in a pinned snapshot replaced by
 live existence via a resolver. A resolver names one API and knows how to build a
-lookup URL, read a status and body into an existence verdict, and reduce a
-response to the minimal body to cache. ``_RESOLVERS`` maps each
+lookup URL, read a status and body to decide whether the id exists, and reduce
+a response to the minimal body to cache. ``_RESOLVERS`` maps each
 ``remote.resolver`` name in the source specs to its resolver.
 """
 
@@ -89,7 +89,7 @@ def _parse_body(text: str) -> dict | None:
     """Parse a JSON body, tolerating an empty or non-JSON payload.
 
     A proxy or outage can return HTML instead of JSON. That is not a parse
-    error to raise here; the status is what decides the verdict, so a body that
+    error to raise here; the status is what decides the answer, so a body that
     does not parse becomes ``None`` and the caller classifies by status.
     """
     if not text.strip():
@@ -356,10 +356,10 @@ _DIGITS = re.compile("[0-9]+")
 
 
 def _unreadable(api: str, field: str) -> RemoteError:
-    """The error for a 200 response that does not carry the field a verdict reads.
+    """The error for a 200 response that does not carry the field the check reads.
 
     An outage or proxy page, an empty body, or a reply in another shape answers
-    200 without the answer. Reading it as absent would cache a wrong verdict, so
+    200 without the answer. Reading it as absent would cache a wrong answer, so
     it is indeterminate: raised, never cached, and ``valid=None`` under
     ``on_error="indeterminate"``.
     """
@@ -470,11 +470,11 @@ class Resolver:
 
     ``subkey`` names the cache and fixture subdirectory for a source (the
     ontology for OLS, a fixed endpoint name otherwise). ``url`` builds the
-    lookup URL. ``exists`` turns ``(status, body)`` into a verdict and raises
-    ``RemoteError`` for an indeterminate status, or for a 200 response whose
-    body lacks the field the verdict reads. ``cache_body`` reduces a response to
-    the minimal body to persist, and keeps every field ``exists`` and
-    ``retired`` read, so a cached entry gives the same verdict. ``species_ok``
+    lookup URL. ``exists`` reads ``(status, body)`` to say whether the id
+    exists, and raises ``RemoteError`` for an indeterminate status, or for a 200
+    response whose body lacks the field the check reads. ``cache_body`` reduces
+    a response to the minimal body to persist, and keeps every field ``exists``
+    and ``retired`` read, so a cached entry gives the same answer. ``species_ok``
     decides, for an id that exists, whether it belongs to the requested species;
     it reads the id prefix, the response body, or neither depending on the
     source. ``retired(source, ident, body)`` decides, for an id that exists,
@@ -551,7 +551,7 @@ def _ols_cache_body(status: int, body: dict | None) -> dict | None:
 
 
 def _ols_species_ok(source: Source, ident: str, body: dict | None, species) -> bool:
-    # OLS terms are not species scoped; existence is the whole verdict.
+    # OLS terms are not species scoped; existence is the whole answer.
     return True
 
 
@@ -684,7 +684,7 @@ def _mutalyzer_exists(status: int, body: dict | None) -> bool:
 
 
 def _mutalyzer_cache_body(status: int, body: dict | None) -> dict | None:
-    # The status carries the whole verdict, so no body is persisted.
+    # The status alone gives the answer, so no body is persisted.
     return None
 
 
@@ -807,7 +807,7 @@ def _interpro_exists(status: int, body: dict | None) -> bool:
 
 
 def _interpro_cache_body(status: int, body: dict | None) -> dict | None:
-    # The status carries the whole verdict, so no body is persisted.
+    # The status alone gives the answer, so no body is persisted.
     return None
 
 
@@ -826,7 +826,7 @@ def _interpro_retired(
     return False, None
 
 
-# Shared building blocks for existence-only resolvers whose whole verdict is the
+# Shared building blocks for existence-only resolvers whose whole answer is the
 # HTTP status: 200 exists, 404 is absent, the body is never consulted, and the id
 # is neither species scoped nor tracked for retirement.
 def _exists_by_404(status: int, body: dict | None) -> bool:
@@ -1350,7 +1350,7 @@ def _remote_cache_path(resolver_name: str, subkey: str, ident: str) -> Path:
 def _post_existence(
     resolver: Resolver, source: Source, ident: str, body: dict | None, species
 ) -> tuple[bool, str | None, str | None]:
-    """Verdict for an id already confirmed to exist: species then retirement."""
+    """The answer for an id already confirmed to exist: species then retirement."""
     if not resolver.species_ok(source, ident, body, species):
         return False, None, SPECIES_MISMATCH
     is_retired, successor = resolver.retired(source, ident, body)
@@ -1396,15 +1396,15 @@ def _remote_lookup(
     suggestion. An id that exists but is obsolete is not valid and carries its
     successor as the suggestion. An id that is absent or belongs to another
     species is not valid with no suggestion. ``fetched_at`` is the UTC stamp of
-    the response the verdict came from, whether freshly fetched or read from the
+    the response the answer came from, whether freshly fetched or read from the
     cache, so a caller can report when the check actually happened.
 
     The cache is keyed by id only; species is compared at read time against the
     cached body, so one cached response answers any species. ``refresh`` skips
     the cache and refetches; a cached response older than ``BIOBOUNCER_REMOTE_TTL``
-    seconds is refetched too, and so is a cached entry the current verdict
+    seconds is refetched too, and so is a cached entry the current check
     cannot read (one an older version wrote). An indeterminate status, a 200
-    response without the field the verdict reads, or an exhausted-retry network
+    response without the field the check reads, or an exhausted-retry network
     failure raises before the cache is written, so a response that gives no
     definite answer is never persisted. When ``on_error`` is ``"indeterminate"``
     that failure is caught and returned as ``(None, None, <stamp>, <message>,
@@ -1427,7 +1427,7 @@ def _remote_lookup(
                         resolver, source, ident, status, body, species
                     )
                 except RemoteError:
-                    pass  # An entry the verdict cannot read is refetched.
+                    pass  # An entry the check cannot read is refetched.
                 else:
                     return valid, successor, fetched_at, None, reason
     url = resolver.url(source, ident)
@@ -1470,8 +1470,8 @@ def _get_resolver(source: Source) -> Resolver:
 def _max_workers() -> int:
     """Concurrent remote lookups, from ``BIOBOUNCER_REMOTE_WORKERS`` (default 1).
 
-    One means sequential, which keeps the offline test suite and the conformance
-    corpus deterministic. A larger value checks a big column faster; per-host
+    One means sequential, which keeps the offline test suite and the shared test
+    cases deterministic. A larger value checks a big column faster; per-host
     politeness still applies through the rate limiter.
     """
     raw = os.environ.get("BIOBOUNCER_REMOTE_WORKERS")
@@ -1541,9 +1541,9 @@ def _resolve_ids(
     """Resolve each id to ``(valid, successor, fetched_at, error, reason)``.
 
     Sequential by default. With ``BIOBOUNCER_REMOTE_WORKERS`` above one, the lookups
-    run on a bounded thread pool: the work is I/O-bound, the verdict logic is pure
+    run on a bounded thread pool: the work is I/O-bound, the check logic is pure
     and per-id, and each id writes its own cache file, so concurrency only reorders
-    the network and never changes a verdict. The returned mapping is keyed by id,
+    the network and never changes an answer. The returned mapping is keyed by id,
     so input order is restored by the caller regardless of completion order.
     """
     workers = _max_workers()
@@ -1619,7 +1619,7 @@ def remote_verdicts(
     is (kind ``"replaced"``, or ``"format"`` for a genenames case answer). When
     ``species`` is given, an id that exists but belongs to a different species
     is not valid. ``fetched_at`` is the UTC stamp of the response the id's
-    verdict came from, or None for a missing input or one that was never
+    answer came from, or None for a missing input or one that was never
     fetched. ``refresh`` skips any cached response and refetches. Under
     ``on_error="indeterminate"`` a well-formed id whose lookup could not
     complete is ``valid=None`` with the failure message in ``error``; an input

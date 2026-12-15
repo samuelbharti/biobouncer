@@ -14,7 +14,7 @@
 
 # Parse a JSON body, tolerating an empty or non-json payload. A proxy or outage
 # can return html instead of json; that is not an error to raise here, since the
-# status decides the verdict, so an unparseable body becomes NULL.
+# status decides the answer, so an unparseable body becomes NULL.
 .remote_parse_body <- function(txt) {
   if (!nzchar(txt)) {
     return(NULL)
@@ -34,7 +34,7 @@
 # fetch() returns list(status, body), or NULL for a caught network error. A
 # result is transient when it is NULL or its status is in the transient set.
 # Between tries it waits base * 2^(try - 1) seconds. Returns the last result,
-# which the caller turns into a verdict or a raised error.
+# which the caller turns into an answer or a raised error.
 .remote_retry <- function(
   fetch,
   attempts = .remote_max_attempts,
@@ -289,7 +289,7 @@
 }
 
 # Concurrent remote lookups, from BIOBOUNCER_REMOTE_WORKERS (default 1). One means
-# sequential, which keeps the offline suite and the conformance corpus
+# sequential, which keeps the offline suite and the shared test cases
 # deterministic. A larger value checks a big column faster on the live path.
 .remote_workers <- function() {
   raw <- Sys.getenv("BIOBOUNCER_REMOTE_WORKERS", unset = "")
@@ -333,9 +333,9 @@
   if (is.na(n)) NA_real_ else n
 }
 
-# Raise for a 200 response whose body does not carry the field the verdict reads,
-# such as an HTML outage page served with a 200. Like an unexpected status, it
-# cannot decide existence, so it is never cached.
+# Raise for a 200 response whose body does not carry the field that decides the
+# answer, such as an HTML outage page served with a 200. Like an unexpected
+# status, it cannot decide existence, so it is never cached.
 .remote_abort_body <- function(field) {
   cli::cli_abort(
     c(
@@ -482,7 +482,7 @@
   structure(list(), names = character(0))
 }
 
-# Shared building blocks for existence-only resolvers whose whole verdict is the
+# Shared building blocks for existence-only resolvers whose whole answer is the
 # HTTP status: 200 exists, 404 is absent, the body is never consulted, and the id
 # is neither species scoped nor tracked for retirement.
 .exists_by_404 <- function(status, body) {
@@ -767,7 +767,7 @@
       }
       .remote_abort_status(status)
     },
-    # Persist the fields the verdict reads: the entry type, the primary
+    # Persist the fields that decide the answer: the entry type, the primary
     # accession (for a secondary accession), and the organism taxon.
     cache_body = function(status, body) {
       if (status == 200) {
@@ -819,7 +819,7 @@
       }
       .remote_abort_status(status)
     },
-    # The status carries the whole verdict, so no body is persisted.
+    # The status carries the whole answer, so no body is persisted.
     cache_body = function(status, body) NULL,
     # An HGVS variant is named against a specific reference, not a species map.
     species_ok = function(source, id, body, species) TRUE,
@@ -944,7 +944,7 @@
       }
       .remote_abort_status(status)
     },
-    # The status carries the whole verdict, so no body is persisted.
+    # The status carries the whole answer, so no body is persisted.
     cache_body = function(status, body) NULL,
     # A family or domain accession is not species scoped.
     species_ok = function(source, id, body, species) TRUE,
@@ -1140,7 +1140,7 @@
       .remote_abort_status(status)
     },
     # Persist only the count and the first doc's symbol and status, which is
-    # all the verdict reads.
+    # all the answer needs.
     cache_body = function(status, body) {
       if (status == 200) {
         resp <- body[["response"]]
@@ -1225,9 +1225,9 @@
 
 # A usable cached response for an id: list(status, body, fetched_at, exists), or
 # NULL when there is no cache file, the file is corrupt or has no status, it is
-# older than ttl seconds, or its verdict check raises. The last case is an entry
-# written by an older package version without a field the verdict reads; like
-# a corrupt file, it is ignored so the id is refetched.
+# older than ttl seconds, or its existence check raises. The last case is an
+# entry written by an older package version without a field that check reads;
+# like a corrupt file, it is ignored so the id is refetched.
 .remote_read_cache <- function(resolver, path, ttl) {
   if (!file.exists(path)) {
     return(NULL)
@@ -1266,11 +1266,11 @@
 # exists() raises for an indeterminate status or an unreadable 200 body, so it
 # runs before the cache write and such a response is never cached. A corrupt
 # cache file is ignored and refetched, as is one older than BIOBOUNCER_REMOTE_TTL
-# seconds or one whose verdict check raises; refresh skips the cache outright.
+# seconds or one whose existence check raises; refresh skips the cache outright.
 # The returned fetched_at is the UTC stamp of the response the
-# verdict came from, fresh or cached, so a caller can report when the check
+# answer came from, fresh or cached, so a caller can report when the check
 # happened. The cache is keyed only by id; species is compared at read time
-# against the cached body, so a mismatch is a FALSE verdict, not a miss.
+# against the cached body, so a mismatch is a FALSE answer, not a cache miss.
 .remote_lookup <- function(
   resolver,
   source,
@@ -1293,7 +1293,7 @@
   if (is.null(resp)) {
     url <- resolver$url(source, id)
     # An unreachable or undecidable id aborts with class biobouncer_error_remote.
-    # Under on_error = "indeterminate" that becomes an indeterminate verdict for
+    # Under on_error = "indeterminate" that becomes an indeterminate answer for
     # this id alone, and is never cached, so the rest of the batch still runs.
     out <- tryCatch(
       {
@@ -1344,7 +1344,7 @@
   verdict
 }
 
-# The verdict of one decided response, as list(valid, suggestion, reason). An
+# The result of one decided response, as list(valid, suggestion, reason). An
 # absent id is "species_mismatch" when its own prefix names another species
 # than the one asked for (Ensembl), which outranks "not_found"; else
 # "not_current" when the resolver's inactive() says the source still knows it,
@@ -1394,7 +1394,7 @@
 # touching the network again. Live path only. Requests to an NCBI host start no
 # closer together than .rate_limit() allows. A failed or undecidable fetch is
 # left uncached, and the sequential path refetches it and applies on_error, so
-# this only reorders I/O and never changes a verdict. Mirrors the ThreadPool
+# this only reorders I/O and never changes an answer. Mirrors the ThreadPool
 # concurrency in the Python package.
 .prefetch_concurrent <- function(resolver, source, ids, workers) {
   ttl <- .remote_ttl()
@@ -1505,7 +1505,7 @@
 ) {
   # Concurrency is live-path only: with a test transport set, or one worker, or
   # a refresh (which ignores the cache anyway), stay sequential so every offline
-  # fixture and conformance test remains deterministic.
+  # fixture and shared test case remains deterministic.
   workers <- .remote_workers()
   transport <- getOption("biobouncer.remote_transport", NULL)
   if (
@@ -1552,7 +1552,7 @@
   }
 }
 
-# Live existence verdicts. Mirrors .cache_verdicts, batching lookups into one
+# Live existence results. Mirrors .cache_verdicts, batching lookups into one
 # resolver pass over the distinct base ids that need checking. A well-formed
 # input is looked up by its base id: one that exists is valid with its
 # normalized form, and one that exists but is retired is invalid with its

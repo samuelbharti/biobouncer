@@ -330,7 +330,8 @@ check_id <- function(
 
 #' Test biological identifiers
 #'
-#' A convenience wrapper over [check_id()] that returns only the verdict.
+#' A convenience wrapper over [check_id()] that returns only its `valid`
+#' column: `TRUE`, `FALSE`, or `NA` for each input.
 #'
 #' @inheritParams check_id
 #' @return A logical vector, one element per element of `x`. `NA` is a missing

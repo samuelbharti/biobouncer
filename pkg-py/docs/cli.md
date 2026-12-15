@@ -32,7 +32,7 @@ The exit code is `0` when every input is valid, `1` when any input is invalid,
 read, and `3` when a remote check cannot reach the source API or cannot read its
 answer. A remote id that cannot be checked does not sink the whole run: it
 prints as `ERR` with the error message, the ids that could be checked still print their
-verdicts, and the run exits `3`. That makes it usable as a gate:
+results, and the run exits `3`. That makes it usable as a gate:
 
 ```bash
 biobouncer check --source mondo --file ids.txt || echo "some ids are invalid"
@@ -74,7 +74,7 @@ id up live again.
 `--format text` (the default) is human-readable. `--format tsv` and
 `--format json` are for scripts. When an input fails, every format also writes a
 summary line such as `2 of 3 invalid for mondo (pattern mode)` to standard
-error, so the verdicts on standard output stay clean. Add `--quiet` to drop it,
+error, so the results on standard output stay clean. Add `--quiet` to drop it,
 and `--invalid-only` to print only the failures.
 
 ```console
