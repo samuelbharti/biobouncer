@@ -152,12 +152,12 @@ check_id(
   how       = "cache",
   version   = "sample"
 )
-#> # A tibble: 3 × 9
-#>   input         valid normalized    suggestion    source_db version species how   error
-#>   <chr>         <lgl> <chr>         <chr>         <chr>     <chr>   <chr>   <chr> <chr>
-#> 1 MONDO:0005148 TRUE  MONDO:0005148 <NA>          mondo     sample  <NA>    cache <NA>
-#> 2 MONDO:9999999 FALSE <NA>          <NA>          mondo     sample  <NA>    cache <NA>
-#> 3 mondo:5148    FALSE <NA>          MONDO:0005148 mondo     sample  <NA>    cache <NA>
+#> # A tibble: 3 × 10
+#>   input         valid normalized    suggestion    suggestion_kind source_db version species how   error
+#>   <chr>         <lgl> <chr>         <chr>         <chr>           <chr>     <chr>   <chr>   <chr> <chr>
+#> 1 MONDO:0005148 TRUE  MONDO:0005148 <NA>          <NA>            mondo     sample  <NA>    cache <NA>
+#> 2 MONDO:9999999 FALSE <NA>          <NA>          <NA>            mondo     sample  <NA>    cache <NA>
+#> 3 mondo:5148    FALSE <NA>          MONDO:0005148 format          mondo     sample  <NA>    cache <NA>
 ```
 
 **Python**
@@ -210,9 +210,10 @@ checkId(["MONDO:0005148", "MONDO:9999999", "mondo:5148"], "mondo", {
 Most input arrives as a whole column. `report_id()` / `report()` validate the
 column and print a summary; `repair_id()` / `Report.repair()` substitute the
 fixable values (a previous gene symbol becomes its approved symbol) and leave
-valid, unmappable, and missing values untouched. Cache mode needs no snapshot
-version: it uses the source's pinned default when one is set, else the newest
-installed snapshot, with the bundled `sample` as the last choice.
+valid, unmappable, and missing values untouched. A suggestion of kind `nearest`
+is an edit-distance guess, so the repair applies it only with `fuzzy = TRUE`.
+Cache mode needs no snapshot version: it uses the source's pinned default when
+one is set, else the newest snapshot pulled with `biobouncer_pull()` / `pull()`.
 
 **R**
 
@@ -221,13 +222,13 @@ genes <- c("TP53", "MLL", "notagene", NA)
 
 report_id(genes, "hgnc", how = "cache")
 #> # biobouncer report on hgnc (cache mode): 1 valid, 1 repairable, 1 invalid, 1 missing of 4
-#> # A tibble: 4 × 9
-#>   input    valid normalized suggestion source_db version    species how   error
-#>   <chr>    <lgl> <chr>      <chr>      <chr>     <chr>      <chr>   <chr> <chr>
-#> 1 TP53     TRUE  TP53       <NA>       hgnc      2026-07-07 <NA>    cache <NA>
-#> 2 MLL      FALSE <NA>       KMT2A      hgnc      2026-07-07 <NA>    cache <NA>
-#> 3 notagene FALSE <NA>       <NA>       hgnc      2026-07-07 <NA>    cache <NA>
-#> 4 <NA>     NA    <NA>       <NA>       hgnc      2026-07-07 <NA>    cache <NA>
+#> # A tibble: 4 × 10
+#>   input    valid normalized suggestion suggestion_kind source_db version    species how   error
+#>   <chr>    <lgl> <chr>      <chr>      <chr>           <chr>     <chr>      <chr>   <chr> <chr>
+#> 1 TP53     TRUE  TP53       <NA>       <NA>            hgnc      2026-07-07 <NA>    cache <NA>
+#> 2 MLL      FALSE <NA>       KMT2A      replaced        hgnc      2026-07-07 <NA>    cache <NA>
+#> 3 notagene FALSE <NA>       <NA>       <NA>            hgnc      2026-07-07 <NA>    cache <NA>
+#> 4 <NA>     NA    <NA>       <NA>       <NA>            hgnc      2026-07-07 <NA>    cache <NA>
 
 repair_id(genes, "hgnc", how = "cache")
 #> [1] "TP53"     "KMT2A"    "notagene" NA
@@ -273,9 +274,10 @@ adapters.
 | `cache`   | Does the id **exist** in a pinned local snapshot? |   no    |     yes      | fast  |
 | `remote`  | Does the id **exist right now** in the source?    |  yes    |      no      | slow  |
 
-`how = "existence"` is a convenience that answers from the `cache` snapshot
-when `version` names an installed one. Otherwise it checks `remote`, and for a
-source with no remote resolver it falls back to `pattern`.
+`how = "existence"` answers from a `cache` snapshot when one is installed (the
+one `version` names, else the pinned or newest pulled one). Otherwise it checks
+`remote`, and for a source with no remote resolver it falls back to `pattern`.
+The `how` column of the result names the mode that answered.
 
 The split matters for reproducibility: `pattern` and `cache` are pure functions
 of code and pinned data, so the same call always returns the same answer.
@@ -298,20 +300,22 @@ check_id("ENSMUSG00000059552", source_db = "ensembl",
 
 # A previous symbol maps to its approved symbol (MLL was renamed KMT2A)
 check_id("MLL", source_db = "hgnc", how = "cache", version = "sample")
-#> # A tibble: 1 × 9
-#>   input valid normalized suggestion source_db version species how   error
-#>   <chr> <lgl> <chr>      <chr>      <chr>     <chr>   <chr>   <chr> <chr>
-#> 1 MLL   FALSE <NA>       KMT2A      hgnc      sample  <NA>    cache <NA>
+#> # A tibble: 1 × 10
+#>   input valid normalized suggestion suggestion_kind source_db version species how   error
+#>   <chr> <lgl> <chr>      <chr>      <chr>           <chr>     <chr>   <chr>   <chr> <chr>
+#> 1 MLL   FALSE <NA>       KMT2A      replaced        hgnc      sample  <NA>    cache <NA>
 ```
 
-- `species` accepts a name (`"homo_sapiens"`) or an NCBI Taxonomy id (`9606`). It
-  is enforced by the sources for which it applies (such as Ensembl and UniProt)
-  and ignored by the rest.
+- `species` accepts a name (`"homo_sapiens"`), a common name (`"human"`), or an
+  NCBI Taxonomy id (`9606` or `"9606"`). Any other value is an error that lists
+  the accepted species. Ensembl and UniProt check it; the other sources ignore it
+  and give a warning.
 - `version` selects the snapshot for `cache` mode. It defaults to the source's
   pinned version when one is set (`hgnc` pins its dated snapshot), else to the
-  newest one installed, with `sample` as the last choice. The packages ship a `sample` snapshot for each of the 13
-  cache sources and a full, dated snapshot for `hgnc`; `biobouncer_pull()`
-  fetches a fresh, dated snapshot.
+  newest pulled snapshot. The packages ship a `sample` snapshot for each of the
+  13 cache sources, used only when asked for with `version = "sample"`, and a
+  full, dated snapshot for `hgnc`; `biobouncer_pull()` fetches a fresh, dated
+  snapshot.
 
 ## Result schema
 
@@ -323,10 +327,11 @@ Each `check_id()` row has these columns:
 | `valid`      | logical verdict                                                |
 | `normalized` | canonical form when valid (e.g. case/prefix normalized)        |
 | `suggestion` | best-effort correction when invalid but mappable               |
+| `suggestion_kind` | `format`, `replaced`, `alias`, or `nearest` (a guess)     |
 | `source_db`  | source the check ran against                                   |
 | `version`    | snapshot/release that produced the answer                      |
 | `species`    | species context, when applicable                               |
-| `how`        | mode used (`pattern` / `cache` / `remote` / `existence`)       |
+| `how`        | mode that answered (`pattern` / `cache` / `remote`)            |
 | `error`      | reason a remote check was left indeterminate, else `NA`/`None` |
 
 ## Sources
