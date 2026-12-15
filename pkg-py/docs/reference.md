@@ -43,7 +43,7 @@ repairable, invalid, and missing), useful for exercising a validation pipeline o
 
 ## Errors
 
-Extrinsic modes raise rather than returning a silent `False`.
+Extrinsic modes raise an error instead of returning a silent `False`.
 
 ::: biobouncer.RemoteError
 

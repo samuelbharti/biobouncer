@@ -33,7 +33,7 @@ def _is_scalar(x: object) -> bool:
 
 
 def _is_missing(value: object) -> bool:
-    """Whether a value is missing rather than an identifier to check.
+    """Whether a value is missing, so there is no identifier to check.
 
     Covers ``None``, a float ``NaN`` (including ``numpy.nan``, which is a float),
     and pandas ``NA``, so a missing cell propagates as ``valid=None`` instead of
@@ -111,8 +111,8 @@ def check_id(
 
     if how == "cache":
         if version is None:
-            # Default to the latest installed snapshot rather than forcing the
-            # caller to name a version. Only raise when nothing is installed.
+            # Default to the latest installed snapshot so the caller does not
+            # have to name a version. Only raise when nothing is installed.
             version = default_cache_version(source_db, source)
             if version is None:
                 raise MissingVersionError(
@@ -144,7 +144,7 @@ def check_id(
             remote_out = remote_verdicts(source, items, species, refresh, on_error)
             result_version = _utc_stamp()
         # else: no snapshot and no resolver. Fall through to the pattern path
-        # below, so existence degrades to a shape check rather than raising, which
+        # below, so existence degrades to a shape check instead of raising, which
         # honors existence mode's graceful-fallback story for pattern-only sources.
 
     # A source may offer fuzzy suggestions in the offline snapshot path. Build the
@@ -203,7 +203,7 @@ def is_valid_id(
     iterable, matching the shape of ``x``. A verdict is ``True`` (valid),
     ``False`` (invalid), or ``None`` for a missing input (``None``, a float
     ``NaN``, or pandas ``NA``). A missing input is deliberately not ``False``, so
-    callers can tell "absent" apart from "present but wrong".
+    callers can tell "absent" from "present but wrong".
     """
     results = check_id(
         x, source_db, how=how, species=species, version=version, refresh=refresh

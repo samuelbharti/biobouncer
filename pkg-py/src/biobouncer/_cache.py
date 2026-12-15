@@ -271,8 +271,8 @@ def _validate_version(version: str) -> str:
     """Reject a caller-supplied version that could traverse the filesystem.
 
     ``version`` is interpolated into a snapshot filename, so a value with a path
-    separator or a ``..`` component must not be allowed to read or write outside
-    the per-source snapshot folder. Legitimate versions (``sample``, a dated
+    separator or a ``..`` component is refused, so it cannot read or write
+    outside the per-source snapshot folder. Legitimate versions (``sample``, a dated
     ``2026-07-07``) pass through unchanged.
     """
     if not version or "/" in version or "\\" in version or ".." in version:

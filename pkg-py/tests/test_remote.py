@@ -86,7 +86,7 @@ def test_unexpected_status_raises_remote_error(monkeypatch):
     monkeypatch.setattr(remote, "_http_get", _http_get)
     with pytest.raises(RemoteError):
         biobouncer.check_id("MONDO:0005148", source_db="mondo", how="remote")
-    # An indeterminate status must not be cached.
+    # An indeterminate status is never cached.
     assert not remote._remote_cache_path("ols", "mondo", "MONDO:0005148").is_file()
 
 
@@ -278,7 +278,7 @@ def test_redact_url_masks_credentials_only():
 
 
 def test_ncbi_key_is_not_persisted_or_leaked(monkeypatch, tmp_path):
-    # A remote lookup with a key configured must not write the key to the cache.
+    # A remote lookup with a key configured never writes the key to the cache.
     monkeypatch.setenv("BIOBOUNCER_CACHE_DIR", str(tmp_path))
     monkeypatch.setenv("NCBI_API_KEY", "supersecret")
 
@@ -421,7 +421,7 @@ def test_ensembl_cache_round_trip(monkeypatch):
 def test_uniprot_cache_round_trip(monkeypatch):
     monkeypatch.setattr(remote, "_http_get", _stub_uniprot({"P01308"}))
     assert biobouncer.check_id("P01308", source_db="uniprot", how="remote")[0].valid
-    # A retired accession must round-trip through the cache as invalid.
+    # A retired accession round-trips through the cache as invalid.
     assert not biobouncer.check_id("O99999", source_db="uniprot", how="remote")[0].valid
 
     def _forbidden(url, timeout=30):

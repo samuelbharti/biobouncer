@@ -17,7 +17,7 @@ div.sourceCode {
   border-radius: 0.25rem;
 }
 
-/* Links pick up the gold accent on hover rather than the default underline. */
+/* Links pick up the gold accent on hover in place of the default underline. */
 main a:not(.btn):hover {
   text-decoration-color: $bb-gold;
   text-underline-offset: 0.15em;

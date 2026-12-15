@@ -8,7 +8,7 @@ site, a TypeDoc site, and several READMEs. The llms.txt convention
 that gap: a short curated index, and a full file an agent can paste as context.
 
 llms-full.txt is the Python documentation pages concatenated behind a generated
-header, so it is regenerated from the docs rather than hand-written. A
+header, so it is regenerated from the docs, not hand-written. A
 hand-written copy would drift the first time a page or the API changed. Run
 
     python tools/gen_llms.py
@@ -144,14 +144,14 @@ npm install biobouncer
 
 Cache mode uses the newest snapshot already installed for the source, so no
 `version` argument is needed. `hgnc` and several ontologies ship one, so
-`how="cache"` works offline out of the box. `pull()` downloads a fresh snapshot
+`how="cache"` works offline with no download. `pull()` downloads a fresh snapshot
 for a source that has no bundled one, or to update an existing one.
 
 ## The result
 
 Every check returns one record per input, in order, with these fields:
 `input`, `valid`, `normalized`, `suggestion`, `source_db`, `version`, `species`,
-`how`, `error`. A missing input keeps `valid` empty rather than turning into a
+`how`, `error`. A missing input keeps `valid` empty and never turns into a
 silent `False`. `suggestion` holds the repaired form of a wrong but fixable id.
 
 ## Python, R, and JavaScript

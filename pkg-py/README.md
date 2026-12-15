@@ -47,7 +47,7 @@ biobouncer.check_id("MONDO:0005148", source_db="mondo", how="cache", version="sa
 ```
 
 `check_id()` returns a list of `Result` records, one per input, in the order given.
-A missing input stays missing rather than turning into a quiet `False`.
+A missing input stays missing and never turns into a silent `False`.
 
 To validate and clean a whole column in one call:
 

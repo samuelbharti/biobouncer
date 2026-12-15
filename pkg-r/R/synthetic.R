@@ -161,7 +161,7 @@
 #'
 #' @param source_db Source key, for example `"mondo"`. See [sources()].
 #' @param how Checking mode to label against: `"pattern"` (the shape, any source)
-#'   or `"cache"` (the snapshot; the source must ship one).
+#'   or `"cache"` (the snapshot; only for a source that ships one).
 #' @param version In cache mode, the snapshot version. Defaults to `"sample"`.
 #' @param n_valid How many well-formed or in-snapshot ids to include. A source with
 #'   no numeric part yields just the example.

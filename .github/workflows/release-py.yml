@@ -50,7 +50,7 @@ jobs:
         working-directory: pkg-py
 
       # The package is useless without its vendored spec: a wheel missing _data/
-      # installs cleanly and then fails on import for every user. That is worth a
+      # installs cleanly and then fails on import for every user. It gets a
       # check of its own, because it too cannot be undone after upload.
       - name: Check the artifacts carry the vendored data
         run: python tools/check_dist.py pkg-py/dist
@@ -70,7 +70,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     permissions:
-      # A job-level permissions block replaces the defaults rather than adding to
+      # A job-level permissions block replaces the defaults instead of adding to
       # them, so id-token is all this job gets. It needs nothing else: the
       # artifact comes from the build job, not from a checkout.
       id-token: write

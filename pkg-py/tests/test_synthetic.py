@@ -50,7 +50,7 @@ def test_synthesize_is_deterministic(source_db):
 
 @pytest.mark.parametrize("source_db", _SOURCES)
 def test_labels_are_self_consistent(source_db):
-    # Every row's category and verdict fields must match a fresh pattern check.
+    # Every row's category and verdict fields match a fresh pattern check.
     for row in bb.synthesize(source_db):
         result = check_id([row["input"]], source_db, how="pattern")[0]
         assert row["category"] == _category(result)
@@ -72,7 +72,7 @@ def test_covers_expected_categories(source_db):
 @pytest.mark.parametrize("source_db", _SOURCES)
 def test_reproduces_committed_fixture(source_db):
     # The generator is the source of truth for the committed fixtures; this is the
-    # cross-language parity + freshness gate (R must reproduce the same files).
+    # cross-language parity + freshness gate (R reproduces the same files).
     produced = [
         {
             "input": row["input"],

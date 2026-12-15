@@ -95,7 +95,7 @@ check_id <- function(
 
   if (identical(how, "cache")) {
     if (is.null(version)) {
-      # Default to the latest installed snapshot rather than forcing the caller
+      # Default to the latest installed snapshot so the caller does not have
       # to name a version. Only abort when nothing is installed.
       version <- .default_cache_version(source_db, source)
       if (is.null(version)) {
@@ -125,7 +125,7 @@ check_id <- function(
   } else if (identical(how, "existence")) {
     # Cache-then-remote-then-pattern fallback: answer from a pinned snapshot when
     # one is available for the requested version, else check live, else (for a
-    # source with no resolver) degrade to a shape check rather than aborting.
+    # source with no resolver) degrade to a shape check instead of aborting.
     snap_version <- if (is.null(version)) {
       NA_character_
     } else {

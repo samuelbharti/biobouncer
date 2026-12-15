@@ -8,8 +8,8 @@ library(biobouncer)
 ```
 
 biobouncer does not convert an identifier from one species to another. It
-guards a conversion: it cleans the symbols that go in and checks the ids that
-come out. The lookup in between is done here by the
+works on both ends of a conversion: it cleans the symbols that go in and
+checks the ids that come out. The lookup in between is done here by the
 [bioclients](https://www.samuelbharti.com/bioclients/) package, which asks
 IMPC for the mouse ortholog of a human gene.
 

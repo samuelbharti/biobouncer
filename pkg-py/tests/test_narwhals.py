@@ -30,7 +30,7 @@ def test_pyarrow_column():
 
 def test_null_cell_is_missing_not_invalid():
     # A missing cell is not a failed identifier, so the mask keeps it True; only
-    # the malformed value is False. This must hold even in pandas, where a null in
+    # the malformed value is False. This holds even in pandas, where a null in
     # a string column reads back as a float NaN.
     s = pd.Series(["MONDO:0005148", None, "nonsense"], name="term")
     mask = valid_id_mask(s, "mondo")

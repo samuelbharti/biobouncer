@@ -52,7 +52,7 @@ test_that("synthesize_ids covers the expected categories", {
 })
 
 test_that("synthesize_ids reproduces the committed fixtures", {
-  # The Python generator writes the committed fixtures; R must reproduce them
+  # The Python generator writes the committed fixtures; R reproduces them
   # element for element. This is the cross-language parity gate.
   for (s in sources()) {
     fx <- .load_column_fixture(s)

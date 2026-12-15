@@ -1,7 +1,7 @@
 // Verify the browser bundle is actually browser-safe: no node builtins survive in
 // the output, and the filesystem-free seam behaves. Run after build, when
 // dist/browser exists. The platform:browser build already fails on a stray
-// node:fs import, so this is a second, explicit guard with a clear message.
+// node:fs import, so this is a second, explicit check with a clear message.
 
 import { readFileSync } from "node:fs";
 

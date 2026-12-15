@@ -72,4 +72,4 @@ rep.summary
 
 `report` is for inspecting and cleaning. To *enforce* validity inside a
 framework (pandera, Great Expectations, pydantic, shiny), use the
-[adapters](guide.md) instead: they raise or flag rather than hand you a table.
+[adapters](guide.md) instead: they raise an error or flag the value, and return no table.

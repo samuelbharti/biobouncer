@@ -42,14 +42,14 @@ npm install biobouncer
 
 Cache mode uses the newest snapshot already installed for the source, so no
 `version` argument is needed. `hgnc` and several ontologies ship one, so
-`how="cache"` works offline out of the box. `pull()` downloads a fresh snapshot
+`how="cache"` works offline with no download. `pull()` downloads a fresh snapshot
 for a source that has no bundled one, or to update an existing one.
 
 ## The result
 
 Every check returns one record per input, in order, with these fields:
 `input`, `valid`, `normalized`, `suggestion`, `source_db`, `version`, `species`,
-`how`, `error`. A missing input keeps `valid` empty rather than turning into a
+`how`, `error`. A missing input keeps `valid` empty and never turns into a
 silent `False`. `suggestion` holds the repaired form of a wrong but fixable id.
 
 ## Python, R, and JavaScript
@@ -280,7 +280,7 @@ bg.is_valid_id(
 # [True, True, False]
 ```
 
-The last one is invalid: an insertion must sit between two flanking positions,
+The last one is invalid: an insertion sits between two flanking positions,
 so it needs a range such as `c.76_77insG`. `remote` mode looks a variant up
 against the Mutalyzer normalizer, which goes beyond the offline syntax check.
 
@@ -440,7 +440,7 @@ rep.summary
 
 `report` is for inspecting and cleaning. To *enforce* validity inside a
 framework (pandera, Great Expectations, pydantic, shiny), use the
-[adapters](https://www.samuelbharti.com/biobouncer/py/guide/) instead: they raise or flag rather than hand you a table.
+[adapters](https://www.samuelbharti.com/biobouncer/py/guide/) instead: they raise an error or flag the value, and return no table.
 
 ---
 
@@ -483,7 +483,7 @@ for r in bg.check_id(ids, source_db="mondo"):
         fixed.append(None)          # 'banana' has no repair
 ```
 
-## Existence, not just shape
+## Check that an id exists
 
 `pattern` mode only checks the shape. To check that an id actually exists, use a
 pinned snapshot (`cache`) or the live source (`remote`).
@@ -629,7 +629,7 @@ databases that record variants.
 The running example is `rs7412`, a C to T change in the APOE gene on
 chromosome 19.
 
-## One variant, five written forms
+## Five ways to write one variant
 
 | Form | `source_db` | Identifier | Genome build |
 |---|---|---|---|

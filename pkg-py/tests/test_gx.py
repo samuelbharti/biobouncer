@@ -38,7 +38,7 @@ def test_invalid_value_fails_and_is_counted():
 
 
 def test_null_cell_is_not_counted_as_invalid():
-    # A missing value is not a failed identifier; it must not count as unexpected.
+    # A missing value is not a failed identifier; it does not count as unexpected.
     df = pd.DataFrame({"term": ["MONDO:0005148", None, "MONDO:0018076"]})
     result = _batch(df).validate(
         ExpectColumnValuesToBeValidId(column="term", source_db="mondo")

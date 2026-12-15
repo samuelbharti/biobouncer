@@ -110,7 +110,7 @@ bg.is_valid_id(
 # [True, True, False]
 ```
 
-The last one is invalid: an insertion must sit between two flanking positions,
+The last one is invalid: an insertion sits between two flanking positions,
 so it needs a range such as `c.76_77insG`. `remote` mode looks a variant up
 against the Mutalyzer normalizer, which goes beyond the offline syntax check.
 

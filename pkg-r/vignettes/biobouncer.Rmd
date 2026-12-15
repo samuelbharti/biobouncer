@@ -130,7 +130,7 @@ is_valid_id(
 )
 ```
 
-The last one is invalid: an insertion must sit between two flanking positions,
+The last one is invalid: an insertion sits between two flanking positions,
 so it needs a range such as `c.76_77insG`.
 
 ## Clean a column
@@ -159,8 +159,8 @@ Calling `summary()` on a report returns the counts as a one-row table.
 ## Validation framework adapters
 
 The adapters wrap the core classifier so it plugs into common validation
-frameworks. They never reimplement any checks. The checkmate-style adapters work
-out of the box:
+frameworks. They never reimplement any checks. The checkmate-style adapters need
+no extra package:
 
 ```{r checkmate}
 # TRUE when all are valid, otherwise a message.

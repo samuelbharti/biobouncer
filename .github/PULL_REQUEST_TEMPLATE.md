@@ -4,7 +4,7 @@ Describe what this PR changes and why.
 
 ## Title format
 
-The PR title must follow Conventional Commits, for example `feat: add mondo source`.
+The PR title follows Conventional Commits, for example `feat: add mondo source`.
 Allowed types: build, chore, ci, docs, feat, fix, perf, refactor, release, style, test.
 
 ## Testing

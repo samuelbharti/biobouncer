@@ -36,7 +36,7 @@ res[c("input", "valid", "fixed")]
 
 `banana` has no repair, so its `fixed` value is `NA`.
 
-## Existence, not just shape
+## Check that an id exists
 
 `pattern` mode only checks the shape. To check that an id actually exists, use a
 pinned snapshot (`cache`) or the live source (`remote`).
@@ -67,7 +67,7 @@ is_valid_id("ENSMUSG00000059552", source_db = "ensembl", species = "mus_musculus
 is_valid_id("ENSMUSG00000059552", source_db = "ensembl", species = "homo_sapiens")
 ```
 
-## Guard a pipeline with checkmate
+## Check pipeline inputs with checkmate
 
 The checkmate-style adapters check, assert, or test a vector against a source.
 

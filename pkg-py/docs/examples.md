@@ -35,7 +35,7 @@ for r in bg.check_id(ids, source_db="mondo"):
         fixed.append(None)          # 'banana' has no repair
 ```
 
-## Existence, not just shape
+## Check that an id exists
 
 `pattern` mode only checks the shape. To check that an id actually exists, use a
 pinned snapshot (`cache`) or the live source (`remote`).

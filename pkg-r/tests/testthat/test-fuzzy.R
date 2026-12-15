@@ -24,7 +24,7 @@ test_that(".fuzzy_suggest ignores case when the source asks for it", {
   # The suggestion is the snapshot's own spelling, not an uppercased form.
   expect_identical(.fuzzy_suggest(src, "C9ORF72", ids), "C9orf72")
   # Case is free, but a real edit still costs, so a lowercase typo resolves to
-  # TP53 rather than to the two-edit CD52.
+  # TP53, not to the two-edit CD52.
   expect_identical(.fuzzy_suggest(src, "tp52", c("TP53", "CD52")), "TP53")
   expect_true(is.na(.fuzzy_suggest(src, "zzzzzz", ids)))
   # Ties still break on the original spelling by code point.

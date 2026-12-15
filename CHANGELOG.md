@@ -39,7 +39,7 @@ JavaScript packages share one version, so one changelog covers all three.
   gnomAD-style `chrom-pos-ref-alt` string, such as `1-55516888-G-A`, with an
   optional `chr` prefix. `spdi` validates NCBI SPDI notation, such as
   `NC_000001.11:55516887:G:A`. Both check the coordinate shape offline in
-  `pattern` mode, so an empty allele or a malformed field is rejected rather than
+  `pattern` mode, so an empty allele or a malformed field is rejected, not
   passed through as valid.
 
 ### Notes
@@ -62,13 +62,13 @@ with the R package's first CRAN submission.
   suggests `BRCA1`. Case previously spent the edit budget, which left a symbol
   either with no suggestion (`brca1` is four edits from `BRCA1`) or with the wrong
   one (`tp53` is two edits from both `TP53` and `CD53`, and the tie-break chose
-  `CD53`). A lowercase typo resolves too: `tp52` suggests `TP53` rather than
+  `CD53`). A lowercase typo resolves too: `tp52` suggests `TP53`, not
   `CD52`.
 
   A case-wrong symbol stays invalid and carries the approved spelling as a
   suggestion, so `report()` and `repair()` clean it while an adapter still flags
   the cell. Suggestions use the snapshot's own spelling, so `C9ORF72` and
-  `c9orf72` both suggest `C9orf72` rather than an uppercased form.
+  `c9orf72` both suggest `C9orf72`, not an uppercased form.
 
 ## 0.1.1
 
@@ -85,7 +85,7 @@ behavior change from 0.1.0 and the source list is unchanged.
 ### Notes
 
 - A release now publishes to PyPI automatically, authenticated with Trusted
-  Publishing rather than a stored API token. Before uploading, the release checks
+  Publishing instead of a stored API token. Before uploading, the release checks
   that the R and Python versions agree with the tag and that both artifacts carry
   the vendored spec under `_data/`.
 

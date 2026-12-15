@@ -70,10 +70,10 @@ targets and the async entry points.
 ## Motivation
 
 If you build analyses or Shiny/Dash apps in computational biology, you keep
-rewriting the same guards: *is this a real gene symbol? a well-formed MONDO id?
+rewriting the same checks: *is this a real gene symbol? a well-formed MONDO id?
 a valid HGVS string? a UniProt accession that actually exists?* Those checks end
 up scattered across projects as ad-hoc regexes and utility functions, and the R
-version and the Python version quietly disagree on edge cases.
+version and the Python version silently disagree on edge cases.
 
 `biobouncer` puts those checks in one place, behind one small API, and guarantees
 that R, Python, and JavaScript give the **same verdict** for the same input by
@@ -90,11 +90,12 @@ reach those tools.
   `pattern` (offline regex/grammar), `cache` (offline existence against a pinned
   snapshot), `remote` (live existence against the source's API), or `existence`
   (the snapshot if one answers, else remote, else pattern).
-- **Species-, source-, and version-aware.** Ask not just *"is this valid?"* but
-  *"was this valid for this species, in this source, at this version?"*
-- **Rich, vectorized results.** Get a per-element table of `valid` /
-  `normalized` / `suggestion`, not just a single boolean, so you can filter or
-  repair a column, not just reject one field.
+- **Species-, source-, and version-aware.** A check can name the species and the
+  snapshot version, so it answers *"was this valid for this species, in this
+  source, at this version?"*
+- **One result per input.** A check returns a table of `valid`, `normalized`,
+  and `suggestion` with one row per input, so you can filter or repair a whole
+  column.
 - **Plugs into the tools you already use.** Adapters for `pandera`, `pydantic`,
   `great_expectations`, and `narwhals` in Python, and `shinyvalidate`,
   `checkmate`, and `assertr`/`validate`/`pointblank` in R.
@@ -309,9 +310,10 @@ check_id("MLL", source_db = "hgnc", how = "cache", version = "sample")
 - `species` accepts a name (`"homo_sapiens"`) or an NCBI Taxonomy id (`9606`). It
   is enforced by the sources for which it applies (such as Ensembl and UniProt)
   and ignored by the rest.
-- `version` selects the snapshot for `cache` mode. The packages ship a small
-  `sample` snapshot; `biobouncer_pull()` fetches full, dated snapshots for the OBO
-  ontologies.
+- `version` selects the snapshot for `cache` mode and defaults to the newest one
+  installed. The packages ship a `sample` snapshot for each of the 13 cache
+  sources and a full, dated snapshot for `hgnc`; `biobouncer_pull()` fetches a
+  fresh, dated snapshot.
 
 ## Result schema
 

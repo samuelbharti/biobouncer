@@ -115,7 +115,7 @@ def test_pandera_flags_the_messy_column(source_db):
     # A valid-only column (with a missing cell) passes.
     valids = [row["input"] for row in rows if row["category"] == "valid"] + [None]
     schema.validate(pd.DataFrame({"id": valids}))
-    # The full messy column always contains a hard invalid, so it must fail.
+    # The full messy column always contains a hard invalid, so it fails.
     with pytest.raises(pa.errors.SchemaError):
         schema.validate(pd.DataFrame({"id": _column(rows)}))
 

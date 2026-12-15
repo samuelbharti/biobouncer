@@ -22,7 +22,7 @@ import zipfile
 from pathlib import Path
 
 # Every subdirectory of _data that sync_shared.py vendors, and the count below
-# which the tree is certainly truncated rather than merely trimmed. These are
+# which the tree is certainly truncated, not merely trimmed. These are
 # floors, not exact counts, so adding a source does not break the release.
 REQUIRED_DATA = {
     "sources": 40,

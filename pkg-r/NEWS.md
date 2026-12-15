@@ -29,7 +29,7 @@
   gnomAD-style `chrom-pos-ref-alt` string, such as `1-55516888-G-A`, with an
   optional `chr` prefix. `spdi` validates NCBI SPDI notation, such as
   `NC_000001.11:55516887:G:A`. Both check the coordinate shape offline in
-  `pattern` mode, so an empty allele or a malformed field is rejected rather than
+  `pattern` mode, so an empty allele or a malformed field is rejected, not
   passed through as valid.
 
 * Documentation changes requested by CRAN on the first submission. The
@@ -51,12 +51,12 @@
   suggests `BRCA1`. Case previously spent the edit budget, which left a symbol
   either with no suggestion (`brca1` is four edits from `BRCA1`) or with the wrong
   one (`tp53` is two edits from both `TP53` and `CD53`, and the tie-break chose
-  `CD53`). A lowercase typo resolves too: `tp52` suggests `TP53` rather than
+  `CD53`). A lowercase typo resolves too: `tp52` suggests `TP53`, not
   `CD52`.
 * A case-wrong symbol stays invalid and carries the approved spelling as a
   suggestion, so `report_id()` and `repair_id()` clean it while an adapter still
   flags the cell. Suggestions use the snapshot's own spelling, so `C9ORF72` and
-  `c9orf72` both suggest `C9orf72` rather than an uppercased form.
+  `c9orf72` both suggest `C9orf72`, not an uppercased form.
 
 # biobouncer 0.1.1
 
@@ -84,12 +84,12 @@
   `ensembl` and `uniprot` sources, with pattern and remote corpus cases and
   recorded fixtures for the rat Tp53 gene and protein.
 * Eight more sources now ship a bundled cache snapshot, so their `cache` mode
-  works offline out of the box: `bto`, `cl`, `doid`, `hp`, `mp`, `pato`, `so`,
+  works offline with no download: `bto`, `cl`, `doid`, `hp`, `mp`, `pato`, `so`,
   and `uberon`. Each snapshot is a small set of real, current terms; a fuller
   snapshot is still available through `biobouncer_pull()`.
 * New `opentargets` source. It checks whether a human Ensembl gene id is a target
   the Open Targets Platform covers, through the platform's GraphQL API. This is
-  the first resolver that queries over a POST body rather than a URL.
+  the first resolver that queries over a POST body instead of a URL.
 * `check_id()` gains an `on_error` argument for remote and existence checks. With
   the default `"raise"` a network failure still unwinds the call; with
   `"indeterminate"` just that id is left `NA` with the reason in a new `error`
@@ -117,7 +117,7 @@
   never dropped by a filter or flagged by a data-frame rule.
 * `hgnc` gene-symbol validation is now real in every mode. Cache mode ships a
   pinned approved-symbol snapshot of about 45,000 symbols, so it validates real
-  gene symbols offline out of the box; a withdrawn or previous symbol still maps
+  gene symbols offline with no download; a withdrawn or previous symbol still maps
   to its approved successor.
 * `biobouncer_pull("hgnc")` now works. It refreshes the snapshot from a dated HGNC
   "complete set" archive through a new non-OBO builder, and the version label is
@@ -299,8 +299,8 @@
   is available for the requested `version` and otherwise falls back to `remote`.
 * `check_id()` gains live `remote` mode: existence checks against a source API.
   The Ontology Lookup Service resolver covers mondo, efo, go, and chebi.
-  Responses are cached on disk, and a network failure raises an error rather
-  than returning a silent `FALSE`.
+  Responses are cached on disk, and a network failure raises an error instead
+  of returning a silent `FALSE`.
 * `remote` mode adds Ensembl and UniProt resolvers, so `ensembl` and `uniprot`
   ids can be checked live. A retired (deleted) UniProt accession is reported as
   not valid.

@@ -50,7 +50,7 @@ A character vector the same length as \code{x}.
 Returns \code{x} with every fixable value substituted by its suggestion: an invalid
 value that maps to a successor or a well-formed alternative. Valid values,
 invalid values with no suggestion, and missing values are returned unchanged,
-so the result is the same length and order as \code{x}. It is designed to drop into
+so the result is the same length and order as \code{x}. It works inside
 \code{dplyr::mutate()}.
 }
 \examples{

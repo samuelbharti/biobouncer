@@ -15,7 +15,7 @@ sequence, the databases that assign record ids, and gnomAD.
 The running example is `rs7412`, a C to T change in the APOE gene on
 chromosome 19.
 
-## One variant, five written forms
+## Five ways to write one variant
 
 | Form | `source_db` | Identifier | Genome build |
 |---|---|---|---|
@@ -70,7 +70,7 @@ hgvs_id <- paste0(acc, ":g.", pos, vcf$ref, ">", vcf$alt)
 data.frame(gnomad_id, spdi_id, hgvs_id)
 ```
 
-The build has three guards. `as.character()` makes the accession lookup go
+The build takes three precautions. `as.character()` makes the accession lookup go
 by name when the chromosome column is a factor, and `stopifnot()` stops on a
 chromosome that has no accession. `as.integer()` keeps the position whole: R
 writes a round number stored as a double, such as 20000000, as `2e+07`.

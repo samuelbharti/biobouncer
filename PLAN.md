@@ -1,8 +1,8 @@
-# biobouncer — Implementation Plan
+# biobouncer implementation plan
 
 A build plan for `biobouncer`, a cross-language (R + Python) validator for
 biological identifiers and inputs. This document is written to be handed to
-Claude Code (or any implementer): it fixes the architecture, the API contract,
+Claude Code (or any implementer): it fixes the architecture, the public API,
 and a phased task list with acceptance criteria. Read it top to bottom before
 writing code; each phase has a **Definition of Done**.
 
@@ -11,7 +11,7 @@ writing code; each phase has a **Definition of Done**.
 > below describe the original intent and differ from the shipped code: the Python
 > package uses flat modules (`core.py`, `_registry.py`, `_pattern.py`, `_cache.py`,
 > `_remote.py`), not the `modes/`/`resolvers/` layout in section 3; the source
-> schema uses `curie:`/`case:` blocks rather than the `normalize:` and
+> schema uses `curie:`/`case:` blocks instead of the `normalize:` and
 > `default_version:` keys shown in section 5; and the Open Targets connector is
 > planned, not built. For the current, accurate source list and the modes each
 > source supports, run `source_info()` or read the package docs.
@@ -47,12 +47,12 @@ writing code; each phase has a **Definition of Done**.
 
 **Intrinsic vs. extrinsic.** `pattern` is intrinsic (pure, offline,
 reproducible). `cache` and `remote` are extrinsic (depend on reference data).
-Keep the two cleanly separated; extrinsic modes must always report the snapshot
+Keep the two cleanly separated; extrinsic modes always report the snapshot
 or timestamp that produced the answer.
 
 **One classifier, many adapters.** Each source implements a single vectorized
-classifier that returns the result schema below. Everything else — framework
-adapters, the convenience predicates — is a thin wrapper over that classifier.
+classifier that returns the result schema below. Everything else (framework
+adapters, the convenience predicates) is a thin wrapper over that classifier.
 Adapters are written natively per language; only the *logic* is shared, via the
 corpus (§7), not shared binaries.
 
@@ -114,7 +114,7 @@ truth. Neither language hard-codes a pattern that isn't in a source file.
 
 An R build only packages files under `pkg-r/`, and a Python wheel only ships files
 under `pkg-py/`; neither can reach a sibling `shared/` folder at install time.
-So `shared/` must be **copied into each package before build**:
+So `shared/` is **copied into each package before build**:
 
 - `tools/sync_shared.py` copies `shared/` → `pkg-r/inst/extdata/` and
   `pkg-py/src/biobouncer/_data/`. Run it in the build/release step of both
@@ -122,7 +122,7 @@ So `shared/` must be **copied into each package before build**:
 - At runtime, packages read the vendored copy (`system.file("extdata", ...)` in
   R; `importlib.resources` in Python), never `../shared`.
 - A **drift check** in CI (`drift.yml`) runs `sync_shared.py` and fails if it
-  produces any diff — i.e. someone edited a vendored copy directly, or forgot to
+  produces any diff, meaning someone edited a vendored copy directly, or forgot to
   re-sync after editing `shared/`. This keeps R and Python provably in lockstep.
 - **Path-filtered CI:** `r.yml` triggers on `pkg-r/**` + `shared/**`, `python.yml`
   on `pkg-py/**` + `shared/**`; any `shared/**` change runs both (so the
@@ -130,7 +130,7 @@ So `shared/` must be **copied into each package before build**:
 
 ---
 
-## 4. Public API contract (both languages)
+## 4. Public API (both languages)
 
 Two functions, same signature and semantics in R and Python.
 
@@ -212,12 +212,12 @@ syntax-based and handled specially (Phase 7).
 
 ---
 
-## 6. Modes — implementation notes
+## 6. Modes: implementation notes
 
 - **pattern:** compile the source regex once; vectorize over the input
   (`grepl`/`stringr` in R; `re` over a pandas/polars Series in Python). Apply
-  `normalize` rules to produce `normalized`. No network, no data files.
-- **cache:** load the pinned snapshot for `(source_db, version)` — a compact
+  `normalize` rules to produce `normalized`. It needs no network and no data files.
+- **cache:** load the pinned snapshot for `(source_db, version)`, a compact
   set/columnar file of valid IDs (and, where relevant, per-species and
   per-version validity). Membership test is a vectorized join/lookup. If the
   requested `version` snapshot isn't installed, error with instructions to
@@ -259,7 +259,7 @@ The mechanism that guarantees R and Python agree.
 
 ## 8. Phased delivery
 
-### Phase 0 — Scaffolding
+### Phase 0: Scaffolding
 - Create the monorepo layout (§3): `shared/`, `pkg-r/`, `pkg-py/`, `tools/`,
   `.github/workflows/`.
 - Implement `tools/sync_shared.py` (vendors `shared/` into `pkg-r/inst/extdata/`
@@ -272,7 +272,7 @@ The mechanism that guarantees R and Python agree.
   Linux/macOS/Windows; the drift check passes; both packages install from GitHub
   subdirectories and from R-universe.
 
-**R-universe registry** — a repo named `YOURACCOUNT.r-universe.dev` containing:
+**R-universe registry**: a repo named `YOURACCOUNT.r-universe.dev` containing:
 
 ```json
 [
@@ -288,46 +288,46 @@ with source. (After biobouncer reaches CRAN, opt out of duplicate auto-indexing 
 **Install commands to verify in CI**
 
 ```r
-# R — published channel
+# R: published channel
 install.packages("biobouncer", repos = "https://YOURACCOUNT.r-universe.dev")
-# R — dev from the monorepo subdirectory
+# R: dev from the monorepo subdirectory
 pak::pak("YOURORG/biobouncer/pkg-r")
 ```
 ```bash
-# Python — dev from the monorepo subdirectory
+# Python: dev from the monorepo subdirectory
 pip install "git+https://github.com/YOURORG/biobouncer.git#subdirectory=pkg-py"
 ```
 
-### Phase 1 — Core + pattern mode
+### Phase 1: Core + pattern mode
 - Implement `check_id`/`is_valid_id`, the result schema, the registry loader,
   and `pattern` mode in both languages.
 - Land the initial source files (§5) with patterns sourced from Bioregistry.
 - **DoD:** `pattern` mode works for all initial sources in R and Python;
   identical result schema; input order/length preserved; bad-arg errors.
 
-### Phase 2 — Conformance corpus + parity
+### Phase 2: Conformance corpus + parity
 - Author corpus cases for every source's `pattern` mode.
 - Wire both test suites to consume the corpus.
 - **DoD:** both packages pass 100% of `pattern` corpus cases in CI; a
   deliberately divergent implementation is caught by the corpus (verify with a
   temporary failing case).
 
-### Phase 3 — Cache mode + snapshots
+### Phase 3: Cache mode + snapshots
 - Define the snapshot format and a builder per cacheable source.
 - Implement `cache` mode lookup and `biobouncer_pull()`/`snapshots()`/`cache_dir()`.
 - Distribute snapshots separately (release asset / data repo), pinned.
 - **DoD:** `cache` mode + `version` argument work for ≥4 sources; corpus `cache`
   cases pass; missing-snapshot path gives an actionable error.
 
-### Phase 4 — Remote mode
+### Phase 4: Remote mode
 - Implement resolvers (OLS, Ensembl REST, Open Targets, UniProt, dbSNP/RefSeq)
   with batching, on-disk response caching, timeouts, and rate limiting.
 - Record fixtures for a network-flagged corpus job.
 - **DoD:** `remote` mode works for the resolver set; offline default suite still
-  passes; network job passes against fixtures; failures error rather than
+  passes; network job passes against fixtures; failures error instead of
   silently returning `FALSE`.
 
-### Phase 5 — Species + version awareness
+### Phase 5: Species + version awareness
 - Thread `species` through pattern/cache/remote where applicable (esp. Ensembl,
   RefSeq, UniProt, dbSNP, HGNC).
 - Support version-scoped validity in cache/remote (e.g. retired symbols with
@@ -335,7 +335,7 @@ pip install "git+https://github.com/YOURORG/biobouncer.git#subdirectory=pkg-py"
 - **DoD:** species-mismatch and version-retirement corpus cases pass in both
   languages.
 
-### Phase 6 — Framework adapters
+### Phase 6: Framework adapters
 - Python: `biobouncer.checks.is_id(...)` (pandera Check), `biobouncer.types.Id(...)`
   (pydantic type). Optional Great Expectations expectation.
 - R: `sv_biobouncer(...)` (shinyvalidate rule), `assert_id(...)` (checkmate-style),
@@ -343,10 +343,10 @@ pip install "git+https://github.com/YOURORG/biobouncer.git#subdirectory=pkg-py"
 - **DoD:** each adapter has a worked example in docs and a test; adapters call
   the core classifier (no duplicated logic).
 
-### Phase 7 — HGVS grammar, docs, release
+### Phase 7: HGVS grammar, docs, release
 - Add a grammar-based `hgvs` validator (syntax only in v1). This is the one
   place where, if profiling ever demands it, a compiled core *could* be
-  reconsidered later — but v1 stays pure.
+  reconsidered later, but v1 stays pure.
 - Write vignettes/notebooks; finalize `README`, `CONTRIBUTING`, `CITATION`.
 - Package + release: PyPI, and CRAN (with R-universe as fallback given no Rust
   is involved, CRAN should be straightforward). Evaluate a Bioconductor data
@@ -359,12 +359,12 @@ pip install "git+https://github.com/YOURORG/biobouncer.git#subdirectory=pkg-py"
 ## 9. Testing strategy
 
 - **Unit tests** per mode and per source in each language.
-- **Conformance corpus** (§7) — the parity guarantee; runs in default CI.
-- **Snapshot reproducibility** — same `(source_db, version)` yields identical
+- **Conformance corpus** (§7): the parity guarantee; runs in default CI.
+- **Snapshot reproducibility**: same `(source_db, version)` yields identical
   results across runs and machines.
-- **Network-isolated by default** — `remote` tests are opt-in / fixture-backed
+- **Network-isolated by default**: `remote` tests are opt-in / fixture-backed
   so the standard suite is offline and fast.
-- **Property checks** — order/length preservation; idempotence of `normalize`.
+- **Property checks**: order/length preservation; idempotence of `normalize`.
 
 ---
 
@@ -373,7 +373,7 @@ pip install "git+https://github.com/YOURORG/biobouncer.git#subdirectory=pkg-py"
 - **Reference data goes stale.** → Pin snapshots, never auto-update, always
   report `version`; provide `biobouncer_pull()` to refresh deliberately.
 - **Remote APIs drift / rate-limit.** → Isolate resolvers, cache responses,
-  back off, and fail loudly rather than returning wrong verdicts.
+  back off, and fail loudly instead of returning wrong verdicts.
 - **R and Python diverge.** → The corpus is mandatory; no source ships without
   cases; parity runs on every PR.
 - **Name/prefix clashes with ontologies (e.g. an Open Targets concept).** →
@@ -390,11 +390,11 @@ pip install "git+https://github.com/YOURORG/biobouncer.git#subdirectory=pkg-py"
 - One monorepo; the R package is in `pkg-r/`, the Python package in `pkg-py/`.
 - Never hard-code a pattern outside `shared/sources/`.
 - Never edit a vendored copy (`pkg-r/inst/extdata/`, `pkg-py/src/biobouncer/_data/`)
-  by hand — edit `shared/` and re-run `tools/sync_shared.py`. CI drift check
+  by hand; edit `shared/` and re-run `tools/sync_shared.py`. CI drift check
   enforces this.
-- Every extrinsic result must carry its `version`/timestamp.
+- Every extrinsic result carries its `version`/timestamp.
 - Adapters wrap the core classifier; never duplicate validation logic.
 - A source is "done" only with: source file + patterns cited + corpus cases +
   (if cacheable) snapshot builder + (if remote) resolver + docs example.
-- Default test suite must run fully offline.
+- Default test suite runs fully offline.
 - Preserve input order and length; errors are explicit, never silent `FALSE`.

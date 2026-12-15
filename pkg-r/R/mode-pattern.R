@@ -16,7 +16,7 @@
 
 # A repair candidate for each element of x, or NA: a wrong-case or unpadded
 # form that maps to a valid id. An NA element stays NA. Vectorized, so a column
-# is folded and matched in one pass rather than one regex call per element.
+# is folded and matched in one pass, not one regex call per element.
 .suggest_many <- function(source, x) {
   out <- rep(NA_character_, length(x))
   pos <- which(!is.na(x))

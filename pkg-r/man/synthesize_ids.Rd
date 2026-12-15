@@ -19,7 +19,7 @@ synthesize_ids(
 \item{source_db}{Source key, for example \code{"mondo"}. See \code{\link[=sources]{sources()}}.}
 
 \item{how}{Checking mode to label against: \code{"pattern"} (the shape, any source)
-or \code{"cache"} (the snapshot; the source must ship one).}
+or \code{"cache"} (the snapshot; only for a source that ships one).}
 
 \item{version}{In cache mode, the snapshot version. Defaults to \code{"sample"}.}
 

@@ -87,7 +87,7 @@ test_that("an unexpected remote status raises a remote error", {
     check_id("MONDO:0005148", source_db = "mondo", how = "remote"),
     class = "biobouncer_error_remote"
   )
-  # An indeterminate status must not be cached.
+  # An indeterminate status is never cached.
   expect_false(file.exists(.remote_cache_path("ols", "mondo", "MONDO:0005148")))
 })
 
@@ -251,7 +251,7 @@ test_that("ensembl and uniprot verdicts round-trip through the cache", {
   expect_true(check_id("P01308", source_db = "uniprot", how = "remote")$valid)
   expect_false(check_id("O99999", source_db = "uniprot", how = "remote")$valid)
 
-  # A second lookup must come from the cache and never touch the network.
+  # A second lookup comes from the cache and never touches the network.
   withr::local_options(
     biobouncer.remote_transport = function(url, timeout) {
       stop("network must not be used when a cached response exists")

@@ -479,7 +479,7 @@ function writeRemoteCache(
     };
     writeTextEnsuringDir(path, JSON.stringify(record));
   } catch {
-    // Best effort: a cache-write failure must not fail a valid lookup.
+    // Best effort: a cache-write failure never fails a valid lookup.
   }
 }
 

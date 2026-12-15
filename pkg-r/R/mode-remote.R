@@ -19,7 +19,7 @@
   )
 }
 
-# Statuses worth retrying: a rate limit or a server error, usually transient.
+# Statuses to retry: a rate limit or a server error, usually transient.
 .remote_transient_statuses <- c(429L, 500L, 502L, 503L, 504L)
 .remote_backoff_base <- 0.5 # seconds, doubling each retry: 0.5, 1.0, ...
 .remote_max_attempts <- 3L
@@ -51,14 +51,14 @@
 # Single network seam. Tests replace it with the biobouncer.remote_transport option,
 # which is used directly. The real path retries a transient failure with
 # exponential backoff before giving up.
-# Query parameters that carry a credential and must never be persisted or logged.
+# Query parameters that carry a credential, never persisted or logged.
 .redacted_params <- c("api_key", "email")
 
 # Mask secret query parameters (the NCBI key, contact email) in a URL. The
 # request URL is stored in the remote cache and shown in error messages, so any
-# credential in its query string must not leak to disk or a bug report. A URL
-# with no secret parameter is returned unchanged, so offline fixtures and cached
-# files stay byte-identical.
+# credential in its query string is masked so it never leaks to disk or a bug
+# report. A URL with no secret parameter is returned unchanged, so offline
+# fixtures and cached files stay byte-identical.
 .redact_url <- function(url) {
   for (param in .redacted_params) {
     url <- gsub(
@@ -555,7 +555,7 @@
       }
       .remote_abort_status(status)
     },
-    # The status carries the whole verdict, so no body is worth persisting.
+    # The status carries the whole verdict, so no body is persisted.
     cache_body = function(status, body) NULL,
     # An HGVS variant is named against a specific reference, not a species map.
     species_ok = function(source, id, body, species) TRUE,
@@ -663,7 +663,7 @@
       }
       .remote_abort_status(status)
     },
-    # The status carries the whole verdict, so no body is worth persisting.
+    # The status carries the whole verdict, so no body is persisted.
     cache_body = function(status, body) NULL,
     # A family or domain accession is not species scoped.
     species_ok = function(source, id, body, species) TRUE,

@@ -8,7 +8,7 @@ databases that record variants.
 The running example is `rs7412`, a C to T change in the APOE gene on
 chromosome 19.
 
-## One variant, five written forms
+## Five ways to write one variant
 
 | Form | `source_db` | Identifier | Genome build |
 |---|---|---|---|

@@ -95,7 +95,7 @@ the server and in the client.
 - **The browser** (React, Vite, Next.js client components, any bundler targeting
   the web): `pattern` (pure logic) and `remote` (via `fetch`) work. `cache` needs
   a filesystem, so it is not available client-side: `cache` throws a clear error
-  and `snapshots()` returns an empty list rather than breaking the build. Put
+  and `snapshots()` returns an empty list instead of breaking the build. Put
   existence checks that need a snapshot on the server, or use `remote`.
 
 It is authored in TypeScript and ships type declarations, so a `.ts`/`.tsx`

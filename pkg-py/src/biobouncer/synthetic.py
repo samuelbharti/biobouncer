@@ -169,7 +169,7 @@ def synthesize(
     Args:
         source_db: Source key, for example ``"mondo"``. See ``sources()``.
         how: Checking mode to label against. ``"pattern"`` (the shape, any source)
-            or ``"cache"`` (the snapshot; the source must ship one).
+            or ``"cache"`` (the snapshot; only for a source that ships one).
         version: In cache mode, the snapshot version. Defaults to ``"sample"``.
         n_valid: How many well-formed / in-snapshot ids to include.
         n_repairable: How many repairable ids (a wrong-case or unpadded form that

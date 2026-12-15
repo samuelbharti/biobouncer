@@ -1,5 +1,5 @@
 // Run the shared cross-language conformance corpus against the JS package. This
-// is the parity contract: R, Python, and JS must produce the same valid,
+// is the parity check: R, Python, and JS produce the same valid,
 // normalized, and suggestion for every case. Pattern-mode cases run here; cache
 // and remote cases join as those modes land.
 

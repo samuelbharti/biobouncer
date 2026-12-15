@@ -2,10 +2,10 @@ name: demo
 
 # Run the demo notebooks against the checkout, in both languages.
 #
-# A demo nobody executes rots quietly, and a rotted demo misleads exactly the
+# A demo nobody executes rots silently, and a rotted demo misleads exactly the
 # people deciding whether to adopt the package. These notebooks had already
 # drifted two releases behind before they were brought into the repository, so
-# they are treated as tests rather than as documentation.
+# they are treated as tests, not as documentation.
 #
 # The install cell in each notebook is skipped: it installs from PyPI and
 # R-universe for a reader, but CI has to exercise the code in this checkout, or a
@@ -74,7 +74,7 @@ jobs:
           use-public-rspm: true
 
       # local::. installs the package from this checkout, so the notebook runs
-      # against the working tree rather than a published release.
+      # against the working tree instead of a published release.
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           extra-packages: local::.
@@ -84,7 +84,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Rscript rather than a Jupyter R kernel: the notebook's code runs the
+      # Rscript in place of a Jupyter R kernel: the notebook's code runs the
       # same either way, and this needs no IRkernel or kernel registration.
       - name: Run the R notebook
         run: python tools/run_demo.py r
@@ -102,7 +102,7 @@ jobs:
           cache-dependency-path: pkg-js/package-lock.json
 
       # Build the package from this checkout so the demo runs against the working
-      # tree rather than a published release.
+      # tree instead of a published release.
       - name: Install and build the package
         run: npm ci && npm run build
         working-directory: pkg-js

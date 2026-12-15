@@ -3,7 +3,7 @@
 Remote mode mirrors cache mode, with membership in a pinned snapshot replaced by
 live existence via a resolver. A resolver names one API and knows how to build a
 lookup URL, read a status and body into an existence verdict, and reduce a
-response to the minimal body worth caching. The resolvers cover OLS (EBI
+response to the minimal body to cache. The resolvers cover OLS (EBI
 Ontology Lookup Service) for the ontology sources, Ensembl for stable ids,
 UniProt for protein accessions, Mutalyzer for HGVS variant descriptions, dbSNP
 for reference SNP ids, RCSB PDB for structure ids, ChEMBL for compound and other
@@ -146,8 +146,8 @@ def _http_get_once(url: str, timeout: int = 30) -> tuple[int, dict | None]:
 def _http_post_once(url: str, data: str, timeout: int = 30) -> tuple[int, dict | None]:
     """One POST request with a JSON body: return ``(status, parsed_json)``.
 
-    Used by GraphQL resolvers (Open Targets), where the query travels in the body
-    rather than the URL. Failure handling matches ``_http_get_once``.
+    Used by GraphQL resolvers (Open Targets), where the query travels in the body,
+    not the URL. Failure handling matches ``_http_get_once``.
     """
     request = urllib.request.Request(
         url,
@@ -162,7 +162,7 @@ def _http_post_once(url: str, data: str, timeout: int = 30) -> tuple[int, dict |
     return _read_response(request, url, timeout)
 
 
-# Query parameters that carry a credential and must never be persisted or logged.
+# Query parameters that carry a credential, never persisted or logged.
 _REDACTED_PARAMS = ("api_key", "email")
 
 
@@ -170,9 +170,9 @@ def _redact_url(url: str) -> str:
     """Mask secret query parameters (the NCBI key, contact email) in a URL.
 
     The request URL is stored in the remote cache and shown in error messages, so
-    any credential in its query string must not leak to disk or a bug report. A
-    URL with no secret parameter is returned unchanged, so offline fixtures and
-    cached files stay byte-identical.
+    any credential in its query string is masked so it never leaks to disk or a
+    bug report. A URL with no secret parameter is returned unchanged, so offline
+    fixtures and cached files stay byte-identical.
     """
     split = urllib.parse.urlsplit(url)
     if not split.query:
@@ -338,7 +338,7 @@ def _uniprot_species_ok(source: Source, body: dict | None, species) -> bool:
 
     Lenient: a missing species, a source without the organism scheme, a species
     outside the map, or a body with no organism taxon id all pass. Otherwise the
-    entry's organism taxon id must equal the requested taxon.
+    entry's organism taxon id has to equal the requested taxon.
     """
     if species is None:
         return True
@@ -367,7 +367,7 @@ class Resolver:
     ontology for OLS, a fixed endpoint name otherwise). ``url`` builds the
     lookup URL. ``exists`` turns ``(status, body)`` into a verdict and raises
     ``RemoteError`` for an indeterminate status. ``cache_body`` reduces a
-    response to the minimal body worth persisting. ``species_ok`` decides, for
+    response to the minimal body to persist. ``species_ok`` decides, for
     an id that exists, whether it belongs to the requested species; it reads the
     id prefix, the response body, or neither depending on the source. ``retired``
     decides, for an id that exists, whether it is obsolete and returns
@@ -539,7 +539,7 @@ def _mutalyzer_exists(status: int, body: dict | None) -> bool:
 
 
 def _mutalyzer_cache_body(status: int, body: dict | None) -> dict | None:
-    # The status carries the whole verdict, so no body is worth persisting.
+    # The status carries the whole verdict, so no body is persisted.
     return None
 
 
@@ -634,7 +634,7 @@ def _interpro_exists(status: int, body: dict | None) -> bool:
 
 
 def _interpro_cache_body(status: int, body: dict | None) -> dict | None:
-    # The status carries the whole verdict, so no body is worth persisting.
+    # The status carries the whole verdict, so no body is persisted.
     return None
 
 
@@ -833,7 +833,7 @@ def _genenames_url(source: Source, ident: str) -> str:
 
 def _genenames_exists(status: int, body: dict | None) -> bool:
     # genenames answers 200 with numFound 0 for a symbol it does not know, so
-    # existence is decided from the body rather than the status.
+    # existence is decided from the body, not the status.
     if status == 200:
         return _genenames_approved(body)
     if status == 404:
