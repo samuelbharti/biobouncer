@@ -157,12 +157,14 @@ snapshot for any other source, or updates an existing one.
 ## The result
 
 Every check returns one record per input, in order, with these fields:
-`input`, `valid`, `normalized`, `suggestion`, `suggestion_kind`, `source_db`,
-`version`, `species`, `how`, `error`. A missing input keeps `valid` empty and
-never turns into a silent `False`. `suggestion` holds the repaired form of a
-wrong but fixable id, and `suggestion_kind` says what it is: `format`,
+`input`, `valid`, `normalized`, `suggestion`, `suggestion_kind`, `reason`,
+`source_db`, `version`, `species`, `how`, `error`. A missing input keeps `valid`
+empty and never turns into a silent `False`. `suggestion` holds the repaired
+form of a wrong but fixable id, and `suggestion_kind` says what it is: `format`,
 `replaced`, `alias`, or `nearest`, an edit-distance guess that `repair()`
-applies only with `fuzzy=True`. `how` names the mode that answered.
+applies only with `fuzzy=True`. `reason` says why an invalid id failed:
+`wrong_prefix`, `malformed`, `species_mismatch`, `not_current`, or `not_found`.
+`how` names the mode that answered.
 
 ## Python, R, and JavaScript
 

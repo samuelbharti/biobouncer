@@ -138,6 +138,16 @@ JavaScript packages share one version, so one changelog covers all three.
 
 ### Added
 
+- Every invalid result says why in a `reason` field, after `suggestion_kind` in
+  result schema version 3. The codes are `wrong_prefix` (a CURIE of another
+  source, such as `GO:0006915` checked against `mondo`), `malformed` (not the
+  source's shape, including surrounding whitespace and anything a `format`
+  suggestion fixes), `species_mismatch`, `not_current` (retired, obsolete,
+  merged, secondary, withdrawn, an inactive UniProt entry, or an HGNC previous
+  or alias symbol), and `not_found` (absent from the snapshot or the source).
+  When several apply, the first in that list wins. `reason` is null for a
+  valid, missing, or indeterminate value. The Python CLI prints it in the text,
+  TSV, and JSON outputs, and JavaScript exports the `Reason` type (#129).
 - JavaScript: `resultDict()` and `payload()` write the shared snake_case schema,
   so JSON from JavaScript matches R and Python.
 - Python: `InvalidVersionError` is exported from the package.
