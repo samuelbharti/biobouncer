@@ -22,18 +22,23 @@ bad = [i for i, ok in zip(ids, verdicts) if not ok]
 ## Repair what can be repaired
 
 `check_id` returns a `suggestion` for an input that is invalid but mappable, such
-as a lowercase prefix. Use it to fix a column instead of dropping it.
+as a lowercase prefix, and a `suggestion_kind` that says what the suggestion is.
+Use them to fix a column instead of dropping it, and leave a `nearest`
+suggestion (an edit-distance guess) for a person to check.
 
 ```python
 fixed = []
 for r in bg.check_id(ids, source_db="mondo"):
     if r.valid:
         fixed.append(r.normalized)
-    elif r.suggestion is not None:
+    elif r.suggestion is not None and r.suggestion_kind != "nearest":
         fixed.append(r.suggestion)  # 'mondo:5148' -> 'MONDO:0005148'
     else:
         fixed.append(None)          # 'banana' has no repair
 ```
+
+`bg.report(ids, source_db="mondo").repair()` does the same in one call and keeps
+an unrepairable value as it was. See [Clean a column](report.md).
 
 ## Check that an id exists
 
@@ -65,6 +70,10 @@ bg.is_valid_id("ENSMUSG00000059552", source_db="ensembl", species="homo_sapiens"
 # False
 ```
 
+The species can also be given by its common name (`"mouse"`) or its NCBI taxon id
+(`10090`). An unknown species raises `bg.UnknownSpeciesError`, and a species
+given for a source that does not check species warns `bg.SpeciesIgnoredWarning`.
+
 ## Validate a DataFrame with pandera
 
 `biobouncer.checks.is_id` returns a pandera `Check`, so a whole column is validated
@@ -88,6 +97,13 @@ df = pd.DataFrame(
 schema.validate(df)  # raises pandera.errors.SchemaError on a bad value
 ```
 
+The error names each failing value and its suggestion. With `mondo:5148` in the
+disease column:
+
+```text
+Column 'disease' failed element-wise validator number 0: 'mondo:5148' is not a valid mondo id; did you mean MONDO:0005148? failure cases: mondo:5148
+```
+
 ## Validate a model with pydantic
 
 `biobouncer.types.Id` returns a validating string type for a field.
@@ -106,7 +122,7 @@ class Association(BaseModel):
 
 
 Association(disease="MONDO:0005148", gene="ENSG00000139618")
-# a bad value raises pydantic.ValidationError
+# a bad value raises pydantic.ValidationError that names the suggestion
 ```
 
 ## Validate a batch with Great Expectations
@@ -134,9 +150,11 @@ result = batch.validate(
 result.success  # False: one of the three values is not valid
 ```
 
-It takes `source_db`, `how`, `species`, and the usual `mostly` tolerance. To pin
-a snapshot `version`, validate with the core API first, since `version` collides
-with a reserved Great Expectations field.
+It takes `source_db`, `how`, `species`, `on_error`, `refresh`, and the usual
+`mostly` tolerance. Under `on_error="indeterminate"`, a value whose remote check
+could not complete counts as unexpected. To pin a snapshot `version`, validate
+with the core API first, since `version` collides with a reserved Great
+Expectations field.
 
 ## Validate any dataframe with narwhals
 
@@ -155,7 +173,9 @@ mask = valid_id_mask(df["term"], "mondo")
 df.filter(~mask)  # the failing rows: just "mondo:5148"
 ```
 
-It takes the same `source_db`, `how`, `species`, and `version` as `is_valid_id`.
+It takes the same `source_db`, `how`, `species`, `version`, `on_error`, and
+`refresh` as `is_valid_id`. Under `on_error="indeterminate"`, a value whose
+remote check could not complete is `False`, so it never passes unchecked.
 
 ## Discover sources in code
 

@@ -15,9 +15,14 @@ biobouncer --version
 ```console
 $ biobouncer check --source mondo MONDO:0005148 mondo:5148 GO:0006915
 ok    MONDO:0005148
-FAIL  mondo:5148  did you mean MONDO:0005148?
+FAIL  mondo:5148  did you mean MONDO:0005148? (format)
 FAIL  GO:0006915
 ```
+
+The word in brackets is the suggestion's kind: `format` (the same id in its
+canonical form), `replaced` (the successor of a retired id), `alias` (the
+approved symbol for an HGNC alias), or `nearest` (an edit-distance guess, which
+may be a different id).
 
 The exit code is `0` when every input is valid, `1` when any input is invalid,
 `2` on a usage error such as an unknown source or an input file that cannot be
@@ -43,6 +48,21 @@ Pick the checking mode and, where it applies, a species or version:
 biobouncer check --source ensembl --how remote --species homo_sapiens ENSG00000139618
 ```
 
+`--species` takes the species name, its common name (`human`), or an NCBI taxon
+id (`9606`). An unknown species is a usage error that lists the accepted values,
+and the run exits `2`. A species given for a source that does not check species
+is ignored with a warning on standard error:
+
+```console
+$ biobouncer check --source mondo --species human MONDO:0005148
+biobouncer check: warning: The species argument is ignored for 'mondo', which does not check species.
+ok    MONDO:0005148
+```
+
+In `cache` mode with no `--version`, the check reads the source's pinned
+snapshot or the newest one `biobouncer pull` downloaded. It never falls back to
+the small bundled sample; pass `--version sample` to check against that.
+
 Remote checks cache each answer. Add `--refresh` to skip the cache and look the
 id up live again.
 
@@ -56,9 +76,9 @@ and `--invalid-only` to print only the failures.
 
 ```console
 $ biobouncer check --source uniprot --format tsv -q P04637 p04637
-input   valid   normalized      suggestion      error
+input   valid   normalized      suggestion      suggestion_kind error
 P04637  true    P04637
-p04637  false           P04637
+p04637  false           P04637  format
 ```
 
 The `error` column and, in the JSON output, an `indeterminate` count carry the

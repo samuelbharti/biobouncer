@@ -13,12 +13,13 @@ from biobouncer.schema import (
 )
 
 
-def _result(input_, valid, suggestion=None, error=None):
+def _result(input_, valid, suggestion=None, error=None, kind=None):
     return Result(
         input=input_,
         valid=valid,
         normalized=input_ if valid else None,
         suggestion=suggestion,
+        suggestion_kind=kind if kind else ("format" if suggestion else None),
         source_db="mondo",
         version=None,
         species=None,
@@ -28,7 +29,7 @@ def _result(input_, valid, suggestion=None, error=None):
 
 
 def test_schema_version_is_exported_and_stable():
-    assert SCHEMA_VERSION == "2"
+    assert SCHEMA_VERSION == "3"
 
 
 def test_result_fields_match_the_dataclass_order():
@@ -49,15 +50,17 @@ def test_summarize_counts_each_class():
         _result("MONDO:0005148", True),
         _result("mondo:5148", False, suggestion="MONDO:0005148"),  # repairable
         _result("nope", False),  # invalid, unmappable
+        # an edit-distance guess is not applied by default, so not repairable
+        _result("BRCA3", False, suggestion="BRCA1", kind="nearest"),
         _result(None, None),  # missing (valid None, error None)
         _result("X", None, error="boom"),  # indeterminate (valid None, error set)
     ]
     counts = summarize(results)
     assert set(counts) == set(SUMMARY_FIELDS)
     assert counts == {
-        "total": 5,
+        "total": 6,
         "valid": 1,
-        "invalid": 2,
+        "invalid": 3,
         "repairable": 1,
         "missing": 1,
         "indeterminate": 1,

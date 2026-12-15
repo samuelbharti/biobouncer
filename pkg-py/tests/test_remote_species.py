@@ -104,12 +104,22 @@ def test_uniprot_species_mismatch_is_invalid(monkeypatch):
     assert res.normalized is None
 
 
-def test_unknown_species_is_lenient(monkeypatch):
+def test_unknown_species_raises_before_any_request(monkeypatch):
+    def _forbidden(url, timeout=30):
+        raise AssertionError("an unknown species reached the network")
+
+    monkeypatch.setattr(remote, "_http_get", _forbidden)
+    with pytest.raises(biobouncer.UnknownSpeciesError):
+        biobouncer.check_id(
+            "P01308", source_db="uniprot", how="remote", species="unknown_species"
+        )
+
+
+def test_remote_species_by_common_name_and_digit_taxon(monkeypatch):
     monkeypatch.setattr(remote, "_http_get", _stub(200, _HUMAN_BODY))
-    res = biobouncer.check_id(
-        "P01308", source_db="uniprot", how="remote", species="unknown_species"
-    )[0]
-    assert res.valid is True
+    for species in ("human", "9606", 9606):
+        res = biobouncer.check_id("P01308", "uniprot", how="remote", species=species)
+        assert (res[0].valid, res[0].species) == (True, "homo_sapiens")
 
 
 def test_uniprot_species_round_trips_through_cache(monkeypatch):

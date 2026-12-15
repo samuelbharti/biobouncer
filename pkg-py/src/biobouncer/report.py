@@ -17,13 +17,20 @@ from typing import Any
 
 from ._deps import MissingDependencyError
 from ._result import Result
-from .core import check_id, reject_table
-from .schema import summarize
+from .core import _check, reject_table
+from .schema import is_repairable, summarize
 
 # The per-row columns of the report frame: the result fields that vary within one
 # column checked against one source (source_db, version, species, how are
 # constant, so they live on the Report, not in every row).
-_FRAME_COLUMNS = ("input", "valid", "normalized", "suggestion", "error")
+_FRAME_COLUMNS = (
+    "input",
+    "valid",
+    "normalized",
+    "suggestion",
+    "suggestion_kind",
+    "error",
+)
 
 
 def _require_narwhals():
@@ -60,13 +67,15 @@ def _read_column(column) -> tuple[list, object, str, object]:
     )
 
 
-def _repaired_value(result: Result):
+def _repaired_value(result: Result, fuzzy: bool):
     """The repaired value for one result.
 
-    Substitute only an invalid value that has a suggestion. A valid value, an
-    invalid value with no suggestion, and a missing value are all left untouched.
+    Substitute only an invalid value whose suggestion repair applies (see
+    ``is_repairable``). A valid value, an invalid value with no suggestion or
+    with an edit-distance guess (unless ``fuzzy``), and a missing value are all
+    left untouched.
     """
-    if result.valid is False and result.suggestion is not None:
+    if is_repairable(result, fuzzy):
         return result.suggestion
     return result.input
 
@@ -78,7 +87,8 @@ class Report:
         results: One :class:`Result` per input, in order. Always available, with
             no data-frame dependency.
         source_db: The source the column was checked against.
-        how: The checking mode used.
+        how: The mode that answered: "pattern", "cache", or "remote". A report
+            run in existence mode records the mode existence mode used.
     """
 
     def __init__(self, results, source_db, how, backend=None, name="input", index=None):
@@ -101,8 +111,8 @@ class Report:
         """Return a native data frame of the per-row verdicts.
 
         The frame has the columns ``input``, ``valid``, ``normalized``,
-        ``suggestion``, and ``error`` (the reason a remote check was left
-        indeterminate, else null). It comes back on the same backend as the column
+        ``suggestion``, ``suggestion_kind``, and ``error`` (the reason a remote
+        check was left indeterminate, else null). It comes back on the same backend as the column
         passed to ``report`` (pandas, polars, or pyarrow); a report built from a
         plain list defaults to pandas. Pass ``backend`` to force one. Requires
         narwhals.
@@ -117,18 +127,25 @@ class Report:
         }
         return nw.from_dict(data, backend=target).to_native()
 
-    def repair(self):
+    def repair(self, fuzzy: bool = False):
         """Return the column with every fixable value substituted.
 
-        An invalid value that has a suggestion is replaced by that suggestion.
-        Valid values, invalid values with no suggestion, and missing values are
-        left as they were, so the result is the same length and order as the
-        input. A report built from a native series returns a native series on the
-        same backend, and a pandas series keeps its index, so
-        ``df["gene"] = report(df["gene"], ...).repair()`` lines up row for row.
-        One built from a list returns a list.
+        An invalid value is replaced by its suggestion when the suggestion kind
+        is ``"format"``, ``"replaced"``, or ``"alias"``. A ``"nearest"``
+        suggestion is an edit-distance guess, so it is applied only with
+        ``fuzzy=True``. Valid values, invalid values with no suggestion, and
+        missing values are left as they were, so the result is the same length
+        and order as the input. A report built from a native series returns a
+        native series on the same backend, and a pandas series keeps its index,
+        so ``df["gene"] = report(df["gene"], ...).repair()`` lines up row for
+        row. One built from a list returns a list.
+
+        Args:
+            fuzzy: Also apply ``"nearest"`` suggestions. Off by default, so a
+                guess such as ``BRCA3`` to ``BRCA1`` never changes data unless
+                asked for.
         """
-        repaired = [_repaired_value(r) for r in self.results]
+        repaired = [_repaired_value(r, fuzzy) for r in self.results]
         if self._backend is None:
             return repaired
         nw = _require_narwhals()
@@ -158,7 +175,7 @@ def report(
     column: Any,
     source_db: str,
     how: str = "pattern",
-    species: str | None = None,
+    species: str | int | None = None,
     version: str | None = None,
     refresh: bool = False,
     on_error: str = "raise",
@@ -169,9 +186,10 @@ def report(
         column: A list of ids, or a pandas, polars, or pyarrow series.
         source_db: Source key, for example ``"hgnc"``. See ``sources()``.
         how: Checking mode, as in :func:`check_id`.
-        species: Optional species context.
-        version: Optional version context. In cache mode it defaults to the
-            latest installed snapshot.
+        species: Optional species, as in :func:`check_id`.
+        version: Snapshot version, as in :func:`check_id`. In cache mode it
+            defaults to the pinned or newest installed snapshot that is not the
+            bundled ``sample``.
         refresh: In remote checks, skip any cached response and refetch.
         on_error: How a per-id remote failure is handled, as in
             :func:`check_id`. Pass ``"indeterminate"`` so an unreachable id lands
@@ -183,15 +201,7 @@ def report(
         or ``.results`` for the raw list.
     """
     values, backend, name, index = _read_column(column)
-    results = check_id(
-        values,
-        source_db,
-        how=how,
-        species=species,
-        version=version,
-        refresh=refresh,
-        on_error=on_error,
-    )
+    results, mode = _check(values, source_db, how, species, version, refresh, on_error)
     return Report(
-        results, source_db=source_db, how=how, backend=backend, name=name, index=index
+        results, source_db=source_db, how=mode, backend=backend, name=name, index=index
     )

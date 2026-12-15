@@ -29,7 +29,8 @@ def _category(result) -> str:
         return "valid"
     if result.valid is None:
         return "missing"
-    if result.suggestion is not None:
+    # Repairable is what repair() applies by default: not an edit-distance guess.
+    if result.suggestion is not None and result.suggestion_kind != "nearest":
         return "repairable"
     return "invalid"
 
@@ -57,6 +58,7 @@ def test_labels_are_self_consistent(source_db):
         assert row["valid"] == result.valid
         assert row["normalized"] == result.normalized
         assert row["suggestion"] == result.suggestion
+        assert row["suggestion_kind"] == result.suggestion_kind
 
 
 @pytest.mark.parametrize("source_db", _SOURCES)
@@ -83,6 +85,7 @@ def test_reproduces_committed_fixture(source_db):
                 "valid": row["valid"],
                 "normalized": row["normalized"],
                 "suggestion": row["suggestion"],
+                "suggestion_kind": row["suggestion_kind"],
             },
         }
         for row in bb.synthesize(source_db)
@@ -124,6 +127,7 @@ def test_cache_labels_are_self_consistent(source_db):
         assert row["category"] == _category(result)
         assert row["valid"] == result.valid
         assert row["suggestion"] == result.suggestion
+        assert row["suggestion_kind"] == result.suggestion_kind
 
 
 @pytest.mark.parametrize("source_db", _CACHE_SOURCES)
@@ -139,6 +143,7 @@ def test_cache_reproduces_committed_fixture(source_db):
                 "valid": row["valid"],
                 "normalized": row["normalized"],
                 "suggestion": row["suggestion"],
+                "suggestion_kind": row["suggestion_kind"],
             },
         }
         for row in bb.synthesize(source_db, how="cache", version="sample")

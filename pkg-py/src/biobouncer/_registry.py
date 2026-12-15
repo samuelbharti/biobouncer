@@ -29,6 +29,8 @@ class Source:
     example: str | None = None
     default_version: str | None = None
     suggest: dict | None = None
+    base_id: dict | None = None
+    protein_one_letter: dict | None = None
 
     def modes(self) -> list[str]:
         """Return the checking modes this source supports, in order."""
@@ -63,6 +65,8 @@ def _registry() -> dict[str, Source]:
             example=spec.get("example"),
             default_version=spec.get("default_version"),
             suggest=spec.get("suggest"),
+            base_id=spec.get("base_id"),
+            protein_one_letter=spec.get("protein_one_letter"),
         )
     return out
 

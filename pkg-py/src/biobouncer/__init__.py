@@ -6,9 +6,9 @@ and ``source_info`` list what can be checked.
 
 The ``how`` argument picks one of four modes. ``pattern`` checks the shape of
 an id, offline. ``cache`` looks the id up in a pinned snapshot, also offline.
-``remote`` looks it up in the source API. ``existence`` uses a snapshot when
-one is installed for the requested version, falls back to ``remote`` when
-there is none, and falls back to ``pattern`` for a source with no resolver.
+``remote`` looks it up in the source API. ``existence`` answers from an
+installed snapshot when there is one, else from ``remote``, else from
+``pattern``.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from ._deps import MissingDependencyError
 from ._registry import UnknownSourceError, source_info, sources
 from ._remote import NoResolverError, RemoteError
 from ._result import Result
+from ._species import SpeciesIgnoredWarning, UnknownSpeciesError
 from ._version import __version__
 from .core import InvalidModeError, check_id, is_valid_id
 from .report import Report, report
@@ -44,7 +45,9 @@ __all__ = [
     "RemoteError",
     "Report",
     "Result",
+    "SpeciesIgnoredWarning",
     "UnknownSourceError",
+    "UnknownSpeciesError",
     "cache_dir",
     "check_id",
     "is_valid_id",

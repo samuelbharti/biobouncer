@@ -22,7 +22,7 @@ notagene
 $ biobouncer check --source hgnc --how cache --file genes.txt
 ok    TP53
 ok    BRCA1
-FAIL  MLL  did you mean KMT2A?
+FAIL  MLL  did you mean KMT2A? (replaced)
 ok    KRAS
 FAIL  notagene
 $ echo $?
@@ -31,8 +31,8 @@ $ echo $?
 
 `cache` mode checks each symbol against the HGNC snapshot that ships with the
 package, so the check is offline and gives the same answer on every machine.
-`MLL` is a previous symbol, and HGNC's record names `KMT2A` as the current one.
-`notagene` is not a symbol at all.
+`MLL` is a previous symbol, and HGNC's record names `KMT2A` as the current one,
+so the suggestion's kind is `replaced`. `notagene` is not a symbol at all.
 
 A summary line, `2 of 5 invalid for hgnc (cache mode)`, goes to standard error,
 so redirecting standard output captures only the verdicts.
@@ -50,7 +50,7 @@ option.
 ```console
 $ biobouncer check --source hgnc --how cache --format json --invalid-only --file genes.txt
 {
-  "schema_version": "2",
+  "schema_version": "3",
   "summary": {
     "total": 5,
     "valid": 3,
@@ -65,6 +65,7 @@ $ biobouncer check --source hgnc --how cache --format json --invalid-only --file
       "valid": false,
       "normalized": null,
       "suggestion": "KMT2A",
+      "suggestion_kind": "replaced",
       "source_db": "hgnc",
       "version": "2026-07-07",
       "species": null,
@@ -76,6 +77,7 @@ $ biobouncer check --source hgnc --how cache --format json --invalid-only --file
       "valid": false,
       "normalized": null,
       "suggestion": null,
+      "suggestion_kind": null,
       "source_db": "hgnc",
       "version": "2026-07-07",
       "species": null,
@@ -144,10 +146,10 @@ Error in rule check_genes:
 and the log names the problem:
 
 ```text
-input	valid	normalized	suggestion	error
+input	valid	normalized	suggestion	suggestion_kind	error
 TP53	true	TP53
 BRCA1	true	BRCA1
-MLL	false		KMT2A
+MLL	false		KMT2A	replaced
 KRAS	true	KRAS
 notagene	false
 ```

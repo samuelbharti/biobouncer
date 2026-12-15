@@ -47,18 +47,20 @@ a list. It preserves the order and length of the input.
 
 `check_id` returns a list of `Result` records, one per input, in the same order.
 Each record has the verdict, the canonical form of a valid input, and a
-best-effort correction for an invalid but mappable one.
+best-effort correction for an invalid but mappable one, with the kind of
+correction it is.
 
 ```python
 for r in bg.check_id(["MONDO:0005148", "mondo:5148", "GO:0006915"], source_db="mondo"):
-    print(r.input, r.valid, r.normalized, r.suggestion)
-# MONDO:0005148 True  MONDO:0005148 None
-# mondo:5148    False None          MONDO:0005148
-# GO:0006915    False None          None
+    print(r.input, r.valid, r.normalized, r.suggestion, r.suggestion_kind)
+# MONDO:0005148 True  MONDO:0005148 None          None
+# mondo:5148    False None          MONDO:0005148 format
+# GO:0006915    False None          None          None
 ```
 
 `mondo:5148` fails the pattern because of its lowercase prefix and short number,
-but it is mappable, so `suggestion` holds the canonical form. `GO:0006915` is a
+but it is mappable, so `suggestion` holds the canonical form and
+`suggestion_kind` is `format`. `GO:0006915` is a
 well-formed identifier from a different source, so it is invalid here with no
 suggestion.
 

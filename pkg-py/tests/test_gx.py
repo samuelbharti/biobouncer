@@ -52,3 +52,28 @@ def test_mostly_tolerates_some_invalid():
         ExpectColumnValuesToBeValidId(column="term", source_db="mondo", mostly=0.5)
     )
     assert result.success is True
+
+
+def test_indeterminate_value_counts_as_unexpected(tmp_path, monkeypatch):
+    import biobouncer._remote as remote
+
+    monkeypatch.setenv("BIOBOUNCER_CACHE_DIR", str(tmp_path))
+
+    def _mixed(url, timeout=30):
+        if "obo_id=MONDO:0005148" in url:
+            return 200, {"page": {"totalElements": 1}}
+        raise remote.RemoteError("connection refused")
+
+    monkeypatch.setattr(remote, "_http_get", _mixed)
+    df = pd.DataFrame({"term": ["MONDO:0005148", "MONDO:0000001"]})
+    result = _batch(df).validate(
+        ExpectColumnValuesToBeValidId(
+            column="term",
+            source_db="mondo",
+            how="remote",
+            on_error="indeterminate",
+            refresh=True,
+        )
+    )
+    assert result.success is False
+    assert result.result["unexpected_count"] == 1

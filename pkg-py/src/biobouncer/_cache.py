@@ -22,7 +22,18 @@ from pathlib import Path
 import platformdirs
 
 from ._fuzzy import fuzzy_index, fuzzy_suggest
-from ._pattern import _suggest, matches
+from ._pattern import (
+    ALIAS,
+    FORMAT,
+    NEAREST,
+    REPLACED,
+    Verdict,
+    _suggest,
+    base_id,
+    canonical_form,
+    matches,
+    trim,
+)
 from ._registry import Source, get_source
 from ._version import _USER_AGENT
 
@@ -151,43 +162,62 @@ def _retired_text(source_db: str, version: str) -> str | None:
     return _read_snapshot(res) if res is not None else None
 
 
-def _parse_retired(text: str) -> dict[str, str]:
-    """Parse ``retired<TAB>successor`` lines; a line with no successor maps to ""."""
+def _parse_retired(text: str) -> tuple[dict[str, str], frozenset[str]]:
+    """Parse ``retired<TAB>successor[<TAB>kind]`` lines.
+
+    Returns the map from retired id to successor, where a line with no successor
+    maps to ``""``, and the set of retired ids whose third field is ``alias``. A
+    line with no third field, or any other value there, is a replaced id.
+    """
     mapping: dict[str, str] = {}
+    aliases: set[str] = set()
     for line in text.splitlines():
         if not line.strip():
             continue
         fields = line.split("\t")
         mapping[fields[0]] = fields[1] if len(fields) > 1 else ""
-    return mapping
+        if len(fields) > 2 and fields[2].strip() == ALIAS:
+            aliases.add(fields[0])
+    return mapping, frozenset(aliases)
 
 
 def _snapshot_retired(source_db: str, version: str) -> dict[str, str]:
     """Map retired id to successor from the ``<version>.retired.tsv`` sidecar.
 
-    Each non-blank line is a retired id and its successor separated by a tab. A
-    line with no successor maps to an empty string. No sidecar yields an empty
-    map.
+    Each non-blank line is a retired id and its successor separated by a tab,
+    with an optional third field naming the kind. A line with no successor maps
+    to an empty string. No sidecar yields an empty map.
     """
     text = _retired_text(source_db, version)
     if text is None:
         return {}
-    return _parse_retired(text)
+    return _parse_retired(text)[0]
 
 
 class Snapshot:
     """One parsed snapshot: the id set, the retired map, and lookup indexes.
 
-    The fuzzy length index and the case-folded retired index are built on first
-    use. Instances are shared between calls through the snapshot memo, so every
-    field is read-only.
+    ``aliases`` holds the retired ids whose sidecar line names them an alias; every
+    other retired id was replaced. The fuzzy length index and the case-folded
+    retired index are built on first use. Instances are shared between calls
+    through the snapshot memo, so every field is read-only.
     """
 
-    def __init__(self, ids: frozenset[str], retired: dict[str, str]) -> None:
+    def __init__(
+        self,
+        ids: frozenset[str],
+        retired: dict[str, str],
+        aliases: frozenset[str] = frozenset(),
+    ) -> None:
         self.ids = ids
         self.retired = retired
+        self.aliases = aliases
         self._fuzzy: dict[int, list[str]] | None = None
         self._retired_folded: dict[str, frozenset[str]] | None = None
+
+    def retired_kind(self, old: str) -> str:
+        """The suggestion kind for a retired id: ``"alias"`` or ``"replaced"``."""
+        return ALIAS if old in self.aliases else REPLACED
 
     def fuzzy_index(self) -> dict[int, list[str]]:
         """The ids bucketed by length, for fuzzy suggestions."""
@@ -196,11 +226,11 @@ class Snapshot:
         return self._fuzzy
 
     def retired_folded(self) -> dict[str, frozenset[str]]:
-        """Each lowercase retired key mapped to the successors of its spellings."""
+        """Each lowercase retired key mapped to the retired spellings it covers."""
         if self._retired_folded is None:
             folded: dict[str, set[str]] = {}
-            for old, successor in self.retired.items():
-                folded.setdefault(old.lower(), set()).add(successor)
+            for old in self.retired:
+                folded.setdefault(old.lower(), set()).add(old)
             self._retired_folded = {k: frozenset(v) for k, v in folded.items()}
         return self._retired_folded
 
@@ -224,8 +254,10 @@ def _file_signature(res) -> tuple | None:
 
 def _build_snapshot(ids_res, retired_res) -> Snapshot:
     ids = frozenset(_ids_from_text(_read_snapshot(ids_res)))
-    retired = _parse_retired(_read_snapshot(retired_res)) if retired_res else {}
-    return Snapshot(ids, retired)
+    if retired_res is None:
+        return Snapshot(ids, {})
+    retired, aliases = _parse_retired(_read_snapshot(retired_res))
+    return Snapshot(ids, retired, aliases)
 
 
 def load_snapshot(source_db: str, version: str) -> Snapshot | None:
@@ -304,22 +336,25 @@ def _natural_compare(a: str, b: str) -> int:
 _natural_key = functools.cmp_to_key(_natural_compare)
 
 
+_SAMPLE = "sample"
+
+
 def default_cache_version(source_db: str, source: Source) -> str | None:
-    """The snapshot version cache mode uses when the caller gives none.
+    """The snapshot version cache and existence modes use when none is given.
 
     Prefers the source's pinned ``default_version`` when a snapshot for it is
-    installed, then the newest installed non-sample version, then a bundled
-    sample. Returns ``None`` when nothing is installed, so the caller can raise an
-    actionable error. Newest is by natural order (``_natural_compare``), so
-    ``3.10.0`` is newer than ``3.9.0`` and a later ISO-8601 date is newer.
+    installed, then the newest installed version that is not ``sample``. The
+    bundled ``sample`` is never picked here; a caller names it with
+    ``version="sample"``. Returns ``None`` when no other snapshot is installed.
+    Newest is by natural order (``_natural_compare``), so ``3.10.0`` is newer
+    than ``3.9.0`` and a later ISO-8601 date is newer.
     """
-    installed = _snapshot_versions(source_db)
+    installed = [v for v in _snapshot_versions(source_db) if v != _SAMPLE]
     if not installed:
         return None
     if source.default_version and source.default_version in installed:
         return source.default_version
-    non_sample = [v for v in installed if v != "sample"]
-    return max(non_sample or installed, key=_natural_key)
+    return max(installed, key=_natural_key)
 
 
 def _has_builder(source: Source) -> bool:
@@ -336,14 +371,26 @@ def _no_cache_message(source_db: str, source: Source) -> str:
     )
 
 
-def missing_default_message(source_db: str, source: Source) -> str:
-    """The error text when cache mode has no installed version to default to."""
-    if not _has_builder(source):
-        return _no_cache_message(source_db, source)
-    return (
-        f"No snapshot is installed for {source_db!r} to default to. "
-        f"Pass a version or run biobouncer.pull({source_db!r})."
+def no_default_snapshot_error(source_db: str, source: Source) -> Exception:
+    """The error when cache mode has no version and no snapshot to default to.
+
+    A source with no snapshot builder and nothing installed gets
+    ``MissingVersionError`` saying cache mode is not available. Any other source
+    gets ``MissingSnapshotError``: it names ``pull()``, and when the bundled
+    sample is installed it names ``version='sample'`` too, since the sample is
+    never used without asking.
+    """
+    if not _has_builder(source) and not _snapshot_versions(source_db):
+        return MissingVersionError(_no_cache_message(source_db, source))
+    message = (
+        f"No snapshot of '{source_db}' is installed. Run pull('{source_db}') to "
+        "download one"
     )
+    if _SAMPLE in _snapshot_versions(source_db):
+        message += ", or pass version='sample' to use the small bundled sample."
+    else:
+        message += "."
+    return MissingSnapshotError(message)
 
 
 def _missing_snapshot_message(source_db: str, version: str) -> str:
@@ -380,34 +427,54 @@ def snapshot_set(source_db: str, version: str) -> frozenset[str]:
     return require_snapshot(source_db, version).ids
 
 
-def _fuzzy_fallback(source: Source, s: str, snapshot: Snapshot) -> str | None:
+def _fuzzy_fallback(source: Source, s: str, snapshot: Snapshot) -> Verdict:
+    """The edit-distance suggestion, when the source configures ``suggest.fuzzy``.
+
+    A suggestion that equals the input ignoring case is a case fix, so its kind
+    is ``"format"``; any other is ``"nearest"``.
+    """
     suggest = source.suggest or {}
     cfg = suggest.get("fuzzy")
     if not cfg:
-        return None
-    return fuzzy_suggest(
+        return False, None, None, None
+    guess = fuzzy_suggest(
         s,
         snapshot.fuzzy_index(),
         int(cfg["max_distance"]),
         bool(suggest.get("case_insensitive")),
     )
+    if guess is None:
+        return False, None, None, None
+    return False, None, guess, FORMAT if guess.lower() == s.lower() else NEAREST
 
 
-def cache_check(
-    source: Source, s: str, snapshot: Snapshot
-) -> tuple[bool, str | None, str | None]:
-    """Return ``(valid, normalized, suggestion)`` for one input that is not missing.
+def _retired_verdict(snapshot: Snapshot, old: str) -> Verdict:
+    """The verdict for a retired id: its successor and kind, or no suggestion."""
+    successor = snapshot.retired[old]
+    if not successor:
+        return False, None, None, None
+    return False, None, successor, snapshot.retired_kind(old)
 
-    A well-formed id in the snapshot is valid. Any other input is invalid, and
-    its suggestion is the first of these rules that applies:
 
-    1. The input is in the retired map: its successor, or none when the map
-       gives no successor.
-    2. The input is malformed and has a pattern repair (the case or padding fix
-       pattern mode gives). A repair in the snapshot is the suggestion; a repair
-       in the retired map gives its successor (or none).
+def cache_check(source: Source, s: str, snapshot: Snapshot) -> Verdict:
+    """Return ``(valid, normalized, suggestion, suggestion_kind)`` for one input.
+
+    ``s`` is not missing. An input with leading or trailing whitespace is
+    invalid; the trimmed value is checked, and its normalized form (when valid)
+    or its suggestion becomes the suggestion. A well-formed id whose base id is
+    in the snapshot is valid. Any other input is invalid, and its suggestion is
+    the first of these rules that applies:
+
+    1. The input (its base id when well-formed) is in the retired map: its
+       successor, kind ``"replaced"`` or ``"alias"``, or no suggestion when the
+       map gives no successor.
+    2. The input is malformed and has a format repair (the case, padding, or
+       CURIE fix pattern mode gives). A repair in the snapshot is the suggestion,
+       kind ``"format"``; a repair in the retired map gives its successor and
+       that entry's kind (or no suggestion).
     3. The source sets ``suggest.case_insensitive``: the retired keys equal to
-       the input ignoring case, when they all point to one successor.
+       the input ignoring case, when they all point to one successor. The kind
+       is ``"alias"`` when every such key is an alias, else ``"replaced"``.
     4. Fuzzy matching, when the source configures ``suggest.fuzzy``.
 
     An id that differs from an approved one only by case stays invalid and merely
@@ -415,27 +482,44 @@ def cache_check(
     it valid would accept input the source does not define, and would stop an
     adapter flagging the cell.
     """
-    if matches(source.pattern, s):
-        if s in snapshot.ids:
-            return True, s, None
+    trimmed = trim(s)
+    if trimmed != s:
+        valid, normalized, suggestion, kind = cache_check(source, trimmed, snapshot)
+        if valid:
+            return False, None, normalized, FORMAT
+        return False, None, suggestion, kind
+    canonical = canonical_form(source, s)
+    retired = snapshot.retired
+    if canonical is not None:
+        key = base_id(source, canonical)
+        if key in snapshot.ids:
+            return True, canonical, None, None
         repair = None
     else:
+        key = s
         repair = _suggest(source, s)
-    retired = snapshot.retired
-    if s in retired:
-        return False, None, retired[s] or None
+    if key in retired:
+        return _retired_verdict(snapshot, key)
     if repair is not None:
-        if repair in snapshot.ids:
-            return False, None, repair
-        if repair in retired:
-            return False, None, retired[repair] or None
+        repair_key = base_id(source, repair)
+        if repair_key in snapshot.ids:
+            return False, None, repair, FORMAT
+        if repair_key in retired:
+            return _retired_verdict(snapshot, repair_key)
     if (source.suggest or {}).get("case_insensitive"):
-        successors = snapshot.retired_folded().get(s.lower())
-        if successors is not None and len(successors) == 1:
-            (successor,) = successors
-            if successor:
-                return False, None, successor
-    return False, None, _fuzzy_fallback(source, s, snapshot)
+        spellings = snapshot.retired_folded().get(key.lower())
+        if spellings is not None:
+            successors = {retired[old] for old in spellings}
+            if len(successors) == 1:
+                (successor,) = successors
+                if successor:
+                    kind = (
+                        ALIAS
+                        if all(old in snapshot.aliases for old in spellings)
+                        else REPLACED
+                    )
+                    return False, None, successor, kind
+    return _fuzzy_fallback(source, key, snapshot)
 
 
 def _snapshot_rows(base, location: str) -> list[dict]:
@@ -575,21 +659,23 @@ def _split_pipe(field: str) -> list[str]:
 
 def parse_hgnc_tsv(
     text: str, pattern: str
-) -> tuple[str | None, list[str], dict[str, str]]:
-    """Extract (version, approved ids, retired map) from an HGNC complete-set TSV.
+) -> tuple[str | None, list[str], dict[str, str], list[str]]:
+    """Extract (version, approved ids, retired map, aliases) from an HGNC TSV.
 
     Columns are looked up by name, never by position. The approved set is every
     ``symbol`` whose ``status`` is ``Approved`` and matches the source pattern.
     The retired map sends a previous or alias symbol to its approved successor:
     a previous symbol wins over an alias, a symbol that is itself approved is
     never retired, and an ambiguous mapping (two or more approved successors) is
-    dropped. Ids and retired keys are sorted by Unicode code point so R and
+    dropped. ``aliases`` lists the retired keys that came from ``alias_symbol``
+    (and are not a previous symbol), so their suggestions get kind ``"alias"``.
+    Ids, retired keys, and aliases are sorted by Unicode code point so R and
     Python write byte-identical snapshots. The version is always ``None`` here
     (an HGNC snapshot is dated by its download, not by its content).
     """
     lines = text.splitlines()
     if not lines:
-        return None, [], {}
+        return None, [], {}, []
     header = lines[0].split("\t")
     index = {name: i for i, name in enumerate(header)}
     if "symbol" not in index or "status" not in index:
@@ -620,29 +706,40 @@ def parse_hgnc_tsv(
                 alias_map.setdefault(old, set()).add(symbol)
 
     retired: dict[str, str] = {}
+    aliases: list[str] = []
     for old in sorted(set(prev_map) | set(alias_map)):
         if not old or old in approved or not matches(pattern, old):
             continue
         targets = prev_map.get(old) or alias_map.get(old)
         if targets and len(targets) == 1:
             retired[old] = next(iter(targets))
-    return None, sorted(approved), retired
+            if old not in prev_map:
+                aliases.append(old)
+    return None, sorted(approved), retired, aliases
+
+
+_Built = tuple[str | None, list[str], dict[str, str], list[str]]
 
 
 @dataclass(frozen=True)
 class _Builder:
+    """A snapshot builder: the download URL and a parser.
+
+    ``build`` returns ``(version, ids, retired, aliases)``; ``aliases`` lists the
+    retired ids written with the ``alias`` kind in the sidecar.
+    """
+
     url: Callable[[Source, str | None], str]
-    build: Callable[[str, Source], tuple[str | None, list[str], dict[str, str]]]
+    build: Callable[[str, Source], _Built]
 
 
 def _obo_url(source: Source, version: str | None) -> str:
     return source.cache["obo_url"]
 
 
-def _obo_build(
-    text: str, source: Source
-) -> tuple[str | None, list[str], dict[str, str]]:
-    return parse_obo(text, source.pattern)
+def _obo_build(text: str, source: Source) -> _Built:
+    version, ids, retired = parse_obo(text, source.pattern)
+    return version, ids, retired, []
 
 
 def _hgnc_url(source: Source, version: str | None) -> str:
@@ -651,9 +748,7 @@ def _hgnc_url(source: Source, version: str | None) -> str:
     return template.format(version=resolved) if "{version}" in template else template
 
 
-def _hgnc_build(
-    text: str, source: Source
-) -> tuple[str | None, list[str], dict[str, str]]:
+def _hgnc_build(text: str, source: Source) -> _Built:
     return parse_hgnc_tsv(text, source.pattern)
 
 
@@ -670,6 +765,19 @@ def _download_text(url: str, timeout: int) -> str:
         return response.read().decode("utf-8", errors="replace")
 
 
+def retired_lines(retired: dict[str, str], aliases) -> list[str]:
+    """The sidecar lines for a retired map, sorted by retired id.
+
+    Each line is ``retired<TAB>successor``; an alias gets a third field,
+    ``alias``. A replaced id has no third field.
+    """
+    alias_set = set(aliases)
+    return [
+        f"{old}\t{succ}\t{ALIAS}" if old in alias_set else f"{old}\t{succ}"
+        for old, succ in sorted(retired.items())
+    ]
+
+
 def pull(
     source_db: str, version: str | None = None, quiet: bool = False, timeout: int = 120
 ) -> Path:
@@ -679,7 +787,8 @@ def pull(
     release, ``hgnc_tsv`` fetches the HGNC complete set. Identifiers that match
     the source pattern are written to ``cache_dir()/<source>/<version>.txt``, and
     a retired-id map, when the builder produces one, to the matching
-    ``<version>.retired.tsv`` sidecar. An OBO version defaults to the ontology's
+    ``<version>.retired.tsv`` sidecar, with an ``alias`` third field on each HGNC
+    alias symbol. An OBO version defaults to the ontology's
     own data-version; an HGNC version defaults to the source's ``default_version``.
 
     A failed download raises ``urllib.error.URLError``. So does a download that
@@ -697,7 +806,7 @@ def pull(
     if not quiet:
         print(f"Downloading {url} ...")
     text = _download_text(url, timeout)
-    parsed_version, ids, retired = builder.build(text, source)
+    parsed_version, ids, retired, aliases = builder.build(text, source)
     if not ids:
         raise urllib.error.URLError(
             f"the download from {url} held no identifiers for {source_db!r}, "
@@ -715,7 +824,7 @@ def pull(
     dest = cache_dir() / source_db / f"{version}.txt"
     _atomic_write_text(dest, "\n".join(ids) + "\n")
     if retired:
-        lines = [f"{old}\t{succ}" for old, succ in sorted(retired.items())]
+        lines = retired_lines(retired, aliases)
         _atomic_write_text(
             cache_dir() / source_db / f"{version}.retired.tsv", "\n".join(lines) + "\n"
         )

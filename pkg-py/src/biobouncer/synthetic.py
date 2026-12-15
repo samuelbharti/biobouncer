@@ -22,6 +22,7 @@ import re
 from ._cache import require_snapshot
 from ._registry import Source, get_source
 from .core import check_id
+from .schema import is_repairable
 
 _DIGIT_RUN = re.compile("[0-9]+")
 
@@ -106,11 +107,16 @@ def _wellformed_absent(source: Source) -> str | None:
 
 
 def _categorize(result) -> str:
+    """The category of one result.
+
+    Repairable matches ``Report.repair()``: an edit-distance guess (kind
+    ``"nearest"``) is not applied by default, so its input counts as invalid.
+    """
     if result.valid is True:
         return "valid"
     if result.valid is None:
         return "missing"
-    if result.suggestion is not None:
+    if is_repairable(result):
         return "repairable"
     return "invalid"
 
@@ -123,6 +129,7 @@ def _row(source_db: str, value, how: str, version: str | None) -> dict:
         "valid": result.valid,
         "normalized": result.normalized,
         "suggestion": result.suggestion,
+        "suggestion_kind": result.suggestion_kind,
     }
 
 
@@ -212,9 +219,11 @@ def synthesize(
     Returns:
         A list of row dicts, woven so the categories are interleaved. Each row has
         ``input``, ``category`` (``"valid"``, ``"repairable"``, ``"invalid"``, or
-        ``"missing"``), and the ``valid``, ``normalized``, and ``suggestion`` the
-        checker returned for that input. Categories a source cannot produce are
-        simply absent.
+        ``"missing"``), and the ``valid``, ``normalized``, ``suggestion``, and
+        ``suggestion_kind`` the checker returned for that input. A
+        ``"repairable"`` row is one ``Report.repair()`` fixes by default, so an
+        input whose only suggestion is an edit-distance guess is
+        ``"invalid"``. Categories a source cannot produce are absent.
     """
     if how not in _SYNTH_MODES:
         raise ValueError(

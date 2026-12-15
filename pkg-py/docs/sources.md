@@ -30,7 +30,7 @@ pinned snapshot, and `remote` checks existence against the live source. See the
 | MONDO Disease Ontology. Cross-referenced disease terms from the Monarch Initiative. | `mondo` | `MONDO:0005148` | pattern, cache, remote | no |
 | Human Disease Ontology. Human diseases, mapped to other disease vocabularies. | `doid` | `DOID:9352` | pattern, cache, remote | no |
 | Experimental Factor Ontology. Diseases, traits, and measurements from the GWAS Catalog and Open Targets. | `efo` | `EFO:0000400` | pattern, cache, remote | no |
-| Orphanet. Rare diseases. | `orphanet` | `ORPHA:558` | pattern, remote | no |
+| Orphanet. Rare diseases. `Orphanet:558` and `Orphanet_558` map to `ORPHA:558`. | `orphanet` | `ORPHA:558` | pattern, remote | no |
 | NCI Thesaurus. Cancer and biomedical concepts. | `ncit` | `NCIT:C3224` | pattern, remote | no |
 
 ## Phenotypes and traits
@@ -59,8 +59,8 @@ pinned snapshot, and `remote` checks existence against the live source. See the
 
 | Source | `source_db` | Example | Modes | Species-aware |
 |---|---|---|---|---|
-| HGNC gene symbols. Approved symbols. A previous symbol maps to the approved symbol. | `hgnc` | `TP53` | pattern, cache, remote | no |
-| Ensembl. Ensembl gene, transcript, and protein ids. Species-aware. | `ensembl` | `ENSG00000139618` | pattern, remote | yes |
+| HGNC gene symbols. Approved symbols. A previous symbol or an alias maps to the approved symbol. | `hgnc` | `TP53` | pattern, cache, remote | no |
+| Ensembl. Ensembl gene, transcript, protein, and exon ids, with an optional version. Species-aware. | `ensembl` | `ENSG00000139618` | pattern, remote | yes |
 | Open Targets. A human Ensembl gene id checked against the Open Targets Platform for target coverage. | `opentargets` | `ENSG00000139618` | pattern, remote | no |
 | RefSeq. NCBI RefSeq accessions, with an optional version. | `refseq` | `NM_000546.6` | pattern, remote | no |
 | Mouse Genome Informatics. MGI accessions for mouse genes and other features. | `mgi` | `MGI:97306` | pattern | no |
@@ -71,7 +71,7 @@ pinned snapshot, and `remote` checks existence against the live source. See the
 | Source | `source_db` | Example | Modes | Species-aware |
 |---|---|---|---|---|
 | dbSNP. dbSNP reference SNP ids. | `dbsnp` | `rs7412` | pattern, remote | no |
-| HGVS. HGVS sequence variant syntax, such as a coding substitution. | `hgvs` | `NM_004006.2:c.4375C>T` | pattern, remote | no |
+| HGVS. HGVS sequence variant syntax, such as a coding substitution. A one-letter protein change normalizes to three-letter codes. | `hgvs` | `NM_004006.2:c.4375C>T` | pattern, remote | no |
 | ClinVar. ClinVar variation, record, and submission accessions. | `clinvar` | `VCV000012345` | pattern, remote | no |
 | COSMIC. COSMIC somatic mutation ids. | `cosmic` | `COSM476` | pattern | no |
 | gnomAD variant. gnomAD-style coordinates, chrom-pos-ref-alt. | `gnomad` | `1-55516888-G-A` | pattern | no |
@@ -81,7 +81,7 @@ pinned snapshot, and `remote` checks existence against the live source. See the
 
 | Source | `source_db` | Example | Modes | Species-aware |
 |---|---|---|---|---|
-| UniProt. UniProt protein accessions. Species-aware. | `uniprot` | `P04637` | pattern, remote | yes |
+| UniProt. UniProt protein accessions, with an optional isoform number. Species-aware. | `uniprot` | `P04637` | pattern, remote | yes |
 | UniParc. UniParc unique sequence identifiers. | `uniparc` | `UPI0000000001` | pattern, remote | no |
 | PDB. Protein Data Bank structures. | `pdb` | `4HHB` | pattern, remote | no |
 | Complex Portal. Macromolecular complexes. | `complexportal` | `CPX-2158` | pattern, remote | no |

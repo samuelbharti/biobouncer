@@ -29,7 +29,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ._cache import _atomic_write_text, cache_dir
-from ._pattern import _species_ok, _suggest, matches
+from ._pattern import (
+    FORMAT,
+    REPLACED,
+    _species_ok,
+    _suggest,
+    base_id,
+    canonical_form,
+    species_entry,
+    trim,
+)
 from ._registry import Source
 from ._version import _USER_AGENT
 
@@ -90,21 +99,34 @@ _TRANSIENT_STATUSES = frozenset({429, 500, 502, 503, 504})
 _MAX_ATTEMPTS = 3
 _BACKOFF_BASE = 0.5  # seconds, doubling each retry: 0.5, 1.0, ...
 
-# Politeness: the minimum seconds between requests to a host. NCBI throttles
-# E-utilities to three requests a second anonymously and ten with an API key;
-# other hosts are not gated here. The limiter matters only when several ids are
-# checked concurrently; a single sequential caller is naturally under the limit.
+# Politeness: the minimum seconds between requests to a host. NCBI allows three
+# requests a second without an API key. E-utilities lifts that to ten for a
+# request that carries the key; other NCBI services, such as the dbSNP Variation
+# API, do not read the key, so they stay at three a second. Other hosts are not
+# gated here. The limiter matters only when several ids are checked
+# concurrently; a single sequential caller is naturally under the limit.
 _rate_meta_lock = threading.Lock()
 _rate_host_locks: dict[str, threading.Lock] = {}
 _rate_last_call: dict[str, float] = {}
+_EUTILS_HOST = "eutils.ncbi.nlm.nih.gov"
 
 
-def _min_interval_for(host: str) -> float:
+def _min_interval_for(host: str, keyed: bool = False) -> float:
+    """Seconds between requests to ``host``; ``keyed`` means the URL has ``api_key``."""
     # Match the NCBI domain and its subdomains only, so a host such as
     # "notncbi.nlm.nih.gov" is not throttled as NCBI.
     if host == "ncbi.nlm.nih.gov" or host.endswith(".ncbi.nlm.nih.gov"):
-        return 0.1 if os.environ.get("NCBI_API_KEY") else 1.0 / 3.0
+        return 0.1 if keyed and host == _EUTILS_HOST else 1.0 / 3.0
     return 0.0
+
+
+def _carries_api_key(url: str) -> bool:
+    """Whether the query string of ``url`` has a non-empty ``api_key``."""
+    query = urllib.parse.urlsplit(url).query
+    return any(
+        key == "api_key" and value
+        for key, value in urllib.parse.parse_qsl(query, keep_blank_values=True)
+    )
 
 
 def _host_lock(host: str) -> threading.Lock:
@@ -119,7 +141,7 @@ def _host_lock(host: str) -> threading.Lock:
 def _rate_limit(url: str) -> None:
     """Space out requests to a rate-limited host, per host, across threads."""
     host = urllib.parse.urlsplit(url).hostname or ""
-    interval = _min_interval_for(host)
+    interval = _min_interval_for(host, _carries_api_key(url))
     if interval <= 0:
         return
     with _host_lock(host):
@@ -401,35 +423,20 @@ def _normalize_obo(s: str | None) -> str | None:
     return tail.replace("_", ":", 1)
 
 
-def _species_taxon(species_block: dict, species) -> int | None:
-    """Resolve ``species`` to a taxon id using the source species map.
-
-    A name in the map resolves to its taxon. A species given directly as a
-    number (an int or float that is not a bool, or an all-digit string) is
-    taken as the taxon id itself. Anything else is unknown and returns None.
-    """
-    for entry in species_block.get("map", []):
-        if str(entry.get("name")) == str(species):
-            return entry.get("taxon")
-    numeric = isinstance(species, (int, float)) and not isinstance(species, bool)
-    if numeric or str(species).isdigit():
-        return int(species)
-    return None
-
-
 def _uniprot_species_ok(source: Source, body: dict | None, species) -> bool:
     """Whether a UniProt entry's organism matches the requested ``species``.
 
-    Lenient: a missing species, a source without the organism scheme, a species
-    outside the map, or a body with no organism taxon id all pass. Otherwise the
-    entry's organism taxon id has to equal the requested taxon.
+    ``species`` is a canonical name from the source's species map, already
+    checked by ``resolve_species``. No species, a source without the organism
+    scheme, or a body with no organism taxon id all pass. Otherwise the entry's
+    organism taxon id has to equal the taxon of the requested species.
     """
-    if species is None:
+    entry = species_entry(source, species)
+    if entry is None:
         return True
-    block = source.species
-    if not block or block.get("scheme") != "uniprot_organism":
+    if source.species.get("scheme") != "uniprot_organism":
         return True
-    expected = _species_taxon(block, species)
+    expected = entry.get("taxon")
     if expected is None:
         return True
     body_taxon = ((body or {}).get("organism") or {}).get("taxonId")
@@ -460,6 +467,8 @@ class Resolver:
     whether it is not current and returns ``(is_retired, successor)``. It gets
     the requested id, so a resolver can compare it with the record it got back
     (an approved symbol of another case, a primary accession).
+    ``successor_kind(ident, successor)`` names the suggestion kind of a
+    successor; it is ``"replaced"`` unless the resolver says otherwise.
     """
 
     name: str
@@ -472,6 +481,7 @@ class Resolver:
     # A GraphQL/POST resolver sets ``body`` to build the request body for an id;
     # when it is None (the default) the request is a GET with the query in the URL.
     body: Callable[[Source, str], str] | None = None
+    successor_kind: Callable[[str, str], str] = lambda ident, successor: REPLACED
 
 
 def _ols_subkey(source: Source) -> str:
@@ -625,13 +635,31 @@ def _mutalyzer_url(source: Source, ident: str) -> str:
     return _MUTALYZER_BASE + urllib.parse.quote(ident, safe="")
 
 
+# The Mutalyzer error code for a reference sequence it could not retrieve.
+_MUTALYZER_RETRIEVAL = "ERETR"
+
+
+def _mutalyzer_error_codes(body: dict | None) -> list[str]:
+    """The ``code`` of each error in a 422 body (``custom.errors``)."""
+    errors = _field(body, "custom", "errors")
+    if not isinstance(errors, list):
+        return []
+    return [e["code"] for e in errors if isinstance(e, dict) and "code" in e]
+
+
 def _mutalyzer_exists(status: int, body: dict | None) -> bool:
     # Mutalyzer normalizes a valid variant (200) and rejects one that is not
-    # consistent with its reference (422): wrong reference base, a coordinate out
-    # of range, or a reference that does not exist.
+    # consistent with its reference (422): a wrong reference base or residue, or
+    # a coordinate out of range. A 422 whose errors include ERETR means the
+    # reference could not be retrieved, which says nothing about the variant, so
+    # it is indeterminate.
     if status == 200:
         return True
     if status == 422:
+        if _MUTALYZER_RETRIEVAL in _mutalyzer_error_codes(body):
+            raise RemoteError(
+                "Mutalyzer could not retrieve the reference sequence (ERETR)."
+            )
         return False
     raise RemoteError(f"Mutalyzer returned unexpected status {status}.")
 
@@ -1015,6 +1043,12 @@ def _genenames_retired(
     return False, None
 
 
+def _genenames_successor_kind(ident: str, successor: str) -> str:
+    # genenames answers a symbol in another case with the approved spelling, so
+    # a successor that differs only by case is a format fix.
+    return FORMAT if successor.lower() == ident.lower() else REPLACED
+
+
 _OPENTARGETS_URL = "https://api.platform.opentargets.org/api/v4/graphql"
 # A fixed, minimal query: fetch the target by its Ensembl gene id. A gene the
 # platform does not cover comes back as a null ``target``.
@@ -1239,6 +1273,7 @@ _GENENAMES = Resolver(
     cache_body=_genenames_cache_body,
     species_ok=_species_agnostic,
     retired=_genenames_retired,
+    successor_kind=_genenames_successor_kind,
 )
 
 _OPENTARGETS = Resolver(
@@ -1502,68 +1537,102 @@ def _resolve_ids(
     return results
 
 
+RemoteVerdict = tuple[
+    "bool | None", "str | None", "str | None", "str | None", "str | None", "str | None"
+]
+
+
+def _plan(source: Source, item: str) -> tuple[str, str | None, str | None]:
+    """How to answer one input: ``(kind, lookup id, form)``.
+
+    ``kind`` is ``"id"`` for a well-formed input, ``"repair"`` for an input whose
+    format repair is looked up, and ``"none"`` for an input with no repair.
+    ``form`` is the normalized form (for ``"id"``) or the repair candidate (for
+    ``"repair"``); ``lookup`` is its base id, which the resolver checks.
+    """
+    trimmed = trim(item)
+    canonical = canonical_form(source, trimmed)
+    if trimmed == item and canonical is not None:
+        return "id", base_id(source, canonical), canonical
+    candidate = canonical if canonical is not None else _suggest(source, trimmed)
+    if candidate is None:
+        return "none", None, None
+    return "repair", base_id(source, candidate), candidate
+
+
 def remote_verdicts(
     source: Source,
     items: list[str],
     species=None,
     refresh: bool = False,
     on_error: str = "raise",
-) -> list[tuple[bool | None, str | None, str | None, str | None, str | None]]:
-    """Return ``(valid, normalized, suggestion, fetched_at, error)`` per item.
+) -> list[RemoteVerdict]:
+    """Return ``(valid, normalized, suggestion, suggestion_kind, fetched_at, error)``.
 
-    Well-formed inputs are looked up directly; one that exists but is obsolete is
-    not valid and carries its successor as the suggestion. Malformed inputs offer
-    a suggestion only when a correction candidate exists remotely. When
-    ``species`` is given, an id that exists but belongs to a different species is
-    not valid. ``fetched_at`` is the UTC stamp of the response the id's verdict
-    came from, or None for a missing input or one that was never fetched.
-    ``refresh`` skips any cached response and refetches. Existence is resolved for
-    the whole batch in a single resolver call. Under ``on_error="indeterminate"``
-    a well-formed id whose lookup could not complete is ``valid=None`` with the
-    failure message in ``error``; a malformed input stays invalid regardless.
+    A well-formed input is looked up by its base id; one that exists is valid with
+    its normalized form, and one that exists but is retired is invalid with its
+    successor as the suggestion. An input with surrounding whitespace, or one
+    that fails the pattern, is invalid; its format repair (the trimmed value, or
+    the case, padding, or CURIE fix) is looked up, and when the repair exists it
+    is the suggestion (kind ``"format"``), or when it is retired its successor
+    is (kind ``"replaced"``, or ``"format"`` for a genenames case answer). When
+    ``species`` is given, an id that exists but belongs to a different species
+    is not valid. ``fetched_at`` is the UTC stamp of the response the id's
+    verdict came from, or None for a missing input or one that was never
+    fetched. ``refresh`` skips any cached response and refetches. Under
+    ``on_error="indeterminate"`` a well-formed id whose lookup could not
+    complete is ``valid=None`` with the failure message in ``error``; an input
+    that is malformed stays invalid regardless.
     """
     resolver = _get_resolver(source)
     _remote_ttl()  # Warn about a bad BIOBOUNCER_REMOTE_TTL even before any cache hit.
-    plans: list[tuple[bool | None, str | None]] = []
+    plans: list[tuple[str, str | None, str | None] | None] = []
     need: set[str] = set()
     for item in items:
         if item is None:
-            plans.append((None, None))
+            plans.append(None)
             continue
-        if matches(source.pattern, item):
-            plans.append((True, item))
-            need.add(item)
-        else:
-            candidate = _suggest(source, item)
-            plans.append((False, candidate))
-            if candidate is not None:
-                need.add(candidate)
+        plan = _plan(source, item)
+        plans.append(plan)
+        if plan[1] is not None:
+            need.add(plan[1])
     resolved = (
         _resolve_ids(resolver, source, sorted(need), species, refresh, on_error)
         if need
         else {}
     )
-    verdicts: list[tuple[bool | None, str | None, str | None, str | None, str | None]]
-    verdicts = []
-    for well_formed, value in plans:
-        if well_formed is None:
-            verdicts.append((None, None, None, None, None))
+    verdicts: list[RemoteVerdict] = []
+    for plan in plans:
+        if plan is None:
+            verdicts.append((None, None, None, None, None, None))
+            continue
+        kind, lookup, form = plan
+        if kind == "none":
+            verdicts.append((False, None, None, None, None, None))
             continue
         valid, successor, fetched_at, error = resolved.get(
-            value, (False, None, None, None)
+            lookup, (False, None, None, None)
         )
-        if well_formed:
+        successor_kind = (
+            resolver.successor_kind(lookup, successor) if successor else None
+        )
+        if kind == "id":
             if error is not None:
                 # The id's own lookup could not be determined.
-                verdicts.append((None, None, None, fetched_at, error))
+                verdicts.append((None, None, None, None, fetched_at, error))
             elif valid:
-                verdicts.append((True, value, None, fetched_at, None))
+                verdicts.append((True, form, None, None, fetched_at, None))
             else:
-                verdicts.append((False, None, successor, fetched_at, None))
-        # A malformed input is invalid regardless; only offer a suggestion when
-        # the correction candidate was confirmed to exist.
-        elif value is not None and valid:
-            verdicts.append((False, None, value, fetched_at, None))
+                verdicts.append(
+                    (False, None, successor, successor_kind, fetched_at, None)
+                )
+        # A malformed input is invalid regardless. Its repair is suggested when it
+        # exists, or its successor when the repair is retired; a failed lookup
+        # leaves it invalid with no suggestion.
+        elif error is None and valid:
+            verdicts.append((False, None, form, FORMAT, fetched_at, None))
+        elif error is None and successor:
+            verdicts.append((False, None, successor, successor_kind, fetched_at, None))
         else:
-            verdicts.append((False, None, None, fetched_at, None))
+            verdicts.append((False, None, None, None, fetched_at, None))
     return verdicts

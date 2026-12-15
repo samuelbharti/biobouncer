@@ -2,7 +2,7 @@
 
 This module requires Great Expectations, an optional dependency. Install it with
 ``pip install "biobouncer[gx]"``. The expectation checks each value with
-:func:`biobouncer.is_valid_id`, so its verdicts match the core API.
+:func:`biobouncer.check_id`, so its verdicts match the core API.
 
 Example:
     >>> import pandas as pd
@@ -41,21 +41,36 @@ try:
 except ModuleNotFoundError as exc:  # pragma: no cover - optional dependency
     raise MissingDependencyError("great_expectations", "gx") from exc
 
-from .core import is_valid_id
+from ._result import passes
+from .core import check_id
 
 
 class ColumnValuesBiobouncerValid(ColumnMapMetricProvider):
     """Column-map metric: is each value a valid identifier for the source?"""
 
     condition_metric_name = "column_values.biobouncer_valid"
-    condition_value_keys = ("source_db", "how", "species")
+    condition_value_keys = ("source_db", "how", "species", "on_error", "refresh")
 
     @column_condition_partial(engine=PandasExecutionEngine)
-    def _pandas(cls, column, source_db, how="pattern", species=None, **kwargs):  # noqa: N805
-        verdicts = is_valid_id(
-            list(column), source_db=source_db, how=how, species=species
+    def _pandas(  # noqa: N805
+        cls,
+        column,
+        source_db,
+        how="pattern",
+        species=None,
+        on_error="raise",
+        refresh=False,
+        **kwargs,
+    ):
+        results = check_id(
+            list(column),
+            source_db=source_db,
+            how=how,
+            species=species,
+            on_error=on_error,
+            refresh=refresh,
         )
-        return pd.Series(verdicts, index=column.index)
+        return pd.Series([passes(r) for r in results], index=column.index)
 
 
 class ExpectColumnValuesToBeValidId(ColumnMapExpectation):
@@ -64,13 +79,18 @@ class ExpectColumnValuesToBeValidId(ColumnMapExpectation):
     Configure it with ``source_db`` (the source key, for example ``"mondo"``) and
     ``how`` (the checking mode: ``"pattern"`` and ``"cache"`` are offline while
     ``"remote"`` checks live existence), plus an optional ``species`` for
-    species-aware sources and the usual Great Expectations ``mostly`` tolerance, a
-    fraction in [0, 1].
+    species-aware sources, ``on_error`` and ``refresh`` as in
+    :func:`biobouncer.check_id`, and the usual Great Expectations ``mostly``
+    tolerance, a fraction in [0, 1]. Under ``on_error="indeterminate"`` an id
+    whose remote check could not complete counts as unexpected, so an unchecked
+    value never passes.
     """
 
     map_metric = "column_values.biobouncer_valid"
-    success_keys = ("source_db", "how", "species", "mostly")
+    success_keys = ("source_db", "how", "species", "on_error", "refresh", "mostly")
 
     source_db: str
     how: str = "pattern"
-    species: str | None = None
+    species: str | int | None = None
+    on_error: str = "raise"
+    refresh: bool = False

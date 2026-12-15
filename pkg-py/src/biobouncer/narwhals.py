@@ -3,7 +3,7 @@
 This module requires narwhals, an optional dependency. Install it with
 ``pip install biobouncer[narwhals]``. narwhals is a thin, dataframe-agnostic layer,
 so one check covers pandas, polars, and pyarrow alike. The mask comes from
-:func:`biobouncer.is_valid_id`, so its verdicts match the core API.
+:func:`biobouncer.check_id`, so its verdicts match the core API.
 
 Example:
     >>> import polars as pl
@@ -22,30 +22,46 @@ try:
 except ModuleNotFoundError as exc:  # pragma: no cover - optional dependency
     raise MissingDependencyError("narwhals", "narwhals") from exc
 
-from .core import is_valid_id
+from ._result import passes
+from .core import check_id
 
 
-def valid_id_mask(column, source_db, how="pattern", species=None, version=None):
+def valid_id_mask(
+    column,
+    source_db,
+    how="pattern",
+    species=None,
+    version=None,
+    on_error="raise",
+    refresh=False,
+):
     """Return a boolean mask over a column: ``False`` marks an invalid id.
 
     ``column`` is a native series from any narwhals-supported backend (pandas,
     polars, or pyarrow); the result is a native boolean series of the same
-    backend. A value is ``False`` only when it is a malformed or non-existent
-    identifier. A missing cell is ``True``, because a missing value is not a
-    failed identifier (mirroring how the pandera adapter leaves null cells to
-    column nullability). So ``~mask`` selects the rows that fail an id check, and
-    ``mask.all()`` is true when nothing fails. A pandas mask keeps the column's
-    index, so ``df[~mask]`` selects the right rows even when the index is not the
-    default range.
+    backend. A value is ``False`` when it is a malformed or non-existent
+    identifier, or, under ``on_error="indeterminate"``, an id whose remote check
+    could not complete, so an unchecked value is never passed silently. A
+    missing cell is ``True``, because a missing value is not a failed identifier
+    (mirroring how the pandera adapter leaves null cells to column nullability).
+    So ``~mask`` selects the rows that fail an id check, and ``mask.all()`` is
+    true when nothing fails. A pandas mask keeps the column's index, so
+    ``df[~mask]`` selects the right rows even when the index is not the default
+    range. The other arguments are those of :func:`biobouncer.check_id`.
     """
     series = nw.from_native(column, series_only=True)
-    verdicts = is_valid_id(
-        series.to_list(), source_db, how=how, species=species, version=version
+    results = check_id(
+        series.to_list(),
+        source_db,
+        how=how,
+        species=species,
+        version=version,
+        refresh=refresh,
+        on_error=on_error,
     )
-    passes = [verdict is not False for verdict in verdicts]
     mask = nw.new_series(
         name=series.name or "valid_id",
-        values=passes,
+        values=[passes(r) for r in results],
         dtype=nw.Boolean(),
         backend=nw.get_native_namespace(series),
     )

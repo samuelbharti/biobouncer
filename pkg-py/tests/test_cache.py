@@ -33,12 +33,27 @@ def test_absent_suggestion_is_not_offered():
     assert res.suggestion is None
 
 
-def test_cache_defaults_to_latest_installed_snapshot():
-    # With no version, cache mode uses the latest installed snapshot. The
-    # bundled sample is the only one here.
-    res = biobouncer.check_id("MONDO:0005148", source_db="mondo", how="cache")[0]
+def test_cache_never_defaults_to_the_sample():
+    # With only the bundled sample installed, cache mode with no version raises,
+    # so a check never answers from the small sample without asking for it.
+    with pytest.raises(MissingSnapshotError) as excinfo:
+        biobouncer.check_id("MONDO:0005148", source_db="mondo", how="cache")
+    assert str(excinfo.value) == (
+        "No snapshot of 'mondo' is installed. Run pull('mondo') to download "
+        "one, or pass version='sample' to use the small bundled sample."
+    )
+    res = biobouncer.check_id(
+        "MONDO:0005148", source_db="mondo", how="cache", version="sample"
+    )[0]
     assert res.valid is True
     assert res.version == "sample"
+
+
+def test_cache_defaults_to_the_newest_pulled_snapshot(tmp_path):
+    _install(tmp_path, "mondo", "2026-01-01", ["MONDO:0005148"])
+    res = biobouncer.check_id("MONDO:0005148", source_db="mondo", how="cache")[0]
+    assert res.valid is True
+    assert res.version == "2026-01-01"
 
 
 def test_cache_default_prefers_pinned_default_version():
@@ -48,12 +63,17 @@ def test_cache_default_prefers_pinned_default_version():
     assert res.version == "2026-07-07"
 
 
-def test_cache_defaults_to_the_bundled_doid_sample():
-    # doid ships a bundled sample snapshot, so a cache check with no version
-    # resolves to it.
-    res = biobouncer.check_id("DOID:9352", source_db="doid", how="cache")[0]
-    assert res.valid is True
-    assert res.version == "sample"
+def test_cache_without_any_snapshot_names_pull_only(monkeypatch, tmp_path):
+    # A builder source with nothing installed, not even the sample, names pull()
+    # and does not offer the sample.
+    import biobouncer._cache as cache
+
+    monkeypatch.setattr(cache, "_bundled_root", lambda: tmp_path / "none")
+    with pytest.raises(MissingSnapshotError) as excinfo:
+        biobouncer.check_id("DOID:9352", source_db="doid", how="cache")
+    assert str(excinfo.value) == (
+        "No snapshot of 'doid' is installed. Run pull('doid') to download one."
+    )
 
 
 def test_missing_snapshot_errors():
@@ -169,9 +189,16 @@ def test_case_insensitive_retired_match_needs_the_source_flag():
         )
 
     snapshot = Snapshot(frozenset({"KMT2A"}), {"MLL": "KMT2A"})
-    assert cache_check(_source(None), "mll", snapshot) == (False, None, None)
+    assert cache_check(_source(None), "mll", snapshot) == (False, None, None, None)
     flagged = _source({"case_insensitive": True})
-    assert cache_check(flagged, "mll", snapshot) == (False, None, "KMT2A")
+    assert cache_check(flagged, "mll", snapshot) == (
+        False,
+        None,
+        "KMT2A",
+        "replaced",
+    )
+    aliased = Snapshot(frozenset({"KMT2A"}), {"MLL": "KMT2A"}, frozenset({"MLL"}))
+    assert cache_check(flagged, "mll", aliased)[2:] == ("KMT2A", "alias")
 
 
 def test_default_version_uses_natural_order(tmp_path):

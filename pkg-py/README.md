@@ -60,18 +60,25 @@ r.repair()  # substitute the repairable values, leave everything else alone
 # ['MONDO:0005148', 'MONDO:0005148', 'NOTANID', None]
 
 r.to_frame()  # a verdict table (pandas, polars, or pyarrow via narwhals)
-#            input  valid     normalized     suggestion error
-# 0  MONDO:0005148   True  MONDO:0005148            NaN  None
-# 1     mondo:5148  False            NaN  MONDO:0005148  None
-# 2        NOTANID  False            NaN            NaN  None
-# 3            NaN   None            NaN            NaN  None
+#            input  valid     normalized     suggestion suggestion_kind error
+# 0  MONDO:0005148   True  MONDO:0005148            NaN             NaN  None
+# 1     mondo:5148  False            NaN  MONDO:0005148          format  None
+# 2        NOTANID  False            NaN            NaN             NaN  None
+# 3            NaN   None            NaN            NaN             NaN  None
 ```
+
+`suggestion_kind` names the kind of correction. `format` is the same id in its
+canonical form, `replaced` the successor of a retired id, and `alias` the
+approved symbol for an HGNC alias. `repair()` applies these three. `nearest` is
+an edit-distance guess, which `repair()` applies only with `fuzzy=True`.
 
 Checks run in four modes: `pattern` (offline shape), `cache` (offline existence
 against a pinned snapshot), `remote` (live existence against the source API), and
-`existence` (snapshot if one answers, else remote, else pattern). Snapshots ship
-with the package, so the offline modes work with no setup and no network.
-`biobouncer.pull()` refreshes one to a newer dated release when you want it.
+`existence` (snapshot if one answers, else remote, else pattern). The full HGNC
+set ships with the package, so HGNC cache checks work with no setup and no
+network. For the other snapshot sources, `biobouncer.pull()` downloads a full
+dated snapshot. A small `sample` snapshot of each ships for tests and examples,
+and cache mode reads it only when asked for with `version="sample"`.
 
 There is also a `biobouncer` command line tool that exits non-zero on any invalid
 input, for use in a pipeline or in CI.

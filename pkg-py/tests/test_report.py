@@ -43,6 +43,7 @@ def test_to_frame_defaults_to_pandas_for_a_list():
         "valid",
         "normalized",
         "suggestion",
+        "suggestion_kind",
         "error",
     ]
     assert frame["suggestion"].iloc[1] == "KMT2A"
@@ -89,3 +90,33 @@ def test_repair_keeps_a_pandas_index():
     repaired = bg.report(shuffled, "hgnc", how="cache").repair()
     assert list(repaired.index) == [7, 3]
     assert repaired.name == "gene"
+
+
+def test_repair_skips_edit_distance_guesses_unless_fuzzy():
+    # The guesses from the review: none of these is the gene the user meant for
+    # certain, so repair() leaves them alone by default. P53 is different: HGNC
+    # lists p53 as an alias of TP53, so it is an alias and repair() applies it.
+    column = ["CD3", "CAP", "BRCA3", "B4", "X1", "P53", "MLL", "tp53"]
+    rep = bg.report(column, "hgnc", how="cache", version="2026-07-07")
+    kinds = [r.suggestion_kind for r in rep.results]
+    assert kinds[:5] == ["nearest"] * 5
+    assert kinds[5:] == ["alias", "replaced", "format"]
+    assert rep.repair() == [*column[:5], "TP53", "KMT2A", "TP53"]
+    guessed = [r.suggestion for r in rep.results[:5]]
+    assert rep.repair(fuzzy=True) == [*guessed, "TP53", "KMT2A", "TP53"]
+    # repairable counts what repair() applies by default.
+    assert rep.summary["repairable"] == 3
+    assert rep.summary["invalid"] == 8
+
+
+def test_repair_applies_alias_and_format_kinds():
+    rep = bg.report(["ERBB1", " TP53 ", "mondo"], "hgnc", how="cache", version="sample")
+    assert [r.suggestion_kind for r in rep.results[:2]] == ["alias", "format"]
+    assert rep.repair()[:2] == ["EGFR", "TP53"]
+
+
+def test_frame_carries_the_kind():
+    pytest.importorskip("narwhals")
+    pytest.importorskip("pandas")
+    frame = bg.report(["MLL", "TP52"], "hgnc", how="cache", version="sample").to_frame()
+    assert list(frame["suggestion_kind"]) == ["replaced", "nearest"]
