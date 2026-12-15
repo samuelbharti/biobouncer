@@ -2,7 +2,7 @@
 
 This module requires pandera, an optional dependency. Install it with
 ``pip install biobouncer[adapters]``. The check calls
-:func:`biobouncer.check_id`, so its verdicts match the core API.
+:func:`biobouncer.check_id`, so its answers match the core API.
 
 Example:
     >>> import pandas as pd

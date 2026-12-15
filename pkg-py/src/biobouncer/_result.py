@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Result:
-    """One verdict, with enough context to be self-describing.
+    """The result for one input, with enough context to be self-describing.
 
     Attributes:
         input: The original value, or None for a missing input.
@@ -42,7 +42,7 @@ class Result:
         how: The mode that answered: "pattern", "cache", or "remote". Existence
             mode reports the mode it used, never "existence".
         error: Why the value could not be checked, else None. Set only for an
-            indeterminate verdict (``valid is None`` with a non-None ``error``),
+            indeterminate result (``valid is None`` with a non-None ``error``),
             which a remote failure under ``on_error="indeterminate"`` produces. A
             missing input is ``valid is None`` with ``error is None``.
     """

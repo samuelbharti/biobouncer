@@ -4,7 +4,7 @@ The rule is a plain function, so this module needs no extra dependency. It is
 built for ``shiny_validate``, whose ``InputValidator.add_rule()`` calls a rule
 with the input's value and shows the string it returns under the input, or
 nothing when it returns ``None``. It calls :func:`biobouncer.check_id`, so
-its verdicts match the core API.
+its answers match the core API.
 
 Example:
     >>> from biobouncer.shiny import id_rule

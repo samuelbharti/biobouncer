@@ -1,4 +1,4 @@
-"""Remote verdicts that read the response body: unreadable 200s, cache bodies,
+"""Remote checks that read the response body: unreadable 200s, cache bodies,
 case and secondary-accession checks, withdrawn records, and cache file names."""
 
 import json
@@ -28,7 +28,7 @@ def _serve(monkeypatch, body, status=200):
 
 
 # One well-formed id per body-reading resolver, with a 200 body that lacks the
-# field its verdict reads.
+# field the check reads.
 _UNREADABLE = [
     ("mondo", "MONDO:0005148", None),
     ("mondo", "MONDO:0005148", {"page": {}}),
@@ -80,7 +80,7 @@ def test_counts_accept_digit_strings_where_the_api_sends_them(monkeypatch):
 
 
 def test_old_cache_entry_that_does_not_read_is_refetched(monkeypatch):
-    # An older version cached a primary rsID with no body. The current verdict
+    # An older version cached a primary rsID with no body. The current check
     # cannot read it, so the entry is ignored and the id fetched again.
     path = remote._remote_cache_path("dbsnp", "refsnp", "rs7412")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -176,7 +176,7 @@ def test_old_cache_entry_that_does_not_read_is_refetched(monkeypatch):
 def test_cache_body_keeps_what_the_verdict_reads(resolver, body, kept):
     res = remote._RESOLVERS[resolver]
     assert res.cache_body(200, body) == kept
-    # The reduced body gives the same verdict as the full one.
+    # The reduced body gives the same answer as the full one.
     assert res.exists(200, kept) == res.exists(200, body)
     for ident in ("P04637", "TP53", "rs7412", "VCV1", "MI1", "NM_1", "ENSG1", "tp53"):
         source = None
@@ -257,7 +257,7 @@ def test_remote_cache_file_name_vectors(ident, name):
 
 def test_hgvs_ids_with_one_safe_name_get_separate_lookups(monkeypatch):
     # c.100+5del and c.100_5del map to one safe name; the hash gives each its own
-    # cache file, so the second is fetched instead of served the first's verdict.
+    # cache file, so the second is fetched instead of served the first's answer.
     calls = []
 
     def _mutalyzer(url, timeout=30):

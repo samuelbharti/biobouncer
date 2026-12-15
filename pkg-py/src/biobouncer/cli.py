@@ -136,8 +136,8 @@ def _cmd_check(args: argparse.Namespace) -> int:
         print("biobouncer check: no identifiers given", file=sys.stderr)
         return 2
     # Check the whole batch even when a remote id is unreachable: an
-    # indeterminate id is reported and the run exits 3, so the determinate
-    # verdicts are never lost to one failure.
+    # indeterminate id is reported and the run exits 3, so the definite
+    # answers are never lost to one failure.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", SpeciesIgnoredWarning)
         results = check_id(

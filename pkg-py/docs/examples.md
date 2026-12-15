@@ -11,10 +11,10 @@ Split a list into the ones that pass and the ones that do not, keeping order.
 import biobouncer as bg
 
 ids = ["MONDO:0005148", "mondo:5148", "MONDO:0018076", "banana"]
-verdicts = bg.is_valid_id(ids, source_db="mondo")
+answers = bg.is_valid_id(ids, source_db="mondo")
 
-good = [i for i, ok in zip(ids, verdicts) if ok]
-bad = [i for i, ok in zip(ids, verdicts) if not ok]
+good = [i for i, ok in zip(ids, answers) if ok]
+bad = [i for i, ok in zip(ids, answers) if not ok]
 # good -> ['MONDO:0005148', 'MONDO:0018076']
 # bad  -> ['mondo:5148', 'banana']
 ```

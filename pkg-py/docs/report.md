@@ -22,7 +22,7 @@ rep
 `MLL` is a previous symbol, so it is invalid but repairable: the approved
 symbol is `KMT2A`. `notagene` is invalid with no fix. `None` is missing, not a failure.
 
-## The verdict table
+## The results table
 
 ```python
 rep.to_frame()
@@ -83,7 +83,7 @@ df["gene"] = bg.report(df["gene"], "hgnc", how="cache").repair()
 
 ## Counts without a data frame
 
-`report` never requires a data-frame library for the verdicts themselves. Pass a
+`report` never requires a data-frame library for the results themselves. Pass a
 list and read `.results` (a list of `Result`) or `.summary` (the counts).
 `repairable` counts the values `repair()` changes by default, so a `nearest`
 suggestion is not counted:

@@ -154,7 +154,7 @@ def test_cached_verdict_reports_its_original_fetch_time(monkeypatch):
     monkeypatch.setattr(remote, "_http_get", _forbid_network)
     res = biobouncer.check_id("MONDO:0005148", source_db="mondo", how="remote")[0]
     assert res.valid is True
-    # The verdict came from the cache, so its version is the original fetch time,
+    # The answer came from the cache, so its version is the original fetch time,
     # not the time of this run.
     assert res.version == "2000-01-01T00:00:00Z"
 

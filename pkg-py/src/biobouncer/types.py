@@ -2,7 +2,7 @@
 
 This module requires pydantic, an optional dependency. Install it with
 ``pip install biobouncer[adapters]``. The type checks each value with
-:func:`biobouncer.check_id`, so its verdicts match the core API.
+:func:`biobouncer.check_id`, so its answers match the core API.
 
 Example:
     >>> from pydantic import BaseModel

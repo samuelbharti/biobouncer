@@ -1,4 +1,4 @@
-"""The shared check for one conformance case, used by the offline and remote runners.
+"""The check for one shared test case, used by the offline and remote runners.
 
 The case format is described in shared/corpus/README.md.
 """
@@ -19,7 +19,7 @@ WARNINGS = {"species_ignored": biobouncer.SpeciesIgnoredWarning}
 
 
 def assert_case(case, **extra):
-    """Check one corpus case: the verdict fields, and any optional expectations.
+    """Check one shared test case: the result fields, and any optional expectations.
 
     ``expect.raises`` names an error the call raises instead of returning.
     ``expect.warning`` names a warning the call gives exactly once. ``how``,

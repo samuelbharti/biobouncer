@@ -1,4 +1,4 @@
-"""Run the shared cross-language conformance corpus against the Python package."""
+"""Run the shared cross-language test cases against the Python package."""
 
 import json
 from importlib.resources import files
@@ -30,7 +30,7 @@ def _isolate_cache(tmp_path, monkeypatch):
 
 
 def test_corpus_is_not_empty():
-    assert CASES, "no conformance cases were found in the vendored corpus"
+    assert CASES, "no shared test cases were found in _data/corpus"
 
 
 @pytest.mark.parametrize(

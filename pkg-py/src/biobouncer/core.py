@@ -275,8 +275,8 @@ def _check(
     else:
         result_version = snapshot_version
 
-    # The offline verdict for an input depends only on its string, so each unique
-    # input is checked once and the verdict fanned back out in input order.
+    # The offline answer for an input depends only on its string, so each unique
+    # input is checked once and the answer fanned back out in input order.
     offline: dict[str, tuple] = {}
     results = []
     for idx, s in enumerate(items):
@@ -326,10 +326,10 @@ def is_valid_id(
     refresh: bool = False,
     on_error: str = "raise",
 ) -> bool | None | list[bool | None]:
-    """Return just the validity verdict.
+    """Return just the ``valid`` field of each result.
 
-    Returns a single verdict for a scalar input, or a list of verdicts for an
-    iterable, matching the shape of ``x``. A verdict is ``True`` (valid),
+    Returns a single value for a scalar input, or a list of values for an
+    iterable, matching the shape of ``x``. Each value is ``True`` (valid),
     ``False`` (invalid), or ``None``. ``None`` is a missing input (``None``, a
     float or numpy ``NaN``, pandas ``NA``, or a pyarrow null), or, under
     ``on_error="indeterminate"``, an id whose remote check could not complete. A

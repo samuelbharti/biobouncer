@@ -56,7 +56,7 @@ def test_indeterminate_does_not_cache_the_failure(monkeypatch, tmp_path):
     biobouncer.check_id(
         "MONDO:0005148", "mondo", how="remote", on_error="indeterminate"
     )
-    # A second run refetches, so the failure was never persisted as a verdict.
+    # A second run refetches, so the failure was never persisted as an answer.
     assert calls["n"] == 2
 
 

@@ -1,8 +1,9 @@
 """biobouncer: validate biological identifiers and inputs.
 
 ``check_id`` returns one ``Result`` per input and ``is_valid_id`` returns just
-the verdicts. ``report`` checks a whole column and can repair it. ``sources``
-and ``source_info`` list what can be checked.
+the ``valid`` field of each: ``True``, ``False``, or ``None``. ``report``
+checks a whole column and can repair it. ``sources`` and ``source_info`` list
+what can be checked.
 
 The ``how`` argument picks one of four modes. ``pattern`` checks the shape of
 an id, offline. ``cache`` looks the id up in a pinned snapshot, also offline.

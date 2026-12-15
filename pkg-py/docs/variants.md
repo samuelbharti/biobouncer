@@ -184,9 +184,9 @@ for r in bg.check_id(
 ```
 
 When Mutalyzer cannot retrieve the reference sequence, it answers with the
-error code `ERETR`. That is no verdict on the variant, so the check raises
-`bg.RemoteError` (or, under `on_error="indeterminate"`, returns `valid=None`
-with the message in `error`), and the answer is not stored:
+error code `ERETR`. That says nothing about the variant itself, so the check
+raises `bg.RemoteError` (or, under `on_error="indeterminate"`, returns
+`valid=None` with the message in `error`), and the answer is not stored:
 
 ```text
 RemoteError: Mutalyzer could not retrieve the reference sequence (ERETR).
@@ -256,7 +256,7 @@ bg.is_valid_id(
 
 A lookup raises `bg.RemoteError` when the service cannot be reached, when it
 answers with a rate limit or a server error, or when its answer lacks the field
-the verdict reads, such as an outage page. The result in those cases is never
+the check reads, such as an outage page. The result in those cases is never
 `False`.
 
 dbSNP lookups go to the NCBI Variation API without the NCBI API key, so they

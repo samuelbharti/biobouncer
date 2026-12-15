@@ -68,7 +68,7 @@ bg.check_id("ENSG00000139618", source_db="ensembl", how="remote")
 ```
 
 A network failure in `remote` mode raises `RemoteError`. So does an answer that
-lacks the field the verdict reads, such as an outage page sent with status 200,
+lacks the field the check reads, such as an outage page sent with status 200,
 and that answer is never cached. A failed lookup never returns a silent `False`,
 so it cannot be mistaken for an absent identifier. Every cache and remote result
 records the snapshot version or the time of the lookup.
@@ -92,7 +92,7 @@ bg.check_id(genes, source_db="hgnc", how="remote", on_error="indeterminate")
 
 Checking a large column live is faster with several requests in flight. Set
 `BIOBOUNCER_REMOTE_WORKERS` to the number of concurrent lookups (the default is `1`,
-sequential). Concurrency never changes a verdict, only the order the network is
+sequential). Concurrency never changes an answer, only the order the network is
 touched, and per-host politeness still applies: requests to NCBI hosts are held
 to three a second. With `NCBI_API_KEY` set, E-utilities requests carry the key
 and go at ten a second. Requests to other NCBI services, such as the dbSNP API,
@@ -273,8 +273,8 @@ id indeterminate under `on_error="indeterminate"`.
 
 ## Framework adapters
 
-The adapters call the same checks as `check_id`, so they return the same
-verdicts. Install the pandera and pydantic adapters with
+The adapters call the same checks as `check_id`, so they give the same
+answers. Install the pandera and pydantic adapters with
 `pip install "biobouncer[adapters]"`. The Shiny rule needs no extra.
 
 ### pandera

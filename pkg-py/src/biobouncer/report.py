@@ -109,7 +109,7 @@ class Report:
         return summarize(self.results)
 
     def to_frame(self, backend=None):
-        """Return a native data frame of the per-row verdicts.
+        """Return a native data frame of the per-row results.
 
         The frame has the columns ``input``, ``valid``, ``normalized``,
         ``suggestion``, ``suggestion_kind``, ``reason`` (why an invalid value is
@@ -198,7 +198,7 @@ def report(
             in the report as indeterminate instead of failing the whole column.
 
     Returns:
-        A :class:`Report`. Use ``.to_frame()`` for a data frame of verdicts,
+        A :class:`Report`. Use ``.to_frame()`` for a data frame of results,
         ``.repair()`` to substitute the fixable values, ``.summary`` for counts,
         or ``.results`` for the raw list.
     """
