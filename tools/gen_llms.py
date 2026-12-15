@@ -47,10 +47,17 @@ PAGES = [
     "guide.md",
     "report.md",
     "examples.md",
+    "sample-sheet.md",
+    "pipelines.md",
+    "api-input.md",
     "variants.md",
     "cli.md",
     "sources.md",
 ]
+
+# Docs pages left out of llms-full.txt on purpose. Every other page in
+# pkg-py/docs has to be listed in PAGES, so a new page cannot be forgotten.
+SKIPPED = {"reference.md"}
 
 
 def package_version() -> str:
@@ -263,6 +270,16 @@ def main(argv: list[str]) -> int:
     checking = argv == ["--check"]
     if argv and not checking:
         sys.exit(f"usage: {Path(__file__).name} [--check]")
+
+    on_disk = {path.name for path in DOCS.glob("*.md")}
+    unlisted = sorted(on_disk - set(PAGES) - SKIPPED)
+    missing = sorted(set(PAGES) - on_disk)
+    if unlisted or missing:
+        for name in unlisted:
+            print(f"  pkg-py/docs/{name} is in neither PAGES nor SKIPPED")
+        for name in missing:
+            print(f"  PAGES lists {name}, which is not in pkg-py/docs")
+        sys.exit("update PAGES or SKIPPED in tools/gen_llms.py")
 
     version, sources = package_version(), source_count()
     files = {

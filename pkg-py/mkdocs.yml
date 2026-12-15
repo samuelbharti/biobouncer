@@ -53,6 +53,9 @@ nav:
   - Clean a column: report.md
   - Examples: examples.md
   - Use cases:
+      - Clean a sample sheet: sample-sheet.md
+      - Gate a pipeline step: pipelines.md
+      - Validate API input: api-input.md
       - Variant identifiers: variants.md
   - Command line: cli.md
   - Sources cookbook: sources.md
