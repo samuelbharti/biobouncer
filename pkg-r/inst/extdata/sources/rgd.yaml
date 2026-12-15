@@ -12,6 +12,8 @@ version_aware: false
 # common in hand-written input. Both are repairable to the canonical form.
 curie:
   prefix: RGD
+  iri_bases:
+    - 'http://identifiers.org/'
 provenance:
   pattern_source: bioregistry
   homepage: https://rgd.mcw.edu

@@ -8,6 +8,9 @@ species_aware: false
 version_aware: true
 curie:
   prefix: CHEBI
+  iri_bases:
+    - 'http://purl.obolibrary.org/obo/'
+    - 'http://identifiers.org/'
 cache:
   builder: obo
   obo_url: http://purl.obolibrary.org/obo/chebi/chebi_lite.obo

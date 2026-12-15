@@ -41,6 +41,7 @@ def _write(
             "valid": row["valid"],
             "normalized": row["normalized"],
             "suggestion": row["suggestion"],
+            "suggestion_kind": row["suggestion_kind"],
         }
         lines.append(json.dumps(record))
     with path.open("w", encoding="utf-8", newline="\n") as fh:

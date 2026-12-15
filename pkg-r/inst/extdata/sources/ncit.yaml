@@ -7,6 +7,9 @@ pattern: 'NCIT:C[0-9]+'
 example: 'NCIT:C3224'
 curie:
   prefix: NCIT
+  iri_bases:
+    - 'http://purl.obolibrary.org/obo/'
+    - 'http://identifiers.org/'
 # remote mode checks existence against the NCI Thesaurus in the EBI Ontology
 # Lookup Service, reusing the OLS resolver. This is an existence check only.
 remote:

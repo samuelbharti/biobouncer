@@ -9,6 +9,9 @@ species_aware: false
 version_aware: true
 curie:
   prefix: DOID
+  iri_bases:
+    - 'http://purl.obolibrary.org/obo/'
+    - 'http://identifiers.org/'
 cache:
   builder: obo
   obo_url: http://purl.obolibrary.org/obo/doid.obo

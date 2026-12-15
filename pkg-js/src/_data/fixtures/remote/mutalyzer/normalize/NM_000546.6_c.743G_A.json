@@ -1,0 +1,7 @@
+{
+  "resolver": "mutalyzer",
+  "url": "https://mutalyzer.nl/api/normalize/NM_000546.6%3Ac.743G%3EA",
+  "recorded": "synthetic",
+  "status": 422,
+  "body": {"custom": {"errors": [{"code": "ERETR"}]}}
+}

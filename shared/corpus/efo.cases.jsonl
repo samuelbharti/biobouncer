@@ -1,7 +1,10 @@
 {"input": "EFO:0000400", "source_db": "efo", "how": "pattern", "expect": {"valid": true, "normalized": "EFO:0000400"}, "note": "canonical (diabetes mellitus)"}
-{"input": "efo:0000400", "source_db": "efo", "how": "pattern", "expect": {"valid": false, "suggestion": "EFO:0000400"}, "note": "lowercase prefix"}
-{"input": "EFO:400", "source_db": "efo", "how": "pattern", "expect": {"valid": false, "suggestion": "EFO:0000400"}, "note": "short local id"}
+{"input": "efo:0000400", "source_db": "efo", "how": "pattern", "expect": {"valid": false, "suggestion": "EFO:0000400", "suggestion_kind": "format"}, "note": "lowercase prefix"}
+{"input": "EFO:400", "source_db": "efo", "how": "pattern", "expect": {"valid": false, "suggestion": "EFO:0000400", "suggestion_kind": "format"}, "note": "short local id"}
 {"input": "EFO:00004000", "source_db": "efo", "how": "pattern", "expect": {"valid": false}, "note": "too many digits"}
 {"input": "EFO:0000400", "source_db": "efo", "how": "cache", "version": "sample", "expect": {"valid": true, "normalized": "EFO:0000400"}, "note": "exists in the sample snapshot"}
 {"input": "EFO:0000001", "source_db": "efo", "how": "cache", "version": "sample", "expect": {"valid": false}, "note": "well-formed but not in the snapshot"}
-{"input": "efo:0000400", "source_db": "efo", "how": "cache", "version": "sample", "expect": {"valid": false, "suggestion": "EFO:0000400"}, "note": "suggested form exists in the snapshot"}
+{"input": "efo:0000400", "source_db": "efo", "how": "cache", "version": "sample", "expect": {"valid": false, "suggestion": "EFO:0000400", "suggestion_kind": "format"}, "note": "suggested form exists in the snapshot"}
+{"input": "http://www.ebi.ac.uk/efo/EFO_0000400", "source_db": "efo", "how": "pattern", "expect": {"valid": false, "suggestion": "EFO:0000400", "suggestion_kind": "format"}, "note": "EFO's own IRI base"}
+{"input": "https://www.ebi.ac.uk/efo/EFO_0000400", "source_db": "efo", "how": "pattern", "expect": {"valid": false, "suggestion": "EFO:0000400", "suggestion_kind": "format"}, "note": "EFO's own IRI base over https"}
+{"input": "http://purl.obolibrary.org/obo/EFO_0000400", "source_db": "efo", "how": "pattern", "expect": {"valid": false}, "note": "EFO does not list the OBO PURL base, so this IRI gets no suggestion"}
