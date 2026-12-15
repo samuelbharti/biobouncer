@@ -1159,7 +1159,8 @@
 # exists() raises for an indeterminate status or an unreadable 200 body, so it
 # runs before the cache write and such a response is never cached. A corrupt
 # cache file is ignored and refetched, as is one older than BIOBOUNCER_REMOTE_TTL
-# seconds or one whose verdict check raises; refresh skips the cache outright. The returned fetched_at is the UTC stamp of the response the
+# seconds or one whose verdict check raises; refresh skips the cache outright.
+# The returned fetched_at is the UTC stamp of the response the
 # verdict came from, fresh or cached, so a caller can report when the check
 # happened. The cache is keyed only by id; species is compared at read time
 # against the cached body, so a mismatch is a FALSE verdict, not a miss.
