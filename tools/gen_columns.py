@@ -5,9 +5,9 @@ ships a snapshot also gets a cache-mode column (`<source>.cache.jsonl`). One row
 per cell of a synthetic "messy column" (valid / repairable / invalid / missing),
 produced by biobouncer.synthesize and labeled by the checker. Run this after
 changing the generator or the source patterns, then run tools/sync_shared.py to
-vendor the files into both packages. The R and Python column tests read these
-committed fixtures, and the synthetic-generator tests assert that synthesize
-reproduces them.
+vendor the files into every package. The R, Python, and JavaScript column
+tests read these committed fixtures, and each package's synthetic-generator
+tests assert that its generator reproduces them.
 """
 
 from __future__ import annotations

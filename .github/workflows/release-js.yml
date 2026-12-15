@@ -7,10 +7,6 @@ name: release-js
 # publisher on npm names this repository and this workflow file, so neither can
 # be renamed without updating it to match.
 #
-# The first publish used a short-lived NPM_TOKEN, because Trusted Publishing
-# has nothing to attach to until the package exists on the registry. biobouncer
-# has been on npm since 0.2.0, and the secret is deleted.
-#
 # The publish job runs in the npm environment, so protection rules set on that
 # environment in the repository settings, such as a required reviewer, gate
 # every publish.
@@ -46,12 +42,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The current Node LTS, not a fixed version: npm's own minimum supported
-      # Node keeps moving forward, and a pinned Node fell behind it once
-      # already (v0.2.0's first publish failed because npm@latest required a
-      # newer Node than the "20" pinned here). Trusted Publishing itself needs
-      # npm 11.5.1 or newer; Node 20's bundled npm 10 has no OIDC exchange and
-      # fails with ENEEDAUTH at publish time.
+      # The current Node LTS, not a fixed version: the next step installs
+      # npm@latest, and npm's minimum supported Node keeps moving forward, so a
+      # pinned Node falls behind it. Trusted Publishing needs npm 11.5.1 or
+      # newer; Node 20's bundled npm 10 has no OIDC exchange and fails with
+      # ENEEDAUTH at publish time.
       - uses: actions/setup-node@v6
         with:
           node-version: "lts/*"
@@ -64,9 +59,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      # The R, Python, and JS packages share one version. Check it before
-      # building, while a mismatch is still free to fix: npm refuses to replace a
-      # version once published.
+      # The R, Python, and JS packages share one version. npm refuses to replace
+      # a published version, so check it before building.
       # The tag reaches the script through an environment variable, so a tag
       # name is never pasted into the shell command itself.
       - name: Check the versions agree with the tag
@@ -81,9 +75,9 @@ jobs:
       - name: Build
         run: npm run build
 
-      # The package is useless without its snapshots, and it cannot ship the
-      # corpus or fixtures. A publish cannot be undone, so this is a check of its
-      # own.
+      # The tarball has to carry the built entry points and the snapshots, and
+      # leave out the corpus and fixtures. A publish cannot be undone, so check
+      # the contents first.
       - name: Check the tarball contents
         run: npm run check:pack
 

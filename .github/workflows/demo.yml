@@ -1,11 +1,7 @@
 name: demo
 
-# Run the demo notebooks against the checkout, in both languages.
-#
-# A demo nobody executes rots silently, and a rotted demo misleads exactly the
-# people deciding whether to adopt the package. These notebooks had already
-# drifted two releases behind before they were brought into the repository, so
-# they are treated as tests, not as documentation.
+# Run the Python and R demo notebooks and the JavaScript demo script against
+# the checkout. The demos run as tests, so a change that breaks one fails CI.
 #
 # The install cell in each notebook is skipped: it installs from PyPI and
 # R-universe for a reader, but CI has to exercise the code in this checkout, or a

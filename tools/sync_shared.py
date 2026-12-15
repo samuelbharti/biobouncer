@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Vendor the shared spec into each package.
 
-shared/ is the single source of truth. An R build only ships files under pkg-r/
-and a Python wheel only ships files under pkg-py/, so the shared spec is
-copied into each package before build. Run this whenever shared/ changes.
+shared/ is the single source of truth. An R build, a Python wheel, and an npm
+package each ship only the files under their own pkg-*/ directory, so the shared
+spec is copied into each package before build. Run this whenever shared/ changes.
 
 The drift CI job runs this script and then fails if the committed copies differ
 from a fresh sync, which catches a stale vendored copy or a hand-edit of one.
 
-The whole shared/ tree is mirrored (sources, corpus, snapshots), excluding
-documentation and placeholders. A package target is skipped when its package
-directory does not exist yet.
+The whole shared/ tree is mirrored (sources, corpus, snapshots, fixtures,
+schema), excluding documentation and placeholders. A package target is skipped
+when its package directory does not exist.
 """
 
 from __future__ import annotations

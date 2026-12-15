@@ -3,8 +3,8 @@
 
 The R, Python, and JavaScript packages ship as one project and share a single
 version, so the number is written in several places. Nothing keeps them in step
-on its own, and the one that drifts is usually noticed only after a release is
-out, when it cannot be taken back. This script is the check.
+on its own, and a mismatch found after a release cannot be taken back. This
+script compares them.
 
 Between releases, `main` carries a development version, written the way each
 ecosystem writes one. After 0.2.0 that is:
@@ -28,8 +28,8 @@ matches a tag, so a release cannot ship one:
 
     python tools/check_versions.py v0.1.1
 
-The release workflow runs it with the tag before it builds anything, which is the
-point where a mismatch is still free to fix.
+The release workflows run it with the tag before they build anything, because
+PyPI and npm refuse to replace a published version.
 """
 
 from __future__ import annotations
