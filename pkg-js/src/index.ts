@@ -34,6 +34,7 @@ export { Report, report, reportAsync } from "./report";
 export type {
   Mode,
   Payload,
+  Reason,
   Result,
   ResultDict,
   SuggestionKind,

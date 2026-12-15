@@ -48,7 +48,7 @@ const genes = report(rows.map((r) => r.gene), "hgnc", { how: "cache" });
 console.log(genes.summary);
 genes.results.forEach((r, i) => {
   if (r.valid === false)
-    console.log(rows[i].variant, "|", r.input, "->", r.suggestion, r.suggestionKind);
+    console.log(rows[i].variant, "|", r.input, "->", r.suggestion, r.suggestionKind, r.reason);
 });
 console.log(JSON.stringify(genes.repair()));
 ```
@@ -62,20 +62,23 @@ console.log(JSON.stringify(genes.repair()));
   missing: 0,
   indeterminate: 0
 }
-CFTR F508del | cftr -> CFTR format
-old record | MLL -> KMT2A replaced
-typo | BRAC2 -> PRAC2 nearest
+CFTR F508del | cftr -> CFTR format malformed
+old record | MLL -> KMT2A replaced not_current
+typo | BRAC2 -> PRAC2 nearest not_found
 ["APOE","APOE","HBB","CFTR","MTHFR","KMT2A","BRAC2"]
 ```
 
 Three symbols are not approved, and each one has a suggestion. Its
-`suggestionKind` says where the suggestion comes from:
+`suggestionKind` says where the suggestion comes from, and `reason` says why the
+symbol failed:
 
-- `cftr` is `CFTR` in the wrong case, a `format` suggestion.
+- `cftr` is `CFTR` in the wrong case, a `format` suggestion. A case problem is
+  `malformed`.
 - `MLL` is a previous symbol. HGNC renamed the gene `KMT2A`, so the suggestion
-  is `replaced`.
+  is `replaced` and the reason is `not_current`.
 - `BRAC2` is a typo, and its suggestion is wrong. `PRAC2` is the approved symbol
-  nearest in spelling, but the row meant `BRCA2`. The kind is `nearest`.
+  nearest in spelling, but the row meant `BRCA2`. The kind is `nearest`, and the
+  reason is `not_found`: no approved or previous symbol matches.
 
 The first two suggestions come from HGNC's own records. The third is a guess by
 edit distance, and a guess can name a different gene. So `summary` counts two
@@ -87,8 +90,8 @@ below writes each suggestion next to its input for a person to review.
 
 `checkIdAsync()` in `remote` mode asks the dbSNP API about each rsID. With
 `onError: "indeterminate"`, a request that fails does not stop the batch: that
-row comes back with `valid` set to `null` and the reason in `error`, and the
-other rows still get a verdict.
+row comes back with `valid` set to `null` and the failure message in `error`,
+and the other rows still get a verdict.
 
 ```js
 const rsids = await checkIdAsync(rows.map((r) => r.rsid), "dbsnp", {
@@ -96,17 +99,18 @@ const rsids = await checkIdAsync(rows.map((r) => r.rsid), "dbsnp", {
   onError: "indeterminate",
 });
 rsids.forEach((r, i) => {
-  if (r.valid !== true) console.log(rows[i].variant, "|", r.input, r.valid, r.suggestion, r.error);
+  if (r.valid !== true)
+    console.log(rows[i].variant, "|", r.input, r.valid, r.suggestion, r.reason, r.error);
 });
 ```
 
 ```text
-old record | rs3200542 false rs7412 null
-typo | rs99999999999 false null null
+old record | rs3200542 false rs7412 not_current null
+typo | rs99999999999 false null not_found null
 ```
 
-`rs3200542` was merged into `rs7412`, so it is no longer current, and the current
-rsID is its suggestion. `rs99999999999` does not exist.
+`rs3200542` was merged into `rs7412`, so it is `not_current`, and the current
+rsID is its suggestion. `rs99999999999` does not exist, so it is `not_found`.
 
 Requests to NCBI services, dbSNP included, are spaced to three a second.
 `NCBI_API_KEY` raises only the E-utilities requests of RefSeq and ClinVar to ten

@@ -59,7 +59,8 @@ export interface CheckOptions {
   refresh?: boolean;
   /**
    * How a per-id remote failure is handled: "raise" (the default) throws, and
-   * "indeterminate" leaves that id `valid: null` with the reason in `error`.
+   * "indeterminate" leaves that id `valid: null` with the failure message in
+   * `error`.
    */
   onError?: "raise" | "indeterminate";
 }
@@ -227,6 +228,7 @@ function assembleOffline(
       normalized: v ? v.normalized : null,
       suggestion: v ? v.suggestion : null,
       suggestionKind: v ? v.suggestionKind : null,
+      reason: v ? v.reason : null,
       sourceDb,
       version,
       species,
@@ -287,6 +289,7 @@ export async function checkAsync(
       normalized: v.normalized,
       suggestion: v.suggestion,
       suggestionKind: v.suggestionKind,
+      reason: v.reason,
       sourceDb,
       version: v.fetchedAt ?? plan.version,
       species,
@@ -304,6 +307,11 @@ export async function checkAsync(
  * and undefined. Any other value throws a TypeError, as does an iterable that is
  * not an array (a Set, a Map, a generator). A check that needs the network
  * throws; use checkIdAsync for it.
+ *
+ * Each invalid result's `reason` says why it failed (see {@link Reason}). It is
+ * null for a valid, missing, or indeterminate result. Pattern mode gives only
+ * "wrong_prefix", "malformed", and "species_mismatch"; existence mode gives the
+ * reason of the mode that answered.
  */
 export function checkId(
   x: IdInput,

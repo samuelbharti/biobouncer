@@ -90,6 +90,7 @@ describe("serialized output", () => {
     normalized: null,
     suggestion: "MONDO:0005148",
     suggestionKind: "format",
+    reason: "malformed",
     sourceDb: "mondo",
     version: null,
     species: null,
@@ -102,7 +103,7 @@ describe("serialized output", () => {
     expect(Object.keys(d)).toEqual([...RESULT_FIELDS]);
     expect(d.source_db).toBe("mondo");
     expect(JSON.stringify(d)).toBe(
-      '{"input":"mondo:5148","valid":false,"normalized":null,"suggestion":"MONDO:0005148","suggestion_kind":"format","source_db":"mondo","version":null,"species":null,"how":"pattern","error":null}',
+      '{"input":"mondo:5148","valid":false,"normalized":null,"suggestion":"MONDO:0005148","suggestion_kind":"format","reason":"malformed","source_db":"mondo","version":null,"species":null,"how":"pattern","error":null}',
     );
   });
 
@@ -135,6 +136,8 @@ describe("cache-mode suggestions", () => {
     const [r] = checkId("TP5", "hgnc", { how: "cache", version: "t1" });
     expect(r?.valid).toBe(false);
     expect(r?.suggestion).toBeNull();
+    // A retired id is not current even when it has no successor.
+    expect(r?.reason).toBe("not_current");
   });
 
   it("matches retired keys without case only when they agree", () => {
@@ -146,6 +149,7 @@ describe("cache-mode suggestions", () => {
     );
     const out = checkId(["mll", "abc1"], "hgnc", { how: "cache", version: "t2" });
     expect(out[0]?.suggestion).toBe("KMT2A");
+    expect(out[0]?.reason).toBe("not_current");
     // abc1 matches two retired keys with different successors, so fuzzy decides.
     expect(out[1]?.suggestion).toBeNull();
   });

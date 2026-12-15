@@ -1,6 +1,6 @@
 // Run the shared cross-language conformance corpus against the JS package. This
 // is the parity check: R, Python, and JS produce the same verdict, suggestion,
-// and suggestion kind for every case. The offline corpus holds pattern, cache,
+// suggestion kind, and reason for every case. The offline corpus holds pattern, cache,
 // and existence cases; the remote corpus runs in remote.test.ts.
 
 import { dirname, join } from "node:path";

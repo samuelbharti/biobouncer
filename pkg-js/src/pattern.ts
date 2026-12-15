@@ -7,6 +7,10 @@
 // "replaced" for a retired id and its successor, "alias" for an alias of one
 // approved symbol, and "nearest" for an edit-distance guess. Pattern mode only
 // makes "format" suggestions.
+//
+// An invalid verdict also has a reason, and a valid one has none. When several
+// reasons apply, the first in REASONS wins. Pattern mode gives only the first
+// three: "wrong_prefix", "malformed", and "species_mismatch".
 
 import type { SourceSpec } from "./registry";
 
@@ -24,23 +28,76 @@ export const REPLACED: SuggestionKind = "replaced";
 export const ALIAS: SuggestionKind = "alias";
 export const NEAREST: SuggestionKind = "nearest";
 
+/**
+ * Why an input is invalid. When several codes apply, the first in this list
+ * wins. `wrong_prefix`: a CURIE whose prefix belongs to another source, such as
+ * `GO:0006915` checked against `mondo` (only a source with a CURIE prefix gives
+ * it). `malformed`: not the source's shape, including surrounding whitespace,
+ * an empty value, and anything a `format` suggestion fixes. `species_mismatch`:
+ * a well-formed id of another species than the one asked for. `not_current`:
+ * known to the source but not a current id (retired, obsolete, merged,
+ * secondary, withdrawn, an inactive UniProt entry, or an HGNC previous or alias
+ * symbol). `not_found`: well formed, but absent from the snapshot or the source;
+ * a `nearest` suggestion keeps this reason.
+ */
+export type Reason =
+  | "wrong_prefix"
+  | "malformed"
+  | "species_mismatch"
+  | "not_current"
+  | "not_found";
+
+export const WRONG_PREFIX: Reason = "wrong_prefix";
+export const MALFORMED: Reason = "malformed";
+export const SPECIES_MISMATCH: Reason = "species_mismatch";
+export const NOT_CURRENT: Reason = "not_current";
+export const NOT_FOUND: Reason = "not_found";
+
+/** The reason codes in precedence order: when several apply, the first wins. */
+export const REASONS: readonly Reason[] = [
+  WRONG_PREFIX,
+  MALFORMED,
+  SPECIES_MISMATCH,
+  NOT_CURRENT,
+  NOT_FOUND,
+];
+
 /** One verdict: the shape every mode returns for a single input. */
 export interface Verdict {
   valid: boolean;
   normalized: string | null;
   suggestion: string | null;
   suggestionKind: SuggestionKind | null;
+  reason: Reason | null;
 }
 
-/** An invalid verdict, with a suggestion and its kind or with neither. */
+/** An invalid verdict with its reason, and a suggestion and its kind or neither. */
 export function invalid(
+  reason: Reason,
   suggestion: string | null = null,
   kind: SuggestionKind | null = null,
 ): Verdict {
   if (suggestion === null || suggestion === "") {
-    return { valid: false, normalized: null, suggestion: null, suggestionKind: null };
+    return {
+      valid: false,
+      normalized: null,
+      suggestion: null,
+      suggestionKind: null,
+      reason,
+    };
   }
-  return { valid: false, normalized: null, suggestion, suggestionKind: kind };
+  return { valid: false, normalized: null, suggestion, suggestionKind: kind, reason };
+}
+
+/** A valid verdict for a well-formed id, with its normalized form. */
+export function validVerdict(normalized: string): Verdict {
+  return {
+    valid: true,
+    normalized,
+    suggestion: null,
+    suggestionKind: null,
+    reason: null,
+  };
 }
 
 const compiled = new Map<string, RegExp>();
@@ -223,6 +280,49 @@ function curieSuggest(
   return null;
 }
 
+// The head of a CURIE: a letter, then letters, digits, dots, or hyphens.
+const CURIE_HEAD = /^[A-Za-z][A-Za-z0-9.-]*$/;
+
+/**
+ * Whether `s` is a CURIE whose prefix belongs to another source. Only a source
+ * with a `curie` block reads prefixes. `s` is a trimmed input that does not
+ * match the pattern. After one of `iri_bases` is removed, the value splits at
+ * its first `:` (or, inside such an IRI, its first `:` or `_`, as an OBO PURL
+ * tail writes it). The part before is the prefix: a letter, then letters,
+ * digits, dots, or hyphens. The part after is not empty and does not start with
+ * `/`, so an unlisted IRI such as `http://example.org/x` is not read as the
+ * prefix `http`. The input is a foreign CURIE when that prefix is neither
+ * `prefix` nor one of `alt_prefixes`, ignoring case.
+ */
+function foreignPrefix(spec: SourceSpec, s: string): boolean {
+  const curie = spec.curie;
+  if (!curie) return false;
+  const [rest, fromIri] = stripIri(curie.iri_bases ?? [], s);
+  const cut = fromIri ? firstSeparator(rest) : rest.indexOf(":");
+  if (cut < 0) return false;
+  const head = rest.slice(0, cut);
+  const local = rest.slice(cut + 1);
+  if (local === "" || local.startsWith("/") || !CURIE_HEAD.test(head)) return false;
+  const heads = new Set(
+    [curie.prefix, ...(curie.alt_prefixes ?? [])].map((p) => p.toLowerCase()),
+  );
+  return !heads.has(head.toLowerCase());
+}
+
+/**
+ * The reason for an input that is not a well-formed id as given. `s` has
+ * surrounding whitespace or does not match the pattern. The reason is
+ * "wrong_prefix" when its trimmed value is a CURIE of another source, else
+ * "malformed".
+ */
+export function malformedReason(spec: SourceSpec, s: string): Reason {
+  const trimmed = trim(s);
+  if (canonicalForm(spec, trimmed) === null && foreignPrefix(spec, trimmed)) {
+    return WRONG_PREFIX;
+  }
+  return MALFORMED;
+}
+
 /**
  * A format repair for an input that does not match the pattern, or null. A
  * source with a `curie` block repairs through it; otherwise a `normalize` block
@@ -295,7 +395,10 @@ export function speciesOk(
  * The pattern-mode verdict for one input. An input with leading or trailing
  * whitespace is invalid. Its suggestion is the trimmed value's normalized form
  * when that is valid, or the trimmed value's own repair, and its kind is
- * "format".
+ * "format". An input that does not match the pattern is "wrong_prefix" or
+ * "malformed" (see malformedReason), and so is an input with whitespace. A
+ * well-formed id of another species than the one asked for is
+ * "species_mismatch".
  */
 export function checkOne(
   spec: SourceSpec,
@@ -305,24 +408,19 @@ export function checkOne(
   const trimmed = trim(s);
   if (trimmed !== s) {
     const inner = checkOne(spec, trimmed, species);
-    if (inner.valid) return invalid(inner.normalized, FORMAT);
-    return invalid(inner.suggestion, FORMAT);
+    const reason = malformedReason(spec, s);
+    if (inner.valid) return invalid(reason, inner.normalized, FORMAT);
+    return invalid(reason, inner.suggestion, FORMAT);
   }
   const canonical = canonicalForm(spec, s);
   if (canonical !== null) {
-    if (speciesOk(spec, canonical, species)) {
-      return {
-        valid: true,
-        normalized: canonical,
-        suggestion: null,
-        suggestionKind: null,
-      };
-    }
-    return invalid();
+    if (speciesOk(spec, canonical, species)) return validVerdict(canonical);
+    return invalid(SPECIES_MISMATCH);
   }
+  const reason = malformedReason(spec, s);
   const candidate = suggest(spec, s);
   if (candidate !== null && speciesOk(spec, candidate, species)) {
-    return invalid(candidate, FORMAT);
+    return invalid(reason, candidate, FORMAT);
   }
-  return invalid();
+  return invalid(reason);
 }

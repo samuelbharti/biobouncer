@@ -4,6 +4,7 @@
 import { type CheckOptions, checkAsync, checkSync, type IdValue } from "./core";
 import {
   isRepairable,
+  type Reason,
   type Result,
   type SuggestionKind,
   type Summary,
@@ -19,6 +20,7 @@ export interface ReportRow {
   normalized: string | null;
   suggestion: string | null;
   suggestionKind: SuggestionKind | null;
+  reason: Reason | null;
   error: string | null;
 }
 
@@ -55,7 +57,11 @@ export class Report {
     return summarize(this.results);
   }
 
-  /** The per-row table (input, valid, normalized, suggestion, suggestionKind, error). */
+  /**
+   * The per-row table: input, valid, normalized, suggestion, suggestionKind,
+   * reason (why an invalid value is invalid, see {@link Result}), and error (why
+   * a remote check was left indeterminate, else null).
+   */
   toRows(): ReportRow[] {
     return this.results.map((r) => ({
       input: r.input,
@@ -63,6 +69,7 @@ export class Report {
       normalized: r.normalized,
       suggestion: r.suggestion,
       suggestionKind: r.suggestionKind,
+      reason: r.reason,
       error: r.error,
     }));
   }

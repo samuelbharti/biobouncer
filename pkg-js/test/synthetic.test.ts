@@ -45,6 +45,7 @@ function asFixtureRows(src: string, how: "pattern" | "cache"): unknown[] {
       normalized: r.normalized,
       suggestion: r.suggestion,
       suggestion_kind: r.suggestionKind,
+      reason: r.reason,
     };
     return out;
   });

@@ -28,12 +28,17 @@ import {
   canonicalForm,
   FORMAT,
   invalid,
+  MALFORMED,
+  malformedReason,
   NEAREST,
+  NOT_CURRENT,
+  NOT_FOUND,
   REPLACED,
-  type SuggestionKind,
+  type Reason,
   suggest,
   trim,
   type Verdict,
+  validVerdict,
 } from "./pattern";
 import { getSource, modesOf, type SourceSpec } from "./registry";
 
@@ -356,7 +361,11 @@ function indexFor(fuzzy: FuzzyConfig): FuzzyIndex {
  * alias, else "replaced". Null when no key matches, the keys disagree, or the
  * one successor is empty.
  */
-function retiredIgnoringCase(snapshot: Snapshot, s: string): Verdict | null {
+function retiredIgnoringCase(
+  snapshot: Snapshot,
+  s: string,
+  reason: Reason,
+): Verdict | null {
   const { retired, aliases } = snapshot;
   let folded = retiredFolded.get(retired);
   if (folded === undefined) {
@@ -376,27 +385,30 @@ function retiredIgnoringCase(snapshot: Snapshot, s: string): Verdict | null {
   const [only] = successors;
   if (!only) return null;
   const kind = spellings.every((old) => aliases.has(old)) ? ALIAS : REPLACED;
-  return invalid(only, kind);
+  return invalid(reason, only, kind);
 }
 
 /** The verdict for a retired id: its successor and kind, or no suggestion. */
-function retiredVerdict(snapshot: Snapshot, old: string): Verdict {
+function retiredVerdict(snapshot: Snapshot, old: string, reason: Reason): Verdict {
   const successor = snapshot.retired.get(old) ?? "";
-  return invalid(successor, snapshot.aliases.has(old) ? ALIAS : REPLACED);
+  return invalid(reason, successor, snapshot.aliases.has(old) ? ALIAS : REPLACED);
 }
 
 /**
  * The edit-distance suggestion, when the source configures `suggest.fuzzy`. A
  * suggestion that equals the input ignoring case is a case fix, so its kind is
- * "format"; any other is "nearest".
+ * "format"; any other is "nearest". `reason` is the input's shape reason for a
+ * malformed input and "not_found" for a well-formed one. A case fix of a
+ * well-formed input makes it "malformed", which outranks "not_found".
  */
-function fuzzyFallback(s: string, fuzzy: FuzzyConfig | null): Verdict {
-  if (fuzzy === null) return invalid();
+function fuzzyFallback(s: string, fuzzy: FuzzyConfig | null, reason: Reason): Verdict {
+  if (fuzzy === null) return invalid(reason);
   const guess = fuzzySuggest(s, indexFor(fuzzy), fuzzy.maxDistance, fuzzy.ignoreCase);
-  if (guess === null) return invalid();
-  const kind: SuggestionKind =
-    guess.toLowerCase() === s.toLowerCase() ? FORMAT : NEAREST;
-  return invalid(guess, kind);
+  if (guess === null) return invalid(reason);
+  if (guess.toLowerCase() === s.toLowerCase()) {
+    return invalid(reason === NOT_FOUND ? MALFORMED : reason, guess, FORMAT);
+  }
+  return invalid(reason, guess, NEAREST);
 }
 
 /**
@@ -415,6 +427,12 @@ function fuzzyFallback(s: string, fuzzy: FuzzyConfig | null): Verdict {
  * 3. The source sets `suggest.case_insensitive`: the retired keys equal to the
  *    input ignoring case, when they all point to one successor.
  * 4. Fuzzy matching, when the source configures `suggest.fuzzy`.
+ *
+ * The reason of an input with whitespace, or one that fails the pattern, is
+ * "wrong_prefix" or "malformed" whatever the suggestion. A well-formed input is
+ * "not_current" when rule 1 or 3 matches, "malformed" when its only suggestion
+ * is a case fix (rule 4, kind "format"), and "not_found" otherwise, with or
+ * without a "nearest" guess.
  */
 export function cacheCheck(
   spec: SourceSpec,
@@ -425,42 +443,40 @@ export function cacheCheck(
   const trimmed = trim(s);
   // A blank value has nothing to repair. Fuzzy matching would otherwise offer
   // any symbol within the edit distance of the empty string.
-  if (trimmed === "") return invalid();
+  if (trimmed === "") return invalid(malformedReason(spec, s));
   if (trimmed !== s) {
     const inner = cacheCheck(spec, trimmed, snapshot, fuzzy);
-    if (inner.valid) return invalid(inner.normalized, FORMAT);
-    return invalid(inner.suggestion, inner.suggestionKind);
+    const reason = malformedReason(spec, s);
+    if (inner.valid) return invalid(reason, inner.normalized, FORMAT);
+    return invalid(reason, inner.suggestion, inner.suggestionKind);
   }
   const canonical = canonicalForm(spec, s);
   const { ids, retired } = snapshot;
   let key: string;
-  let repair: string | null;
+  let repair: string | null = null;
+  // The shape reason of an input that is not well formed; null for one that is.
+  let shape: Reason | null = null;
   if (canonical !== null) {
     key = baseId(spec, canonical);
-    if (ids.has(key)) {
-      return {
-        valid: true,
-        normalized: canonical,
-        suggestion: null,
-        suggestionKind: null,
-      };
-    }
-    repair = null;
+    if (ids.has(key)) return validVerdict(canonical);
   } else {
     key = s;
     repair = suggest(spec, s);
+    shape = malformedReason(spec, s);
   }
-  if (retired.has(key)) return retiredVerdict(snapshot, key);
+  if (retired.has(key)) return retiredVerdict(snapshot, key, shape ?? NOT_CURRENT);
   if (repair !== null) {
+    // Only an input that is not well formed has a repair, so `shape` is set.
+    const reason = shape ?? MALFORMED;
     const repairKey = baseId(spec, repair);
-    if (ids.has(repairKey)) return invalid(repair, FORMAT);
-    if (retired.has(repairKey)) return retiredVerdict(snapshot, repairKey);
+    if (ids.has(repairKey)) return invalid(reason, repair, FORMAT);
+    if (retired.has(repairKey)) return retiredVerdict(snapshot, repairKey, reason);
   }
   if (spec.suggest?.case_insensitive) {
-    const folded = retiredIgnoringCase(snapshot, key);
+    const folded = retiredIgnoringCase(snapshot, key, shape ?? NOT_CURRENT);
     if (folded !== null) return folded;
   }
-  return fuzzyFallback(key, fuzzy);
+  return fuzzyFallback(key, fuzzy, shape ?? NOT_FOUND);
 }
 
 export interface SnapshotRow {

@@ -39,7 +39,7 @@ isValidId("mondo:5148", "mondo"); // false
 // A rich, per-item result
 checkId("mondo:5148", "mondo")[0];
 // { input: "mondo:5148", valid: false, suggestion: "MONDO:0005148",
-//   suggestionKind: "format", ... }
+//   suggestionKind: "format", reason: "malformed", ... }
 ```
 
 ## Clean a column
@@ -93,6 +93,40 @@ as `null` and `undefined` do. Any other value, such as a boolean or `Infinity`,
 throws a `TypeError`. To check a `Set` or another iterable, pass
 `Array.from(values)`.
 
+## Reasons
+
+Every invalid result carries a `reason`, one of five codes. A valid result, a
+missing input, and an indeterminate remote check have `reason: null`.
+
+| Reason | Meaning |
+| --- | --- |
+| `wrong_prefix` | A CURIE with another source's prefix, such as `GO:0006915` for `mondo`. |
+| `malformed` | Not the source's shape, including whitespace and anything a `format` suggestion fixes. |
+| `species_mismatch` | A well-formed id of another species than the one asked for. |
+| `not_current` | Known to the source but retired, obsolete, merged, secondary, withdrawn, or a previous or alias symbol. |
+| `not_found` | Well formed, but not in the snapshot or not at the source. |
+
+Only a source with a CURIE prefix, such as `mondo`, `go`, or `mgi`, gives
+`wrong_prefix`. Pattern mode gives the first three codes. Cache mode gives all
+but `species_mismatch`, since it takes no species, and remote mode gives all
+five. Existence mode gives the reason of the mode that answered.
+
+```ts
+checkId("GO:0006915", "mondo")[0].reason; // "wrong_prefix"
+checkId("ENSMUSG00000059552", "ensembl", { species: "human" })[0].reason;
+// "species_mismatch"
+checkId(["tp53", "MLL", "TP52", "NOTAGENE"], "hgnc", { how: "cache" })
+  .map((r) => [r.input, r.suggestion, r.reason]);
+// [["tp53", "TP53", "malformed"], ["MLL", "KMT2A", "not_current"],
+//  ["TP52", "TP53", "not_found"], ["NOTAGENE", null, "not_found"]]
+```
+
+`tp53` differs from `TP53` only by case, which a `format` suggestion fixes, so
+it is `malformed`. `TP52` keeps `not_found`: its suggestion is a `nearest`
+guess. When more than one code applies, the first in the table wins, so
+`" GO:0006915 "` in a `mondo` column is `wrong_prefix`, not `malformed`, and a
+mouse id written in lowercase and checked as human is `malformed`.
+
 ## Modes
 
 - `pattern` (default): offline shape check.
@@ -138,7 +172,7 @@ await isValidIdAsync("P04637", "uniprot", { how: "remote", species: "homo_sapien
 
 `onError: "indeterminate"` keeps a batch going when one id cannot be checked:
 that id comes back with `valid` set to `null` (`isValidIdAsync` gives `null`)
-and the reason in `error`. `refresh: true` skips the on-disk answer cache.
+and the failure message in `error`. `refresh: true` skips the on-disk answer cache.
 
 Lookups run one at a time by default. Set `BIOBOUNCER_REMOTE_WORKERS` to the
 number of lookups to keep in flight; the results keep the input order.
