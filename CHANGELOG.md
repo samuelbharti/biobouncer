@@ -38,9 +38,10 @@ JavaScript packages share one version, so one changelog covers all three.
 - Input values: a boolean raises an error in every language, and a whole number
   is checked as plain digits (`100000`, not `1e+05` in R or `100000.0` in
   Python). In Python, pyarrow nulls and numpy NaN count as missing, and a data
-  frame, a 2-D array, or a bytes value raises `TypeError`. In JavaScript, a value
-  that is not a string, a number, `null`, or `undefined` raises `TypeError`, and
-  `report()` takes an array.
+  frame, a 2-D array, or a bytes value raises `TypeError`. In JavaScript, a finite
+  number or a bigint is checked as its decimal string, `NaN` counts as missing,
+  any other value that is not a string, `null`, or `undefined` raises
+  `TypeError`, and `report()` takes an array.
 - The default snapshot version compares versions in natural order, so `3.10.0`
   is newer than `3.9.0`.
 - Cache mode on a source with no snapshot builder says that cache mode is not

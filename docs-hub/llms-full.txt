@@ -145,13 +145,13 @@ but it is mappable, so `suggestion` holds the canonical form. `GO:0006915` is a
 well-formed identifier from a different source, so it is invalid here with no
 suggestion.
 
-## What can be checked
+## Sources
 
 `sources()` lists the source keys biobouncer knows about.
 
 ```python
 bg.sources()
-# ['bto', 'chebi', 'chembl', 'cl', 'clinvar', 'complexportal', ...]
+# ['bto', 'cdd', 'chebi', 'chembl', 'cl', 'clinvar', ...]
 ```
 
 Read on in the [guide](https://www.samuelbharti.com/biobouncer/py/guide/) for the checking modes, species and version
@@ -178,7 +178,7 @@ a network runs offline.
 
 `how` selects how strict and how online the check is.
 
-| Mode        | What it answers                                   | Network |
+| Mode        | Checks                                            | Network |
 | ----------- | ------------------------------------------------- | :-----: |
 | `pattern`   | Is the string well-formed for this source?        |   no    |
 | `cache`     | Does the id exist in a pinned local snapshot?     |   no    |
@@ -227,10 +227,16 @@ it is not run here, but the call looks like this:
 bg.check_id("ENSG00000139618", source_db="ensembl", how="remote")
 ```
 
-A network failure in `remote` mode raises `RemoteError`. It never returns a
-silent `False`, so a failed lookup cannot be mistaken for an absent identifier.
-Every extrinsic result records the snapshot version or the timestamp that
-produced it.
+A network failure in `remote` mode raises `RemoteError`. So does an answer that
+lacks the field the verdict reads, such as an outage page sent with status 200,
+and that answer is never cached. A failed lookup never returns a silent `False`,
+so it cannot be mistaken for an absent identifier. Every extrinsic result
+records the snapshot version or the timestamp that produced it.
+
+Some inputs still resolve at the source but are not the current id, and
+`remote` mode marks them invalid. An approved HGNC symbol written in the wrong
+case, a UniProt secondary accession, and a merged dbSNP rsID get the current id
+as the suggestion. A withdrawn rsID has no successor, so it gets no suggestion.
 
 Pass `on_error="indeterminate"` to keep going when one id is unreachable: that id
 comes back `valid=None` with the reason in its `error` field, and the rest of the
@@ -243,8 +249,8 @@ bg.check_id(genes, source_db="hgnc", how="remote", on_error="indeterminate")
 Checking a large column live is faster with several requests in flight. Set
 `BIOBOUNCER_REMOTE_WORKERS` to the number of concurrent lookups (the default is `1`,
 sequential). Concurrency never changes a verdict, only the order the network is
-touched, and per-host politeness still applies: NCBI E-utilities are held to
-three requests a second, or ten when `NCBI_API_KEY` is set.
+touched, and per-host politeness still applies: requests to NCBI hosts are held
+to three a second, or ten when `NCBI_API_KEY` is set.
 
 ## Species and version awareness
 
@@ -351,7 +357,8 @@ bg.report(column, "mondo").summary
 The column is deterministic and offline, and the R `synthesize_ids()` produces the
 same one. `ec`, `hgvs`, and `hgnc` have no repairable form, so they omit that
 category. Pass `how="cache"` for a snapshot-mode column, where a repairable value
-can be a retired id that maps to its successor.
+can be a retired id that maps to its successor. Any other mode raises a
+`ValueError`, so `synthesize` never reaches the network.
 
 ## Summary
 
@@ -388,8 +395,8 @@ rep
 # <biobouncer report on 'hgnc' (cache mode): 1 valid, 1 repairable, 1 invalid, 1 missing of 4>
 ```
 
-`MLL` is a withdrawn symbol, so it is invalid but repairable: its successor is
-`KMT2A`. `notagene` is invalid with no fix. `None` is missing, not a failure.
+`MLL` is a previous symbol, so it is invalid but repairable: the approved
+symbol is `KMT2A`. `notagene` is invalid with no fix. `None` is missing, not a failure.
 
 ## The verdict table
 
@@ -436,7 +443,7 @@ rep.summary
 `to_frame` and repairing a native series use narwhals; install it with
 `pip install "biobouncer[narwhals]"`.
 
-## Report or enforce?
+## Reports and adapters
 
 `report` is for inspecting and cleaning. To *enforce* validity inside a
 framework (pandera, Great Expectations, pydantic, shiny), use the
@@ -1180,7 +1187,7 @@ check them is a lookup.
 |---|---|---|
 | The id is well formed | any variant source, `pattern` | no |
 | The change fits the reference sequence | `hgvs`, `remote` | yes |
-| The rsID is in dbSNP and not merged into another | `dbsnp`, `remote` | yes |
+| The rsID is current in dbSNP, not merged or withdrawn | `dbsnp`, `remote` | yes |
 | The accession exists in ClinVar | `clinvar`, `remote` | yes |
 
 Each check is covered below, in this order.
@@ -1347,8 +1354,9 @@ for r in bg.check_id(rsids, source_db="dbsnp", how="remote"):
 ```
 
 dbSNP merged `rs3200542` into `rs7412`. The old id is reported as not valid,
-and the current id is suggested. An rsID that dbSNP never issued gets no
-suggestion.
+and the current id is suggested. A withdrawn rsID is also not valid, and it gets
+no suggestion because it has no successor. An rsID that dbSNP never issued gets
+no suggestion either.
 
 For a ClinVar accession the lookup is an existence check only. A pass means
 that ClinVar holds a record under that accession. A superseded accession is
@@ -1361,9 +1369,10 @@ bg.is_valid_id(
 # [True, False]
 ```
 
-A lookup raises `bg.RemoteError` when the service cannot be reached, or when
-it answers with a rate limit or a server error. The result in those cases is
-never `False`.
+A lookup raises `bg.RemoteError` when the service cannot be reached, when it
+answers with a rate limit or a server error, or when its answer lacks the field
+the verdict reads, such as an outage page. The result in those cases is never
+`False`.
 
 ---
 
@@ -1391,10 +1400,11 @@ FAIL  GO:0006915
 ```
 
 The exit code is `0` when every input is valid, `1` when any input is invalid,
-`2` on a usage error such as an unknown source, and `3` when a remote check
-cannot reach the source API. A remote id that cannot be checked does not sink the
-whole run: it prints as `ERR` with the reason, the ids that could be checked
-still print their verdicts, and the run exits `3`. That makes it usable as a gate:
+`2` on a usage error such as an unknown source or an input file that cannot be
+read, and `3` when a remote check cannot reach the source API or cannot read its
+answer. A remote id that cannot be checked does not sink the whole run: it
+prints as `ERR` with the reason, the ids that could be checked still print their
+verdicts, and the run exits `3`. That makes it usable as a gate:
 
 ```bash
 biobouncer check --source mondo --file ids.txt || echo "some ids are invalid"
@@ -1419,8 +1429,10 @@ id up live again.
 ## Output formats
 
 `--format text` (the default) is human-readable. `--format tsv` and
-`--format json` are for scripts. Add `--quiet` to drop the summary line, and
-`--invalid-only` to print only the failures.
+`--format json` are for scripts. When an input fails, every format also writes a
+summary line such as `2 of 3 invalid for mondo (pattern mode)` to standard
+error, so the verdicts on standard output stay clean. Add `--quiet` to drop it,
+and `--invalid-only` to print only the failures.
 
 ```console
 $ biobouncer check --source uniprot --format tsv -q P04637 p04637
@@ -1457,14 +1469,28 @@ See the [sources cookbook](https://www.samuelbharti.com/biobouncer/py/sources/) 
 ## Cache snapshots
 
 Cache mode checks an id against a pinned local snapshot. `biobouncer snapshots`
-lists the snapshots you have, both the small bundled samples and any you have
-downloaded, and prints the cache directory they live in.
+lists the snapshots you have, both the ones bundled with the package (a small
+sample per ontology and the full HGNC set) and any you have downloaded, and
+prints the cache directory where downloads go.
 
 ```console
 $ biobouncer snapshots
 cache dir: /home/you/.cache/biobouncer
-source  version  n_ids  location
-mondo   sample   6      bundled
+source  version     n_ids  location
+bto     sample      7      bundled
+chebi   sample      5      bundled
+cl      sample      7      bundled
+doid    sample      7      bundled
+efo     sample      5      bundled
+go      sample      6      bundled
+hgnc    2026-07-07  45019  bundled
+hgnc    sample      7      bundled
+hp      sample      7      bundled
+mondo   sample      6      bundled
+mp      sample      7      bundled
+pato    sample      7      bundled
+so      sample      7      bundled
+uberon  sample      7      bundled
 ```
 
 `biobouncer pull --source mondo` downloads a full snapshot for a source that has a
@@ -1561,7 +1587,7 @@ bg.is_valid_id("NCBITaxon:9606", source_db="ncbitaxon")
 
 | Source | `source_db` | Example | Modes | Species-aware |
 |---|---|---|---|---|
-| HGNC gene symbols. Approved symbols. A withdrawn symbol maps to its successor. | `hgnc` | `TP53` | pattern, cache, remote | no |
+| HGNC gene symbols. Approved symbols. A previous symbol maps to the approved symbol. | `hgnc` | `TP53` | pattern, cache, remote | no |
 | Ensembl. Ensembl gene, transcript, and protein ids. Species-aware. | `ensembl` | `ENSG00000139618` | pattern, remote | yes |
 | Open Targets. A human Ensembl gene id checked against the Open Targets Platform for target coverage. | `opentargets` | `ENSG00000139618` | pattern, remote | no |
 | RefSeq. NCBI RefSeq accessions, with an optional version. | `refseq` | `NM_000546.6` | pattern, remote | no |

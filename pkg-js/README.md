@@ -59,9 +59,10 @@ r.summary;
 r.repair(); // ["TP53", "KMT2A", "notagene", null]
 ```
 
-A check takes one value or an array. A number is checked as its decimal string,
-so `9606` is checked as `"9606"`. Any other value that is not a string, `null`,
-or `undefined` throws a `TypeError`. To check a `Set` or another iterable, pass
+A check takes one value or an array. A finite number or a bigint is checked as
+its decimal string, so `9606` is checked as `"9606"`. `NaN` counts as missing,
+as `null` and `undefined` do. Any other value, such as a boolean or `Infinity`,
+throws a `TypeError`. To check a `Set` or another iterable, pass
 `Array.from(values)`.
 
 ## Modes
@@ -69,11 +70,13 @@ or `undefined` throws a `TypeError`. To check a `Set` or another iterable, pass
 - `pattern` (default): offline shape check.
 - `cache`: offline existence against a bundled snapshot.
 - `remote`: live existence against the source API.
-- `existence`: snapshot if available, else remote, else pattern.
+- `existence`: the snapshot that `version` names, if it is installed, else
+  remote, else pattern.
 
 `pattern` and `cache` are synchronous. **A check that needs the network is
-asynchronous**: `remote` mode, and `existence` mode when no installed snapshot
-answers it and the source has a resolver. Use the async entry points for those:
+asynchronous**: `remote` mode, and `existence` mode when `version` names no
+installed snapshot and the source has a resolver. Use the async entry points for
+those:
 
 ```ts
 import { checkIdAsync, isValidIdAsync } from "biobouncer";

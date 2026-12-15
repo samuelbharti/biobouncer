@@ -234,7 +234,7 @@ def build_index(version: str, sources: int) -> str:
 - [Overview]({SITE}/): what biobouncer is, with install and a first example.
 - [Python documentation]({SITE}/py/): guide, column cleaning, examples, CLI, and API reference.
 - [R documentation]({SITE}/r/): reference and vignettes.
-- [JavaScript documentation]({SITE}/js/): API reference from the TypeScript types, with the README as the guide.
+- [JavaScript documentation]({SITE}/js/): API reference from the TypeScript types, the README, and guides for checking a CSV file and validating input.
 
 ## Use it
 

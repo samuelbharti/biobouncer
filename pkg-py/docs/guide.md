@@ -8,7 +8,7 @@ a network runs offline.
 
 `how` selects how strict and how online the check is.
 
-| Mode        | What it answers                                   | Network |
+| Mode        | Checks                                            | Network |
 | ----------- | ------------------------------------------------- | :-----: |
 | `pattern`   | Is the string well-formed for this source?        |   no    |
 | `cache`     | Does the id exist in a pinned local snapshot?     |   no    |
@@ -57,10 +57,16 @@ it is not run here, but the call looks like this:
 bg.check_id("ENSG00000139618", source_db="ensembl", how="remote")
 ```
 
-A network failure in `remote` mode raises `RemoteError`. It never returns a
-silent `False`, so a failed lookup cannot be mistaken for an absent identifier.
-Every extrinsic result records the snapshot version or the timestamp that
-produced it.
+A network failure in `remote` mode raises `RemoteError`. So does an answer that
+lacks the field the verdict reads, such as an outage page sent with status 200,
+and that answer is never cached. A failed lookup never returns a silent `False`,
+so it cannot be mistaken for an absent identifier. Every extrinsic result
+records the snapshot version or the timestamp that produced it.
+
+Some inputs still resolve at the source but are not the current id, and
+`remote` mode marks them invalid. An approved HGNC symbol written in the wrong
+case, a UniProt secondary accession, and a merged dbSNP rsID get the current id
+as the suggestion. A withdrawn rsID has no successor, so it gets no suggestion.
 
 Pass `on_error="indeterminate"` to keep going when one id is unreachable: that id
 comes back `valid=None` with the reason in its `error` field, and the rest of the
@@ -73,8 +79,8 @@ bg.check_id(genes, source_db="hgnc", how="remote", on_error="indeterminate")
 Checking a large column live is faster with several requests in flight. Set
 `BIOBOUNCER_REMOTE_WORKERS` to the number of concurrent lookups (the default is `1`,
 sequential). Concurrency never changes a verdict, only the order the network is
-touched, and per-host politeness still applies: NCBI E-utilities are held to
-three requests a second, or ten when `NCBI_API_KEY` is set.
+touched, and per-host politeness still applies: requests to NCBI hosts are held
+to three a second, or ten when `NCBI_API_KEY` is set.
 
 ## Species and version awareness
 
@@ -181,7 +187,8 @@ bg.report(column, "mondo").summary
 The column is deterministic and offline, and the R `synthesize_ids()` produces the
 same one. `ec`, `hgvs`, and `hgnc` have no repairable form, so they omit that
 category. Pass `how="cache"` for a snapshot-mode column, where a repairable value
-can be a retired id that maps to its successor.
+can be a retired id that maps to its successor. Any other mode raises a
+`ValueError`, so `synthesize` never reaches the network.
 
 ## Summary
 

@@ -17,8 +17,8 @@ companion Python and JavaScript packages for the same input.
 `pattern` mode covers all 50 sources, `cache` mode the 13 that ship a
 snapshot, and `remote` mode the 41 with a live resolver. `pattern` and `cache`
 run offline, `remote` checks the live source, and `existence` takes the
-snapshot when there is one, falls back to remote, and falls back again to
-pattern for a source with no resolver.
+snapshot that `version` names when it is installed, falls back to remote, and
+falls back again to pattern for a source with no resolver.
 
 Documentation is at <https://www.samuelbharti.com/biobouncer/r/>. The Python and
 JavaScript packages are documented from

@@ -55,7 +55,7 @@ reference:
     desc: Build a synthetic, labeled column of ids for any source.
     contents:
       - synthesize_ids
-  - title: What can be checked
+  - title: Sources
     desc: List the source databases and read their metadata.
     contents:
       - sources

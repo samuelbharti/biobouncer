@@ -247,9 +247,9 @@ function assembleOffline(
 
 /**
  * Validate a scalar or batch offline (pattern, cache, or existence-with-snapshot).
- * A finite number is checked as its decimal string. Any value other than a
- * string, a finite number, null, undefined, or NaN throws a TypeError, as does
- * an iterable that is not an array (a Set, a Map, a generator).
+ * A finite number or a bigint is checked as its decimal string, and NaN counts
+ * as missing, like null and undefined. Any other value throws a TypeError, as
+ * does an iterable that is not an array (a Set, a Map, a generator).
  */
 export function checkId(
   x: IdInput,

@@ -35,7 +35,7 @@ check them is a lookup.
 |---|---|---|
 | The id is well formed | any variant source, `pattern` mode | no |
 | The change fits the reference sequence | `hgvs` source, `remote` mode | yes |
-| The rsID is in dbSNP and not merged into another | `dbsnp` source, `remote` mode | yes |
+| The rsID is in dbSNP, not merged into another, and not withdrawn | `dbsnp` source, `remote` mode | yes |
 | The accession exists in ClinVar | `clinvar` source, `remote` mode | yes |
 | gnomAD has observed the variant | `gnomad_frequencies()` from bioclients | yes |
 
@@ -211,8 +211,9 @@ res[c("input", "valid", "suggestion", "version")]
 ```
 
 dbSNP merged `rs3200542` into `rs7412`. The old id is reported as not valid,
-and the current id is suggested. An rsID that dbSNP never issued gets no
-suggestion.
+and the current id is suggested. A withdrawn rsID is also not valid, and it
+gets no suggestion, since it has no successor. An rsID that dbSNP never issued
+gets no suggestion either.
 
 For a ClinVar accession the lookup is an existence check only. A pass means
 that ClinVar holds a record under that accession. A superseded accession is
@@ -227,9 +228,11 @@ is_valid_id(
 #> [1]  TRUE FALSE
 ```
 
-A lookup raises an error when the service cannot be reached, or when it
-answers with a rate limit or a server error. The result in those cases is
-never `FALSE`.
+A lookup raises an error when the service cannot be reached, when it answers
+with a rate limit or a server error, or when its reply lacks the field the
+verdict reads. The result in those cases is never `FALSE`. With
+`on_error = "indeterminate"`, `check_id()` leaves that id `NA` with the reason
+in the `error` column and checks the rest.
 
 ## Check that gnomAD has observed a variant
 

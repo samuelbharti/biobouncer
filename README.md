@@ -89,7 +89,7 @@ reach those tools.
 - **Checking modes.** Choose how strict and how online you want to be:
   `pattern` (offline regex/grammar), `cache` (offline existence against a pinned
   snapshot), `remote` (live existence against the source's API), or `existence`
-  (the snapshot if one answers, else remote, else pattern).
+  (the snapshot that `version` names, else remote, else pattern).
 - **Species-, source-, and version-aware.** A check can name the species and the
   snapshot version, so it answers *"was this valid for this species, in this
   source, at this version?"*
@@ -161,12 +161,12 @@ check_id(
   how       = "cache",
   version   = "sample"
 )
-#> # A tibble: 3 x 9
+#> # A tibble: 3 × 9
 #>   input         valid normalized    suggestion    source_db version species how   error
 #>   <chr>         <lgl> <chr>         <chr>         <chr>     <chr>   <chr>   <chr> <chr>
-#> 1 MONDO:0005148 TRUE  MONDO:0005148 NA            mondo     sample  NA      cache NA
-#> 2 MONDO:9999999 FALSE NA            NA            mondo     sample  NA      cache NA
-#> 3 mondo:5148    FALSE NA            MONDO:0005148 mondo     sample  NA      cache NA
+#> 1 MONDO:0005148 TRUE  MONDO:0005148 <NA>          mondo     sample  <NA>    cache <NA>
+#> 2 MONDO:9999999 FALSE <NA>          <NA>          mondo     sample  <NA>    cache <NA>
+#> 3 mondo:5148    FALSE <NA>          MONDO:0005148 mondo     sample  <NA>    cache <NA>
 ```
 
 **Python**
@@ -218,8 +218,8 @@ checkId(["MONDO:0005148", "MONDO:9999999", "mondo:5148"], "mondo", {
 
 The everyday job is a whole column: which values are wrong, and can you fix the
 ones you can. `report_id()` / `report()` validate the column and print a summary;
-`repair_id()` / `Report.repair()` substitute the fixable values (a withdrawn gene
-symbol becomes its successor) and leave valid, unmappable, and missing values
+`repair_id()` / `Report.repair()` substitute the fixable values (a previous gene
+symbol becomes its approved symbol) and leave valid, unmappable, and missing values
 untouched. In cache mode the snapshot version defaults to the latest installed,
 so you do not have to name one.
 
@@ -230,13 +230,13 @@ genes <- c("TP53", "MLL", "notagene", NA)
 
 report_id(genes, "hgnc", how = "cache")
 #> # biobouncer report on hgnc (cache mode): 1 valid, 1 repairable, 1 invalid, 1 missing of 4
-#> # A tibble: 4 x 9
+#> # A tibble: 4 × 9
 #>   input    valid normalized suggestion source_db version    species how   error
 #>   <chr>    <lgl> <chr>      <chr>      <chr>     <chr>      <chr>   <chr> <chr>
-#> 1 TP53     TRUE  TP53       NA         hgnc      2026-07-07 NA      cache NA
-#> 2 MLL      FALSE NA         KMT2A      hgnc      2026-07-07 NA      cache NA
-#> 3 notagene FALSE NA         NA         hgnc      2026-07-07 NA      cache NA
-#> 4 NA       NA    NA         NA         hgnc      2026-07-07 NA      cache NA
+#> 1 TP53     TRUE  TP53       <NA>       hgnc      2026-07-07 <NA>    cache <NA>
+#> 2 MLL      FALSE <NA>       KMT2A      hgnc      2026-07-07 <NA>    cache <NA>
+#> 3 notagene FALSE <NA>       <NA>       hgnc      2026-07-07 <NA>    cache <NA>
+#> 4 <NA>     NA    <NA>       <NA>       hgnc      2026-07-07 <NA>    cache <NA>
 
 repair_id(genes, "hgnc", how = "cache")
 #> [1] "TP53"     "KMT2A"    "notagene" NA
@@ -275,14 +275,15 @@ a framework (pandera, Great Expectations, pydantic, shiny) use the adapters.
 
 ## Modes
 
-| Mode      | What it answers                                   | Network | Reproducible | Speed |
+| Mode      | Checks                                            | Network | Reproducible | Speed |
 |-----------|---------------------------------------------------|:-------:|:------------:|:-----:|
 | `pattern` | Is the string **well-formed** for this source?    |   no    |     yes      | fast  |
 | `cache`   | Does the id **exist** in a pinned local snapshot? |   no    |     yes      | fast  |
 | `remote`  | Does the id **exist right now** in the source?    |  yes    |      no      | slow  |
 
-`how = "existence"` is a convenience that tries `cache` first and falls back to
-`remote` if no local snapshot is available.
+`how = "existence"` is a convenience that answers from the `cache` snapshot
+when `version` names an installed one. Otherwise it checks `remote`, and for a
+source with no remote resolver it falls back to `pattern`.
 
 The split matters for reproducibility: `pattern` and `cache` are pure functions
 of code and pinned data, so the same call always returns the same answer.
@@ -302,9 +303,12 @@ check_id("ENSMUSG00000059552", source_db = "ensembl",
 check_id("ENSMUSG00000059552", source_db = "ensembl",
          species = "homo_sapiens", how = "remote")    # not a human id
 
-# Retired symbols map to their approved successor
+# A previous symbol maps to its approved symbol (MLL was renamed KMT2A)
 check_id("MLL", source_db = "hgnc", how = "cache", version = "sample")
-#> valid = FALSE, suggestion = "KMT2A"  (MLL was renamed KMT2A)
+#> # A tibble: 1 × 9
+#>   input valid normalized suggestion source_db version species how   error
+#>   <chr> <lgl> <chr>      <chr>      <chr>     <chr>   <chr>   <chr> <chr>
+#> 1 MLL   FALSE <NA>       KMT2A      hgnc      sample  <NA>    cache <NA>
 ```
 
 - `species` accepts a name (`"homo_sapiens"`) or an NCBI Taxonomy id (`9606`). It
@@ -425,7 +429,10 @@ biobouncer_pull("mondo")        # fetch the current MONDO snapshot
 biobouncer_cache_dir()          # where snapshots live
 ```
 
-`remote` mode caches responses locally and respects each source's rate limits.
+`remote` mode caches responses locally, and retries a request that hits a rate
+limit or a server error, doubling the pause between tries. The Python and
+JavaScript packages also space NCBI requests to three a second, or ten with an
+`NCBI_API_KEY`.
 
 ## Contributing
 

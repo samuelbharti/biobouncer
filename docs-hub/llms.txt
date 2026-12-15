@@ -10,7 +10,7 @@
 - [Overview](https://www.samuelbharti.com/biobouncer/): what biobouncer is, with install and a first example.
 - [Python documentation](https://www.samuelbharti.com/biobouncer/py/): guide, column cleaning, examples, CLI, and API reference.
 - [R documentation](https://www.samuelbharti.com/biobouncer/r/): reference and vignettes.
-- [JavaScript documentation](https://www.samuelbharti.com/biobouncer/js/): API reference from the TypeScript types, with the README as the guide.
+- [JavaScript documentation](https://www.samuelbharti.com/biobouncer/js/): API reference from the TypeScript types, the README, and guides for checking a CSV file and validating input.
 
 ## Use it
 
