@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -83,7 +84,7 @@ def _render(browser: str, work: Path, svg: Path, out: Path, w: int, h: int, scal
     )
     # The transparent background keeps the rounded corners of the header and the
     # scene clear; without it the browser paints them white.
-    subprocess.run(
+    run = subprocess.run(
         [
             browser,
             "--headless=new",
@@ -98,10 +99,21 @@ def _render(browser: str, work: Path, svg: Path, out: Path, w: int, h: int, scal
             page.as_uri(),
         ],
         capture_output=True,
+        text=True,
         check=False,
     )
     if not out.is_file():
-        sys.exit(f"Rendering {svg.name} failed.")
+        sys.exit(f"Rendering {svg.name} failed.\n{run.stderr.strip()}")
+
+
+def _check_fonts() -> None:
+    # Without the web fonts the browser falls back to system fonts and still
+    # writes a PNG, so stop before rendering anything off-brand.
+    try:
+        with urllib.request.urlopen(FONTS, timeout=20) as response:
+            response.read()
+    except OSError as exc:
+        sys.exit(f"The brand fonts could not be loaded from Google Fonts: {exc}")
 
 
 def _shrink(path: Path) -> None:
@@ -121,6 +133,7 @@ def _shrink(path: Path) -> None:
 
 def main() -> None:
     browser = _browser()
+    _check_fonts()
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         for source, output, w, h, scale, copies in IMAGES:
