@@ -6,6 +6,89 @@ JavaScript packages share one version, so one changelog covers all three.
 
 ## Unreleased
 
+### Changed
+
+- Remote mode marks more ids as not current, matching what cache mode already
+  says:
+  - A mis-cased HGNC symbol is invalid, with the approved symbol as the
+    suggestion. genenames.org matches symbols without case, so `tp53` used to
+    pass.
+  - A UniProt secondary accession is invalid, with the primary accession as the
+    suggestion, so `Q15086` suggests `P04637`.
+  - A withdrawn dbSNP rsID is invalid.
+- A 200 response that lacks the field a verdict reads, such as an outage page or
+  a GraphQL error, now raises the remote error, or leaves the id indeterminate
+  under `on_error = "indeterminate"`. It is never cached. It used to count as
+  absent, and that answer stayed in the cache.
+- Remote cache file names carry a hash of the exact id, so two ids that differ
+  only in punctuation or case no longer share one answer. Answers cached by an
+  earlier version are fetched again once.
+- Cache-mode suggestions: a lowercase or unpadded retired id reaches its
+  successor (`go:0006917` suggests `GO:0006915`), an HGNC previous symbol matches
+  without case (`mll` suggests `KMT2A`), and a retired id with no successor gets
+  no edit-distance guess.
+- `pull()` and `biobouncer_pull()` leave obsolete terms out of an OBO snapshot
+  and write a retired map from `replaced_by` and `alt_id`. A download that holds
+  no identifiers raises an error and writes nothing.
+- `synthesize()` and `synthesize_ids()` check their counts, return exactly the
+  counts asked for, and accept only `pattern` and `cache` mode, so they never
+  reach the network.
+- Input values: a boolean raises an error in every language, and a whole number
+  is checked as plain digits (`100000`, not `1e+05` in R or `100000.0` in
+  Python). In Python, pyarrow nulls and numpy NaN count as missing, and a data
+  frame, a 2-D array, or a bytes value raises `TypeError`. In JavaScript, a value
+  that is not a string, a number, `null`, or `undefined` raises `TypeError`, and
+  `report()` takes an array.
+- The default snapshot version compares versions in natural order, so `3.10.0`
+  is newer than `3.9.0`.
+- Cache mode on a source with no snapshot builder says that cache mode is not
+  available for it and lists the modes it supports.
+- A `BIOBOUNCER_REMOTE_TTL` that is not a number of seconds gives a warning and
+  is treated as no expiry.
+
+### Fixed
+
+- Python: `Report.repair()` and `valid_id_mask()` keep a pandas index, so the
+  result lines up when it is assigned back to a data frame.
+- Python: a transport failure such as a truncated response becomes a
+  `RemoteError`, so `on_error = "indeterminate"` catches it. The CLI exits `3`
+  for it, and `2` with a one-line message for an unreadable input file.
+- Python: threads that write the same cache file no longer collide.
+- Python CLI: an input file with a byte order mark is read correctly, and output
+  is UTF-8 whatever the console code page.
+- R: an `on_error` that is not a single string raises
+  `biobouncer_error_invalid_on_error`, and a failed cache write raises
+  `biobouncer_error_write`.
+- JavaScript: the remote cache keeps only the fields a verdict reads (one UniProt
+  entry went from 849 KB to about 220 bytes). NCBI requests are spaced to three
+  a second, or ten with `NCBI_API_KEY`, and E-utilities requests carry the key.
+  A custom transport that throws is retried and then reported as a
+  `RemoteError`. `snapshots()` skips stray files in the cache folder. Fuzzy
+  matching counts code points, as Python does.
+- Speed: each snapshot is parsed once per process in Python and JavaScript, and
+  each distinct input is checked once per call. In R, cache mode and fuzzy
+  matching work on the whole column at once: 4,000 HGNC symbols take 0.02 s
+  instead of 3 s, and 400 misspelled symbols take 0.9 s instead of 49 s.
+
+### Added
+
+- JavaScript: `resultDict()` and `payload()` write the shared snake_case schema,
+  so JSON from JavaScript matches R and Python.
+- Python: `InvalidVersionError` is exported from the package.
+- Documentation: Python use cases for cleaning a sample sheet, gating a pipeline
+  step, and validating API input, and JavaScript guides for checking a CSV file
+  in Node and validating form and request input.
+
+### Security
+
+- Development dependencies are updated for published advisories: the Python
+  lockfile, and vitest 4 and esbuild 0.28 for JavaScript.
+- The NCBI rate limit matches the NCBI domain and its subdomains only. It used
+  to match any host name that ended in the same text.
+- The npm release job runs in an `npm` environment, so protection rules set on
+  that environment apply to every publish. The release tag reaches the version
+  check through an environment variable.
+
 ## 0.2.0
 
 ### Changed

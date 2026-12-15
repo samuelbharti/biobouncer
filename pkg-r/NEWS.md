@@ -1,5 +1,45 @@
 # biobouncer (development version)
 
+* Remote mode marks more ids as not current, matching what cache mode already
+  says. A mis-cased HGNC symbol is `FALSE` with the approved symbol as the
+  suggestion (genenames.org matches without case, so `tp53` used to pass). A
+  UniProt secondary accession is `FALSE` with the primary accession as the
+  suggestion. A withdrawn dbSNP rsID is `FALSE`.
+* A 200 response that lacks the field a verdict reads, such as an outage page,
+  now raises `biobouncer_error_remote`, or gives `NA` with the reason in `error`
+  under `on_error = "indeterminate"`. It is never cached. It used to count as
+  absent, and that answer stayed in the cache.
+* Remote cache file names carry a hash of the exact id, so two ids that differ
+  only in punctuation or case no longer share one answer. Answers cached by an
+  earlier version are fetched again once. `cli (>= 3.6.0)` is now required.
+* Cache-mode suggestions: a lowercase or unpadded retired id reaches its
+  successor (`go:0006917` suggests `GO:0006915`), an HGNC previous symbol matches
+  without case (`mll` suggests `KMT2A`), and a retired id with no successor gets
+  no edit-distance guess.
+* `biobouncer_pull()` leaves obsolete terms out of an OBO snapshot and writes a
+  retired map from `replaced_by` and `alt_id`. A failed download, or one that
+  holds no identifiers, raises `biobouncer_error_remote` and writes nothing.
+* `synthesize_ids()` checks its counts (`biobouncer_error_invalid_argument`),
+  returns exactly the counts asked for, and accepts only `"pattern"` and
+  `"cache"` (`biobouncer_error_invalid_mode`), so it never reaches the network.
+* A whole-number double is checked as plain digits (`100000`, not `1e+05`), and
+  `NaN` counts as missing. `TRUE` and `FALSE` raise
+  `biobouncer_error_invalid_argument`; an all-`NA` logical is still missing.
+* The default snapshot version compares versions in natural order, so `3.10.0`
+  is newer than `3.9.0`.
+* Cache mode on a source with no snapshot builder says that cache mode is not
+  available for it and lists the modes it supports. The `biobouncer_pull()` hint
+  quotes the source key.
+* A `BIOBOUNCER_REMOTE_TTL` that is not a number of seconds warns once per
+  session (`biobouncer_warning_ttl`) and is treated as no expiry.
+* An `on_error` that is not a single string raises
+  `biobouncer_error_invalid_on_error`, and a failed cache write raises
+  `biobouncer_error_write`.
+* Cache mode and fuzzy matching work on the whole column at once, and each
+  distinct input is checked once: 4,000 HGNC symbols take 0.02 s instead of 3 s,
+  and 400 misspelled symbols take 0.9 s instead of 49 s. Pattern mode with
+  `species` no longer loops over each element.
+
 # biobouncer 0.2.0
 
 * A gnomAD id with a `chr` prefix now gets a suggestion when an allele or the
