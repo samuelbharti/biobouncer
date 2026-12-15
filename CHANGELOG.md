@@ -170,6 +170,9 @@ JavaScript packages share one version, so one changelog covers all three.
   once, as in Python. The default is `1`, and results keep the input order.
 - JavaScript: `UnknownSpeciesError` and `pull` are exported, with the
   `SuggestionKind`, `RepairOptions`, and `PullOptions` types.
+- Python: `biobouncer.shiny.id_rule()` returns a `shiny_validate` rule for a
+  Shiny for Python input, with the same message as the other adapters. It is
+  the counterpart of R's `sv_biobouncer()` (#130).
 - Documentation: Python use cases for cleaning a sample sheet, gating a pipeline
   step, and validating API input, and JavaScript guides for checking a CSV file
   in Node and validating form and request input.
