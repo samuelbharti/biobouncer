@@ -19,7 +19,17 @@ import {
   sha256Hex,
   writeTextEnsuringDir,
 } from "./io";
-import { matches, speciesOk, suggest } from "./pattern";
+import {
+  baseId,
+  canonicalForm,
+  FORMAT,
+  REPLACED,
+  type SuggestionKind,
+  speciesEntry,
+  speciesOk,
+  suggest,
+  trim,
+} from "./pattern";
 import type { SourceSpec } from "./registry";
 
 /** A single HTTP response: an integer status and the parsed JSON body (or null). */
@@ -75,9 +85,10 @@ function redactUrl(url: string): string {
   return url.replace(/([?&](?:api_key|email)=)[^&]*/g, "$1REDACTED");
 }
 
-// NCBI throttles E-utilities to three requests a second anonymously and ten with
-// an API key, so requests to an NCBI host are spaced out. Other hosts are not
-// gated. Matches Python's _min_interval_for.
+// NCBI allows three requests a second without an API key. E-utilities lifts that
+// to ten for a request that carries the key; other NCBI services, such as the
+// dbSNP Variation API, do not read the key, so they stay at three a second.
+// Other hosts are not gated. Matches Python's _min_interval_for.
 
 function hostOf(url: string): string {
   try {
@@ -87,9 +98,21 @@ function hostOf(url: string): string {
   }
 }
 
-function minIntervalMs(host: string): number {
+const EUTILS_HOST = "eutils.ncbi.nlm.nih.gov";
+
+/** Whether the query string of `url` has a non-empty `api_key`. */
+function carriesApiKey(url: string): boolean {
+  try {
+    return Boolean(new URL(url).searchParams.get("api_key"));
+  } catch {
+    return false;
+  }
+}
+
+/** Milliseconds between requests to `host`; `keyed` means the URL has `api_key`. */
+export function minIntervalMs(host: string, keyed = false): number {
   if (host === "ncbi.nlm.nih.gov" || host.endsWith(".ncbi.nlm.nih.gov")) {
-    return env("NCBI_API_KEY") ? 100 : 1000 / 3;
+    return keyed && host === EUTILS_HOST ? 100 : 1000 / 3;
   }
   return 0;
 }
@@ -100,7 +123,7 @@ const hostQueue = new Map<string, Promise<void>>();
 /** Space out requests to a rate-limited host. Requests to one host queue in order. */
 async function rateLimit(url: string): Promise<void> {
   const host = hostOf(url);
-  const interval = minIntervalMs(host);
+  const interval = minIntervalMs(host, carriesApiKey(url));
   if (interval <= 0) return;
   const previous = hostQueue.get(host) ?? Promise.resolve();
   const mine = previous.then(async () => {
@@ -261,10 +284,12 @@ interface Resolver {
     spec: SourceSpec,
     id: string,
     body: unknown,
-    species: string | number | null,
+    species: string | null,
   ): boolean;
   /** For an id that exists: whether it is not current, and its successor. */
   retired?(spec: SourceSpec, id: string, body: unknown): [boolean, string | null];
+  /** The suggestion kind of a successor; "replaced" when a resolver does not say. */
+  successorKind?(id: string, successor: string): SuggestionKind;
 }
 
 function conf(spec: SourceSpec): Record<string, unknown> {
@@ -350,6 +375,18 @@ function dbsnpMergedInto(body: unknown): string | null {
 }
 function dbsnpHas(body: unknown, block: string): boolean {
   return obj(body)[block] != null;
+}
+
+// Mutalyzer: the error code for a reference sequence it could not retrieve.
+const MUTALYZER_RETRIEVAL = "ERETR";
+
+/** The `code` of each error in a 422 body (`custom.errors`). */
+function mutalyzerErrorCodes(body: unknown): string[] {
+  const errors = obj(obj(body).custom).errors;
+  if (!Array.isArray(errors)) return [];
+  return errors
+    .filter((e) => isObject(e) && "code" in e)
+    .map((e) => String((e as Record<string, unknown>).code));
 }
 
 // genenames: the first doc of a 200 answer, when its status is Approved.
@@ -446,13 +483,25 @@ const RESOLVERS: Record<string, Resolver> = {
     },
   },
 
+  // Mutalyzer normalizes a valid variant (200) and rejects one that is not
+  // consistent with its reference (422): a wrong reference base or residue, or a
+  // coordinate out of range. A 422 whose errors include ERETR means the reference
+  // could not be retrieved, which says nothing about the variant, so it gives no
+  // answer and is never cached.
   mutalyzer: {
     name: "mutalyzer",
     subkey: () => "normalize",
-    url: (_spec, id) => `https://mutalyzer.nl/api/normalize/${encodeURIComponent(id)}`,
-    exists: (status) => {
+    url: (_spec, id) => `https://mutalyzer.nl/api/normalize/${quoteAll(id)}`,
+    exists: (status, body) => {
       if (status === 200) return true;
-      if (status === 422) return false;
+      if (status === 422) {
+        if (mutalyzerErrorCodes(body).includes(MUTALYZER_RETRIEVAL)) {
+          throw new RemoteError(
+            "Mutalyzer could not retrieve the reference sequence (ERETR).",
+          );
+        }
+        return false;
+      }
       throw new RemoteError(`Mutalyzer returned unexpected status ${status}`);
     },
     cacheBody: noBody,
@@ -643,6 +692,9 @@ const RESOLVERS: Record<string, Resolver> = {
       if (typeof symbol === "string" && symbol !== id) return [true, symbol];
       return [false, null];
     },
+    // A successor that differs from the input only by case is a format fix.
+    successorKind: (id, successor) =>
+      successor.toLowerCase() === id.toLowerCase() ? FORMAT : REPLACED,
   },
 
   opentargets: {
@@ -682,31 +734,21 @@ function refseqDb(id: string): string {
   return ["AP", "NP", "WP", "XP", "YP", "ZP"].includes(prefix) ? "protein" : "nuccore";
 }
 
-function speciesTaxon(
-  block: NonNullable<SourceSpec["species"]>,
-  species: string | number,
-): number | null {
-  for (const entry of block.map) {
-    if (String(entry.name) === String(species)) {
-      return entry.taxon ?? null;
-    }
-  }
-  if (typeof species === "number") return species;
-  if (typeof species === "string" && /^[0-9]+$/.test(species)) return Number(species);
-  return null;
-}
-
+/**
+ * Whether a UniProt entry's organism matches the requested species, a canonical
+ * name already checked against the species map. No species, a source without
+ * the organism scheme, or a body with no organism taxon id all pass.
+ */
 function uniprotSpeciesOk(
   spec: SourceSpec,
   body: unknown,
-  species: string | number | null,
+  species: string | null,
 ): boolean {
-  if (species === null) return true;
-  const block = spec.species;
-  if (!block) return true;
-  if (block.scheme !== "uniprot_organism") return true;
-  const expected = speciesTaxon(block, species);
-  if (expected === null) return true;
+  const entry = speciesEntry(spec, species);
+  if (entry === null) return true;
+  if (spec.species?.scheme !== "uniprot_organism") return true;
+  const expected = entry.taxon;
+  if (expected === undefined || expected === null) return true;
   const bodyTaxon = obj(obj(body).organism).taxonId;
   if (bodyTaxon === undefined || bodyTaxon === null) return true;
   const got = Number(bodyTaxon);
@@ -838,7 +880,7 @@ function verdictFrom(
   resolver: Resolver,
   spec: SourceSpec,
   id: string,
-  species: string | number | null,
+  species: string | null,
   status: number,
   body: unknown,
   fetchedAt: string | null,
@@ -859,7 +901,7 @@ async function remoteLookup(
   resolver: Resolver,
   spec: SourceSpec,
   id: string,
-  species: string | number | null,
+  species: string | null,
   onError: "raise" | "indeterminate",
   refresh: boolean,
 ): Promise<Lookup> {
@@ -918,20 +960,97 @@ export interface RemoteVerdict {
   valid: boolean | null;
   normalized: string | null;
   suggestion: string | null;
+  suggestionKind: SuggestionKind | null;
   error: string | null;
   fetchedAt: string | null;
 }
 
+/**
+ * How to answer one input. "id" is a well-formed input with no surrounding
+ * whitespace, "repair" an input whose format repair is looked up, and "none" an
+ * input with no repair. `form` is the normalized form (for "id") or the repair
+ * candidate (for "repair"); `lookup` is its base id, which the resolver checks.
+ */
 type Plan =
   | { kind: "missing" }
-  | { kind: "wellformed"; id: string }
-  | { kind: "malformed"; candidate: string | null };
+  | { kind: "none" }
+  | { kind: "id" | "repair"; lookup: string; form: string };
 
-/** Look up a batch of already-coerced items against a source's remote resolver. */
+function planFor(spec: SourceSpec, item: string): Plan {
+  const trimmed = trim(item);
+  const canonical = canonicalForm(spec, trimmed);
+  if (trimmed === item && canonical !== null) {
+    return { kind: "id", lookup: baseId(spec, canonical), form: canonical };
+  }
+  const candidate = canonical ?? suggest(spec, trimmed);
+  if (candidate === null) return { kind: "none" };
+  return { kind: "repair", lookup: baseId(spec, candidate), form: candidate };
+}
+
+/**
+ * Concurrent remote lookups, from BIOBOUNCER_REMOTE_WORKERS (default 1, the same
+ * default as Python). One means sequential, which keeps the conformance corpus
+ * deterministic. A value that is not a whole number counts as 1.
+ */
+export function remoteWorkers(): number {
+  const raw = env("BIOBOUNCER_REMOTE_WORKERS");
+  if (!raw || !/^\s*[+-]?[0-9]+\s*$/.test(raw)) return 1;
+  return Math.max(1, Number.parseInt(raw.trim(), 10));
+}
+
+/**
+ * Resolve each id. Sequential by default; with BIOBOUNCER_REMOTE_WORKERS above
+ * one, up to that many lookups are in flight at once. Per-host spacing still
+ * applies through the default transport. Each id writes its own cache file, and
+ * the result is keyed by id, so concurrency never changes a verdict. When a
+ * lookup throws, no new lookup starts, the ones in flight finish, and the first
+ * error is thrown.
+ */
+async function resolveIds(
+  ids: string[],
+  lookup: (id: string) => Promise<Lookup>,
+): Promise<Map<string, Lookup>> {
+  const resolved = new Map<string, Lookup>();
+  const workers = Math.min(remoteWorkers(), ids.length);
+  if (workers <= 1) {
+    for (const id of ids) resolved.set(id, await lookup(id));
+    return resolved;
+  }
+  const state: { next: number; failure: { error: unknown } | null } = {
+    next: 0,
+    failure: null,
+  };
+  const work = async (): Promise<void> => {
+    while (state.failure === null && state.next < ids.length) {
+      const id = ids[state.next++] as string;
+      try {
+        resolved.set(id, await lookup(id));
+      } catch (e) {
+        state.failure ??= { error: e };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: workers }, work));
+  if (state.failure !== null) throw state.failure.error;
+  return resolved;
+}
+
+/**
+ * Look up a batch of already-coerced items against a source's remote resolver.
+ *
+ * A well-formed input is looked up by its base id; one that exists is valid with
+ * its normalized form, and one that exists but is retired is invalid with its
+ * successor as the suggestion. An input with surrounding whitespace, or one that
+ * fails the pattern, is invalid; its format repair (the trimmed value, or the
+ * case, padding, or CURIE fix) is looked up, and when the repair exists it is the
+ * suggestion (kind "format"), or when it is retired its successor is. A repair
+ * whose lookup fails stays invalid with no suggestion. `species` is a canonical
+ * name, or null.
+ */
 export async function remoteVerdicts(
   spec: SourceSpec,
   items: Array<string | null>,
-  species: string | number | null,
+  species: string | null,
   onError: "raise" | "indeterminate",
   refresh = false,
 ): Promise<RemoteVerdict[]> {
@@ -940,78 +1059,59 @@ export async function remoteVerdicts(
   const plans: Plan[] = [];
   const need = new Set<string>();
   for (const item of items) {
-    if (item === null) {
-      plans.push({ kind: "missing" });
-    } else if (matches(spec.pattern, item)) {
-      plans.push({ kind: "wellformed", id: item });
-      need.add(item);
-    } else {
-      const candidate = suggest(spec, item);
-      plans.push({ kind: "malformed", candidate });
-      if (candidate !== null) need.add(candidate);
-    }
+    const plan: Plan = item === null ? { kind: "missing" } : planFor(spec, item);
+    plans.push(plan);
+    if (plan.kind === "id" || plan.kind === "repair") need.add(plan.lookup);
   }
 
-  const resolved = new Map<string, Lookup>();
-  for (const id of [...need].sort()) {
-    resolved.set(id, await remoteLookup(resolver, spec, id, species, onError, refresh));
-  }
+  const resolved = await resolveIds([...need].sort(), (id) =>
+    remoteLookup(resolver, spec, id, species, onError, refresh),
+  );
+
+  const kindOf = (lookup: string, successor: string): SuggestionKind =>
+    resolver.successorKind ? resolver.successorKind(lookup, successor) : REPLACED;
 
   return plans.map((plan): RemoteVerdict => {
-    if (plan.kind === "missing") {
-      return {
-        valid: null,
-        normalized: null,
-        suggestion: null,
-        error: null,
-        fetchedAt: null,
-      };
-    }
-    if (plan.kind === "wellformed") {
-      const r = resolved.get(plan.id);
-      const fetchedAt = r?.fetchedAt ?? null;
-      if (r && r.error !== null)
-        return {
-          valid: null,
-          normalized: null,
-          suggestion: null,
-          error: r.error,
-          fetchedAt,
-        };
-      if (r?.valid)
-        return {
-          valid: true,
-          normalized: plan.id,
-          suggestion: null,
-          error: null,
-          fetchedAt,
-        };
-      return {
-        valid: false,
-        normalized: null,
-        suggestion: r?.successor ?? null,
-        error: null,
-        fetchedAt,
-      };
-    }
-    // malformed: a suggestion candidate only surfaces if it exists remotely.
-    if (plan.candidate !== null) {
-      const r = resolved.get(plan.candidate);
-      if (r?.valid)
-        return {
-          valid: false,
-          normalized: null,
-          suggestion: plan.candidate,
-          error: null,
-          fetchedAt: r.fetchedAt,
-        };
-    }
-    return {
+    const out: RemoteVerdict = {
       valid: false,
       normalized: null,
       suggestion: null,
+      suggestionKind: null,
       error: null,
       fetchedAt: null,
     };
+    if (plan.kind === "missing") return { ...out, valid: null };
+    if (plan.kind === "none") return out;
+    const r = resolved.get(plan.lookup);
+    const fetchedAt = r?.fetchedAt ?? null;
+    const successor = r?.successor || null;
+    const successorKind = successor !== null ? kindOf(plan.lookup, successor) : null;
+    if (plan.kind === "id") {
+      // The id's own lookup could not be determined.
+      if (r && r.error !== null)
+        return { ...out, valid: null, error: r.error, fetchedAt };
+      if (r?.valid) return { ...out, valid: true, normalized: plan.form, fetchedAt };
+      return {
+        ...out,
+        suggestion: successor,
+        suggestionKind: successorKind,
+        fetchedAt,
+      };
+    }
+    // A malformed input is invalid regardless. Its repair is suggested when it
+    // exists, or its successor when the repair is retired; a failed lookup
+    // leaves it invalid with no suggestion.
+    if (r && r.error === null && r.valid) {
+      return { ...out, suggestion: plan.form, suggestionKind: FORMAT, fetchedAt };
+    }
+    if (r && r.error === null && successor !== null) {
+      return {
+        ...out,
+        suggestion: successor,
+        suggestionKind: successorKind,
+        fetchedAt,
+      };
+    }
+    return { ...out, fetchedAt };
   });
 }

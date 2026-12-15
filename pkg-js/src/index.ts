@@ -23,13 +23,22 @@ export { cacheDir, snapshots } from "./cache";
 export type { CheckOptions, IdInput, IdValue } from "./core";
 export { checkId, checkIdAsync, isValidId, isValidIdAsync } from "./core";
 export * from "./errors";
+export type { PullOptions } from "./pull";
+export { pull } from "./pull";
 export type { SourceInfo, SourceSpec, SpeciesEntry } from "./registry";
 export { sourceInfo, sources } from "./registry";
 export type { RemoteResponse, RemoteTransport } from "./remote";
 export { resetRemoteTransport, setRemoteTransport } from "./remote";
-export type { ReportRow, ReportSummary } from "./report";
+export type { RepairOptions, ReportRow, ReportSummary } from "./report";
 export { Report, report, reportAsync } from "./report";
-export type { Mode, Payload, Result, ResultDict, Summary } from "./schema";
+export type {
+  Mode,
+  Payload,
+  Result,
+  ResultDict,
+  SuggestionKind,
+  Summary,
+} from "./schema";
 export {
   payload,
   RESULT_FIELDS,

@@ -1,8 +1,47 @@
 // Pattern mode: offline, deterministic checks against a source regex. Mirrors
 // pkg-py/src/biobouncer/_pattern.py. The regexes use ASCII classes so R
 // (PCRE), Python (re), and JavaScript (RegExp) agree element for element.
+//
+// Every check gives a verdict with a suggestion kind that says where the
+// suggestion came from: "format" for the same id written differently,
+// "replaced" for a retired id and its successor, "alias" for an alias of one
+// approved symbol, and "nearest" for an edit-distance guess. Pattern mode only
+// makes "format" suggestions.
 
 import type { SourceSpec } from "./registry";
+
+/**
+ * Where a suggestion came from. `format`: the same id written differently
+ * (case, zero padding, prefix spelling, surrounding whitespace, an underscore or
+ * IRI form). `replaced`: the successor of a retired, merged, obsolete, or
+ * secondary id. `alias`: the approved symbol for an alias. `nearest`: an
+ * edit-distance guess, which `Report.repair()` applies only with `fuzzy: true`.
+ */
+export type SuggestionKind = "format" | "replaced" | "alias" | "nearest";
+
+export const FORMAT: SuggestionKind = "format";
+export const REPLACED: SuggestionKind = "replaced";
+export const ALIAS: SuggestionKind = "alias";
+export const NEAREST: SuggestionKind = "nearest";
+
+/** One verdict: the shape every mode returns for a single input. */
+export interface Verdict {
+  valid: boolean;
+  normalized: string | null;
+  suggestion: string | null;
+  suggestionKind: SuggestionKind | null;
+}
+
+/** An invalid verdict, with a suggestion and its kind or with neither. */
+export function invalid(
+  suggestion: string | null = null,
+  kind: SuggestionKind | null = null,
+): Verdict {
+  if (suggestion === null || suggestion === "") {
+    return { valid: false, normalized: null, suggestion: null, suggestionKind: null };
+  }
+  return { valid: false, normalized: null, suggestion, suggestionKind: kind };
+}
 
 const compiled = new Map<string, RegExp>();
 
@@ -19,6 +58,93 @@ export function matches(pattern: string, s: string): boolean {
   return re.test(s);
 }
 
+// Leading and trailing whitespace that makes an input invalid: the Unicode
+// White_Space characters plus U+FEFF (a byte order mark). R and Python strip the
+// same set, so an input trims to the same value in every language. U+200B (zero
+// width space) is not in the set.
+const WHITESPACE = new Set(
+  "\t\n\v\f\r \x85\xa0\u1680" +
+    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a" +
+    "\u2028\u2029\u202f\u205f\u3000\ufeff",
+);
+
+/** `s` without leading or trailing whitespace (the set above). Inner whitespace stays. */
+export function trim(s: string): string {
+  let start = 0;
+  let end = s.length;
+  // Every character in the set is one UTF-16 code unit, so indexing is safe.
+  while (start < end && WHITESPACE.has(s.charAt(start))) start++;
+  while (end > start && WHITESPACE.has(s.charAt(end - 1))) end--;
+  return start === 0 && end === s.length ? s : s.slice(start, end);
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const residueTokens = new Map<Record<string, string>, RegExp>();
+
+/** One regex over the residue codes, longest first, so "Ter" wins over "T". */
+function residueTokenRegExp(codes: Record<string, string>): RegExp {
+  let re = residueTokens.get(codes);
+  if (re === undefined) {
+    const keys = Object.keys(codes).sort((a, b) =>
+      a.length !== b.length ? b.length - a.length : a < b ? -1 : a > b ? 1 : 0,
+    );
+    re = new RegExp(keys.map(escapeRegExp).join("|"), "g");
+    residueTokens.set(codes, re);
+  }
+  return re;
+}
+
+/**
+ * The three-letter form of a one-letter HGVS protein description. `s` matches
+ * the block's one-letter pattern. The reference part, up to the first colon, is
+ * kept as written. In the description after `p.`, each residue token is replaced
+ * through the block's `codes` table; digits, `_`, brackets, and the lowercase
+ * keywords (`del`, `dup`, `ins`, `delins`, `fs`) are left alone.
+ */
+export function threeLetter(
+  block: NonNullable<SourceSpec["protein_one_letter"]>,
+  s: string,
+): string {
+  const [ref, , desc] = partitionFirst(s, ":");
+  const body = desc.slice("p.".length);
+  const codes = block.codes;
+  return `${ref}:p.${body.replace(residueTokenRegExp(codes), (m) => codes[m] ?? m)}`;
+}
+
+/**
+ * The normalized form of `s` when it is a valid shape, else null. An input that
+ * matches the source pattern is its own normalized form. An HGVS protein
+ * description in one-letter codes normalizes to the three-letter form.
+ */
+export function canonicalForm(spec: SourceSpec, s: string): string | null {
+  if (matches(spec.pattern, s)) return s;
+  const block = spec.protein_one_letter;
+  if (block && matches(block.pattern, s)) return threeLetter(block, s);
+  return null;
+}
+
+const baseIdRules = new Map<string, RegExp>();
+
+/**
+ * The id that cache and remote modes look up for a well-formed `ident`. A source
+ * with a `base_id.strip` rule drops the first match of that regex, so a
+ * versioned Ensembl id or a UniProt isoform looks up its base record. Any other
+ * id is its own base.
+ */
+export function baseId(spec: SourceSpec, ident: string): string {
+  const rule = spec.base_id?.strip;
+  if (!rule) return ident;
+  let re = baseIdRules.get(rule);
+  if (re === undefined) {
+    re = new RegExp(rule);
+    baseIdRules.set(rule, re);
+  }
+  return ident.replace(re, "");
+}
+
 const DIGITS = /^[0-9]+$/;
 
 /** Split on the first occurrence of `sep`: [head, found, tail]. */
@@ -28,25 +154,84 @@ export function partitionFirst(s: string, sep: string): [string, boolean, string
   return [s.slice(0, i), true, s.slice(i + sep.length)];
 }
 
-/** A repair for `s`, or null: a wrong-case or unpadded form that maps to a valid id. */
+/**
+ * `s` with a listed IRI base removed, and whether one was removed. A base
+ * matches in http or https, whichever scheme the spec writes, and only when
+ * something follows it.
+ */
+function stripIri(bases: readonly string[], s: string): [string, boolean] {
+  for (const base of bases) {
+    const i = base.indexOf("://");
+    const tail = i < 0 ? base : base.slice(i + 3);
+    for (const scheme of ["http://", "https://"]) {
+      const full = scheme + tail;
+      if (s.length > full.length && s.startsWith(full)) {
+        return [s.slice(full.length), true];
+      }
+    }
+  }
+  return [s, false];
+}
+
+/** The index of the first `:` or `_` in `s`, or -1 when there is none. */
+function firstSeparator(s: string): number {
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charAt(i);
+    if (ch === ":" || ch === "_") return i;
+  }
+  return -1;
+}
+
+/**
+ * The canonical CURIE for another spelling of the same id, or null. Accepted
+ * spellings: a prefix in any case, the prefix or one of `alt_prefixes` followed
+ * by `:` or `_`, an IRI under one of `iri_bases` with a `PREFIX_LOCAL` or
+ * `PREFIX:LOCAL` tail, and (outside an IRI) a bare local id. A digit-only local
+ * id is zero-padded to `pad_to`. The local id is tried as written, then upper
+ * case, then lower case, and the first candidate that matches the pattern wins.
+ */
+function curieSuggest(
+  spec: SourceSpec,
+  curie: NonNullable<SourceSpec["curie"]>,
+  s: string,
+): string | null {
+  const prefix = curie.prefix;
+  const heads = new Set(
+    [prefix, ...(curie.alt_prefixes ?? [])].map((p) => p.toLowerCase()),
+  );
+  const [rest, fromIri] = stripIri(curie.iri_bases ?? [], s);
+  const cut = firstSeparator(rest);
+  let head: string;
+  let local: string;
+  if (cut < 0) {
+    if (fromIri) return null;
+    head = prefix;
+    local = rest;
+  } else {
+    head = rest.slice(0, cut);
+    local = rest.slice(cut + 1);
+  }
+  if (!heads.has(head.toLowerCase())) return null;
+  const padTo = curie.pad_to;
+  if (padTo && DIGITS.test(local)) {
+    local = local.padStart(padTo, "0");
+  }
+  for (const form of [local, local.toUpperCase(), local.toLowerCase()]) {
+    const candidate = `${prefix}:${form}`;
+    if (candidate !== s && matches(spec.pattern, candidate)) return candidate;
+  }
+  return null;
+}
+
+/**
+ * A format repair for an input that does not match the pattern, or null. A
+ * source with a `curie` block repairs through it; otherwise a `normalize` block
+ * folds the case. The candidate always matches the pattern. Surrounding
+ * whitespace is handled by the callers, which trim first.
+ */
 export function suggest(spec: SourceSpec, s: string): string | null {
   const curie = spec.curie;
-  if (curie) {
-    const prefix = curie.prefix;
-    const padTo = curie.pad_to;
-    let [head, sep, local] = partitionFirst(s, ":");
-    if (!sep) {
-      head = prefix;
-      local = s;
-    }
-    if (head.toUpperCase() !== prefix.toUpperCase()) return null;
-    if (padTo && DIGITS.test(local)) {
-      local = local.padStart(padTo, "0");
-    }
-    const candidate = `${prefix}:${local}`;
-    if (candidate !== s && matches(spec.pattern, candidate)) return candidate;
-    return null;
-  }
+  if (curie) return curieSuggest(spec, curie, s);
 
   const norm = spec.normalize;
   if (norm && (norm.case === "upper" || norm.case === "lower")) {
@@ -67,66 +252,77 @@ export function suggest(spec: SourceSpec, s: string): string | null {
 // [A-Z]* plus the single [EFGPT] yields "" for ENSG... and "MUS" for ENSMUSG...
 const ENSEMBL_ID = /^ENS([A-Z]*)[EFGPT][0-9]{11}$/;
 
+/** The species code between ENS and the feature letter of a base id, or null. */
 function ensemblIdPrefix(ident: string): string | null {
   const m = ENSEMBL_ID.exec(ident);
   if (m === null) return null;
   return m[1] ?? "";
 }
 
-function ensemblSpeciesPrefix(
-  block: NonNullable<SourceSpec["species"]>,
-  species: string | number,
-): string | null {
-  for (const entry of block.map) {
-    // Name match stringifies both sides; taxon match fires only for a numeric
-    // species, so 9606 matches taxon 9606 but "9606" does not.
-    if (
-      String(entry.name) === String(species) ||
-      (typeof species === "number" && entry.taxon === species)
-    ) {
-      return entry.prefix ?? null;
-    }
+/** The species map entry for a canonical species name, or null. */
+export function speciesEntry(
+  spec: SourceSpec,
+  species: string | null,
+): NonNullable<SourceSpec["species"]>["map"][number] | null {
+  if (species === null || !spec.species) return null;
+  for (const entry of spec.species.map) {
+    if (entry.name === species) return entry;
   }
   return null;
 }
 
+/**
+ * Whether `ident` is consistent with the requested `species`, a canonical name
+ * from the species map (or null for no species). Only the `ensembl_prefix`
+ * scheme is read from the id itself, and it reads the base id, so a versioned id
+ * is checked like its base. A non-Ensembl-shaped id passes; the pattern decides
+ * shape.
+ */
 export function speciesOk(
   spec: SourceSpec,
   ident: string,
-  species: string | number | null,
+  species: string | null,
 ): boolean {
-  if (species === null) return true;
-  const block = spec.species;
-  if (!block) return true;
-  if (block.scheme !== "ensembl_prefix") return true;
-  const expected = ensemblSpeciesPrefix(block, species);
-  if (expected === null) return true;
-  const idPrefix = ensemblIdPrefix(ident);
+  const entry = speciesEntry(spec, species);
+  if (entry === null) return true;
+  if (spec.species?.scheme !== "ensembl_prefix") return true;
+  const idPrefix = ensemblIdPrefix(baseId(spec, ident));
   if (idPrefix === null) return true;
-  return idPrefix === expected;
+  return idPrefix === (entry.prefix ?? null);
 }
 
-export interface PatternVerdict {
-  valid: boolean;
-  normalized: string | null;
-  suggestion: string | null;
-}
-
-/** Return the pattern-mode verdict for a single input. */
+/**
+ * The pattern-mode verdict for one input. An input with leading or trailing
+ * whitespace is invalid. Its suggestion is the trimmed value's normalized form
+ * when that is valid, or the trimmed value's own repair, and its kind is
+ * "format".
+ */
 export function checkOne(
   spec: SourceSpec,
   s: string,
-  species: string | number | null = null,
-): PatternVerdict {
-  if (matches(spec.pattern, s)) {
-    if (speciesOk(spec, s, species)) {
-      return { valid: true, normalized: s, suggestion: null };
+  species: string | null = null,
+): Verdict {
+  const trimmed = trim(s);
+  if (trimmed !== s) {
+    const inner = checkOne(spec, trimmed, species);
+    if (inner.valid) return invalid(inner.normalized, FORMAT);
+    return invalid(inner.suggestion, FORMAT);
+  }
+  const canonical = canonicalForm(spec, s);
+  if (canonical !== null) {
+    if (speciesOk(spec, canonical, species)) {
+      return {
+        valid: true,
+        normalized: canonical,
+        suggestion: null,
+        suggestionKind: null,
+      };
     }
-    return { valid: false, normalized: null, suggestion: null };
+    return invalid();
   }
   const candidate = suggest(spec, s);
   if (candidate !== null && speciesOk(spec, candidate, species)) {
-    return { valid: false, normalized: null, suggestion: candidate };
+    return invalid(candidate, FORMAT);
   }
-  return { valid: false, normalized: null, suggestion: null };
+  return invalid();
 }

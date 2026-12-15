@@ -1,8 +1,14 @@
 // Validate and report on a whole column. Mirrors pkg-py/src/biobouncer/report.py.
 // report() classifies the column; Report.repair() substitutes the fixable values.
 
-import { type CheckOptions, checkId, checkIdAsync, type IdValue } from "./core";
-import { type Result, type Summary, summarize } from "./schema";
+import { type CheckOptions, checkAsync, checkSync, type IdValue } from "./core";
+import {
+  isRepairable,
+  type Result,
+  type SuggestionKind,
+  type Summary,
+  summarize,
+} from "./schema";
 
 export type ReportSummary = Summary;
 
@@ -12,9 +18,24 @@ export interface ReportRow {
   valid: boolean | null;
   normalized: string | null;
   suggestion: string | null;
+  suggestionKind: SuggestionKind | null;
   error: string | null;
 }
 
+/** Options for {@link Report.repair}. */
+export interface RepairOptions {
+  /**
+   * Also apply "nearest" suggestions, the edit-distance guesses. Off by default,
+   * so a guess such as BRCA3 to BRCA1 never changes data unless asked for.
+   */
+  fuzzy?: boolean;
+}
+
+/**
+ * The outcome of checking a whole column. `how` is the mode that answered:
+ * "pattern", "cache", or "remote". A report run in existence mode records the
+ * mode existence mode used.
+ */
 export class Report {
   readonly results: Result[];
   readonly sourceDb: string;
@@ -34,22 +55,29 @@ export class Report {
     return summarize(this.results);
   }
 
-  /** The per-row table (input, valid, normalized, suggestion, error). */
+  /** The per-row table (input, valid, normalized, suggestion, suggestionKind, error). */
   toRows(): ReportRow[] {
     return this.results.map((r) => ({
       input: r.input,
       valid: r.valid,
       normalized: r.normalized,
       suggestion: r.suggestion,
+      suggestionKind: r.suggestionKind,
       error: r.error,
     }));
   }
 
-  /** The column with every fixable cell replaced by its suggestion. */
-  repair(): Array<string | null> {
-    return this.results.map((r) =>
-      r.valid === false && r.suggestion !== null ? r.suggestion : r.input,
-    );
+  /**
+   * The column with every fixable value substituted. An invalid value is
+   * replaced by its suggestion when the suggestion kind is "format", "replaced",
+   * or "alias". A "nearest" suggestion is an edit-distance guess, so it is
+   * applied only with `{ fuzzy: true }`. Valid values, invalid values with no
+   * suggestion, and missing values stay as they were, so the result has the
+   * input's length and order.
+   */
+  repair(opts: RepairOptions = {}): Array<string | null> {
+    const fuzzy = opts.fuzzy ?? false;
+    return this.results.map((r) => (isRepairable(r, fuzzy) ? r.suggestion : r.input));
   }
 
   toString(): string {
@@ -67,8 +95,8 @@ export function report(
   sourceDb: string,
   opts: CheckOptions = {},
 ): Report {
-  const results = checkId(column, sourceDb, opts);
-  return new Report(results, sourceDb, opts.how ?? "pattern");
+  const { results, mode } = checkSync(column, sourceDb, opts);
+  return new Report(results, sourceDb, mode);
 }
 
 /** Validate a column (an array) and return a Report, in any mode including remote. */
@@ -77,6 +105,6 @@ export async function reportAsync(
   sourceDb: string,
   opts: CheckOptions = {},
 ): Promise<Report> {
-  const results = await checkIdAsync(column, sourceDb, opts);
-  return new Report(results, sourceDb, opts.how ?? "pattern");
+  const { results, mode } = await checkAsync(column, sourceDb, opts);
+  return new Report(results, sourceDb, mode);
 }

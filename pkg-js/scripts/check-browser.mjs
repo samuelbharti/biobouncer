@@ -39,6 +39,7 @@ const {
   checkId,
   checkIdAsync,
   snapshots,
+  pull,
   setRemoteTransport,
   resetRemoteTransport,
 } = await import(ESM);
@@ -72,6 +73,16 @@ try {
 } catch (e) {
   if (e?.code !== "missing_dependency") {
     problems.push(`cache mode with no version threw the wrong error: ${e?.code}`);
+  }
+}
+
+// pull() writes to disk, so the browser bundle refuses it.
+try {
+  await pull("mondo", { quiet: true });
+  problems.push("pull() should throw without a filesystem");
+} catch (e) {
+  if (e?.code !== "missing_dependency") {
+    problems.push(`pull() threw the wrong error in the browser: ${e?.code}`);
   }
 }
 

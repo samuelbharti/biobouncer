@@ -7,17 +7,23 @@ import { checkId } from "./core";
 import { InvalidModeError } from "./errors";
 import { partitionFirst } from "./pattern";
 import { getSource, type SourceSpec } from "./registry";
-import type { Mode, Result } from "./schema";
+import { isRepairable, type Mode, type Result, type SuggestionKind } from "./schema";
 
 /** How the checker classifies a synthesized value. */
 export type SynthCategory = "valid" | "repairable" | "invalid" | "missing";
 
+/**
+ * One synthesized value with its category and the verdict the checker gave it.
+ * A "repairable" row is one `Report.repair()` fixes by default, so a value whose
+ * only suggestion is an edit-distance guess (kind "nearest") is "invalid".
+ */
 export interface SynthRow {
   input: string | null;
   category: SynthCategory;
   valid: boolean | null;
   normalized: string | null;
   suggestion: string | null;
+  suggestionKind: SuggestionKind | null;
 }
 
 type Category = SynthCategory;
@@ -101,7 +107,7 @@ function wellformedAbsent(spec: SourceSpec): string | null {
 function categorize(r: Result): Category {
   if (r.valid === true) return "valid";
   if (r.valid === null) return "missing";
-  if (r.suggestion !== null) return "repairable";
+  if (isRepairable(r)) return "repairable";
   return "invalid";
 }
 
@@ -120,6 +126,7 @@ function labelRow(
     valid: r.valid,
     normalized: r.normalized,
     suggestion: r.suggestion,
+    suggestionKind: r.suggestionKind,
   };
 }
 

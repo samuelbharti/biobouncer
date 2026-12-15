@@ -6,6 +6,9 @@
 // shared/schema/result.json, as they do in R and Python.
 
 import schema from "./_data/schema/result.json";
+import type { SuggestionKind } from "./pattern";
+
+export type { SuggestionKind } from "./pattern";
 
 /** A checking mode passed as `how`. */
 export type Mode = "pattern" | "cache" | "remote" | "existence";
@@ -19,20 +22,40 @@ export const RESULT_FIELDS: readonly string[] = schema.result_fields;
 /** Serialized summary field names, in schema order. */
 export const SUMMARY_FIELDS: readonly string[] = schema.summary_fields;
 
-/** One verdict for one input. camelCase in memory; see RESULT_FIELDS for the wire form. */
+/**
+ * One verdict for one input. camelCase in memory; see RESULT_FIELDS for the wire
+ * form.
+ *
+ * - `normalized` is the canonical form when valid. It keeps the form given,
+ *   except that a one-letter HGVS protein description is given in three-letter
+ *   codes.
+ * - `suggestionKind` says where `suggestion` came from, and is null exactly when
+ *   `suggestion` is null. See {@link SuggestionKind}.
+ * - `species` is the canonical species name from the source's species map, or
+ *   null when no species was given or the source does not check species.
+ * - `how` is the mode that answered: "pattern", "cache", or "remote". Existence
+ *   mode reports the mode it used, never "existence".
+ * - `error` says why the value could not be checked (an indeterminate verdict),
+ *   else null.
+ */
 export interface Result {
   input: string | null;
   valid: boolean | null;
   normalized: string | null;
   suggestion: string | null;
+  suggestionKind: SuggestionKind | null;
   sourceDb: string;
   version: string | null;
-  species: string | number | null;
+  species: string | null;
   how: Mode;
   error: string | null;
 }
 
-/** Counts over a set of results. invalid includes repairables; repairable is a subset. */
+/**
+ * Counts over a set of results. `invalid` includes the repairable ones;
+ * `repairable` is the subset whose suggestion `Report.repair()` applies by
+ * default, so an edit-distance (`nearest`) suggestion is not counted.
+ */
 export interface Summary {
   total: number;
   valid: number;
@@ -40,6 +63,43 @@ export interface Summary {
   repairable: number;
   missing: number;
   indeterminate: number;
+}
+
+/**
+ * Whether `Report.repair()` replaces this result's input: an invalid result with
+ * a suggestion, except that a "nearest" (edit-distance) suggestion needs
+ * `fuzzy`.
+ */
+export function isRepairable(result: Result, fuzzy = false): boolean {
+  if (result.valid !== false || result.suggestion === null) return false;
+  return fuzzy || result.suggestionKind !== "nearest";
+}
+
+/**
+ * The adapter message for a result that does not pass, or null if it passes.
+ * An invalid id reads `'MLL' is not a valid hgnc id; did you mean KMT2A?`,
+ * without the second clause when there is no suggestion. An id whose remote
+ * check could not complete reads `'X' could not be checked against <source>:
+ * <reason>`. R and Python build the same text.
+ */
+export function failureMessage(result: Result): string | null {
+  if (result.valid === false) {
+    let message = `'${result.input}' is not a valid ${result.sourceDb} id`;
+    if (result.suggestion !== null) message += `; did you mean ${result.suggestion}?`;
+    return message;
+  }
+  if (result.valid === null && result.error !== null) {
+    return `'${result.input}' could not be checked against ${result.sourceDb}: ${result.error}`;
+  }
+  return null;
+}
+
+/**
+ * Whether an adapter lets this value through: valid, or missing. An invalid
+ * value fails, and so does an id whose remote check could not complete.
+ */
+export function passes(result: Result): boolean {
+  return result.valid === true || (result.valid === null && result.error === null);
 }
 
 /** Summarize results with the same semantics as the R and Python packages. */
@@ -54,7 +114,7 @@ export function summarize(results: Result[]): Summary {
       valid++;
     } else if (r.valid === false) {
       invalid++;
-      if (r.suggestion !== null) repairable++;
+      if (isRepairable(r)) repairable++;
     } else if (r.error !== null) {
       indeterminate++;
     } else {
@@ -70,9 +130,10 @@ export type ResultDict = {
   valid: boolean | null;
   normalized: string | null;
   suggestion: string | null;
+  suggestion_kind: SuggestionKind | null;
   source_db: string;
   version: string | null;
-  species: string | number | null;
+  species: string | null;
   how: Mode;
   error: string | null;
 };
@@ -89,6 +150,7 @@ const WIRE_TO_MEMORY: Record<string, keyof Result> = {
   valid: "valid",
   normalized: "normalized",
   suggestion: "suggestion",
+  suggestion_kind: "suggestionKind",
   source_db: "sourceDb",
   version: "version",
   species: "species",
