@@ -82,9 +82,13 @@ def is_id(
 
     When values fail, the check's error message names each distinct one, as a
     sentence, with its suggestion when there is one: ``'MLL' is not a valid hgnc
-    id; did you mean KMT2A?``. Pass ``error`` to use a fixed message instead. Any extra
-    keyword arguments are passed through to ``pandera.Check`` (for example
+    id; did you mean KMT2A?``. Pass ``error`` to use a fixed message instead. Any
+    extra keyword arguments are passed through to ``pandera.Check`` (for example
     ``name`` or ``raise_warning``).
+
+    Give each column its own check. A check object shared by two columns keeps
+    one message, so a lazy error summary shows the last column's message for
+    both.
     """
     fixed_error = "error" in kwargs
 

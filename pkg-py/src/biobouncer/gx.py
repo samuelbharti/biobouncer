@@ -21,9 +21,11 @@ Example:
     ... ).success
     True
 
-``version`` is not exposed as an expectation argument because it collides with a
-reserved Great Expectations field. Pin a version by validating a snapshot with
-the core API before handing the frame to Great Expectations.
+``version`` is not an expectation argument, because Great Expectations reserves
+that field name. With ``how="cache"``, the expectation reads the source's pinned
+default snapshot, else the newest snapshot pulled with :func:`biobouncer.pull`,
+so run ``pull()`` first for a source that has neither. The bundled ``sample``
+snapshots are reachable only through the core API.
 """
 
 from __future__ import annotations
@@ -83,7 +85,8 @@ class ExpectColumnValuesToBeValidId(ColumnMapExpectation):
     :func:`biobouncer.check_id`, and the usual Great Expectations ``mostly``
     tolerance, a fraction in [0, 1]. Under ``on_error="indeterminate"`` an id
     whose remote check could not complete counts as unexpected, so an unchecked
-    value never passes.
+    value never passes. Cache mode reads the pinned default or the newest pulled
+    snapshot, as described in the module docstring.
     """
 
     map_metric = "column_values.biobouncer_valid"
