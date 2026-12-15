@@ -19,8 +19,8 @@
 > **Python**, and **JavaScript**.
 
 <p align="center">
-  <img src="docs-hub/assets/overview.svg" width="820"
-       alt="biobouncer takes a messy column of biological identifiers, checks each through one gate with four modes (pattern, cache, remote, existence), and returns one label (valid, repairable, invalid, or missing) that is the same in R, Python, and JavaScript." />
+  <img src="docs-hub/assets/overview.png" width="820"
+       alt="A column of gene symbols is checked against HGNC, with one result per value, and then repaired: tp53 becomes TP53, MLL becomes KMT2A, and the other values are kept. The same call works in R, Python, and JavaScript." />
 </p>
 
 

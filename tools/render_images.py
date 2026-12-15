@@ -1,4 +1,5 @@
-"""Render the README header, the landing page scene, and the social card to PNG.
+"""Render the README header and overview, the landing page scene, and the social
+card to PNG.
 
 The sources are SVG files in docs-hub/assets/. They name the brand web fonts
 (Bricolage Grotesque, Source Sans 3, JetBrains Mono), which an SVG shown through
@@ -10,10 +11,10 @@ Run it from the repo root after editing an SVG:
 
     python tools/render_images.py
 
-The header and the scene render at twice their size, for sharp text on high
-density screens. The social card renders at 1200 x 630, the size the landing
-page and the package sites declare for it, and is copied to the R and Python
-sites as well. When Pillow is installed, each PNG is reduced to a 256 colour
+The header, the overview, and the scene render at twice their size, for sharp
+text on high density screens. The social card renders at 1200 x 630, the size
+the landing page and the package sites declare for it, and is copied to the R
+and Python sites as well. When Pillow is installed, each PNG is reduced to a 256 colour
 palette, which cuts the files to about a tenth of their size.
 """
 
@@ -32,6 +33,7 @@ ASSETS = ROOT / "docs-hub" / "assets"
 # (source, output, width, height, scale, extra copies of the output)
 IMAGES = [
     ("header.svg", "header.png", 1280, 400, 2, []),
+    ("overview.svg", "overview.png", 1200, 620, 2, []),
     ("hero-scene.svg", "hero-scene.png", 684, 400, 2, []),
     (
         "social-card.svg",
