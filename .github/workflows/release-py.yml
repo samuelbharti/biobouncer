@@ -38,8 +38,12 @@ jobs:
       # The R and Python packages share one version. Check it before building,
       # while a mismatch is still free to fix: PyPI refuses to replace a version
       # once uploaded, so a wrong number here can only be abandoned.
+      # The tag reaches the script through an environment variable, so a tag
+      # name is never pasted into the shell command itself.
       - name: Check the versions agree with the tag
-        run: python tools/check_versions.py ${{ github.event.release.tag_name || inputs.tag }}
+        run: python tools/check_versions.py "$RELEASE_TAG"
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
 
       - name: Build the sdist and the wheel
         run: uv build --out-dir dist

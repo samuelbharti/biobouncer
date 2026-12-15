@@ -102,7 +102,9 @@ _rate_last_call: dict[str, float] = {}
 
 
 def _min_interval_for(host: str) -> float:
-    if host.endswith("ncbi.nlm.nih.gov"):
+    # Match the NCBI domain and its subdomains only, so a host such as
+    # "notncbi.nlm.nih.gov" is not throttled as NCBI.
+    if host == "ncbi.nlm.nih.gov" or host.endswith(".ncbi.nlm.nih.gov"):
         return 0.1 if os.environ.get("NCBI_API_KEY") else 1.0 / 3.0
     return 0.0
 
