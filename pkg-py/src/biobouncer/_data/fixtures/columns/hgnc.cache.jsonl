@@ -1,5 +1,5 @@
-{"input": "BRCA2", "source_db": "hgnc", "how": "cache", "version": "sample", "category": "valid", "expect": {"valid": true, "normalized": "BRCA2", "suggestion": null, "suggestion_kind": null}}
-{"input": "CARS", "source_db": "hgnc", "how": "cache", "version": "sample", "category": "repairable", "expect": {"valid": false, "normalized": null, "suggestion": "CARS1", "suggestion_kind": "replaced"}}
-{"input": "TP9000053", "source_db": "hgnc", "how": "cache", "version": "sample", "category": "invalid", "expect": {"valid": false, "normalized": null, "suggestion": null, "suggestion_kind": null}}
-{"input": null, "source_db": "hgnc", "how": "cache", "version": "sample", "category": "missing", "expect": {"valid": null, "normalized": null, "suggestion": null, "suggestion_kind": null}}
-{"input": "C9orf72", "source_db": "hgnc", "how": "cache", "version": "sample", "category": "valid", "expect": {"valid": true, "normalized": "C9orf72", "suggestion": null, "suggestion_kind": null}}
+{"input": "BRCA2", "source_db": "hgnc", "how": "cache", "version": "sample", "category": "valid", "expect": {"valid": true, "normalized": "BRCA2", "suggestion": null, "suggestion_kind": null, "reason": null}}
+{"input": "CARS", "source_db": "hgnc", "how": "cache", "version": "sample", "category": "repairable", "expect": {"valid": false, "normalized": null, "suggestion": "CARS1", "suggestion_kind": "replaced", "reason": "not_current"}}
+{"input": "TP9000053", "source_db": "hgnc", "how": "cache", "version": "sample", "category": "invalid", "expect": {"valid": false, "normalized": null, "suggestion": null, "suggestion_kind": null, "reason": "not_found"}}
+{"input": null, "source_db": "hgnc", "how": "cache", "version": "sample", "category": "missing", "expect": {"valid": null, "normalized": null, "suggestion": null, "suggestion_kind": null, "reason": null}}
+{"input": "C9orf72", "source_db": "hgnc", "how": "cache", "version": "sample", "category": "valid", "expect": {"valid": true, "normalized": "C9orf72", "suggestion": null, "suggestion_kind": null, "reason": null}}

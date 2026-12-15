@@ -6,6 +6,26 @@
 # same id written differently, "replaced" for a retired id and its successor,
 # "alias" for an alias of one approved symbol, and "nearest" for an
 # edit-distance guess. Pattern mode only makes "format" suggestions.
+#
+# Every invalid verdict also carries a reason that says why it failed, and a
+# valid one has none. When several reasons apply, the first in .reasons wins:
+# "wrong_prefix" (a CURIE of another source), "malformed" (not the source's
+# shape, including surrounding whitespace and anything a "format" suggestion
+# fixes), "species_mismatch", "not_current" (retired, obsolete, merged,
+# secondary, withdrawn, or an alias), then "not_found". Pattern mode gives only
+# the first three.
+
+# The reason codes in precedence order: when several apply, the first wins.
+.reasons <- c(
+  "wrong_prefix",
+  "malformed",
+  "species_mismatch",
+  "not_current",
+  "not_found"
+)
+
+# The head of a CURIE: a letter, then letters, digits, dots, or hyphens.
+.curie_head <- "[A-Za-z][A-Za-z0-9.-]*"
 
 .full_pattern <- function(pattern) {
   paste0("\\A(?:", pattern, ")\\z")
@@ -158,6 +178,57 @@
   out
 }
 
+# Whether each element of s is a CURIE whose prefix belongs to another source.
+# Only a source with a curie block reads prefixes. Each element is a trimmed
+# input, not NA, that does not match the pattern. After one of iri_bases is
+# removed, the value splits at its first ":" (or, inside such an IRI, its first
+# ":" or "_", as an OBO PURL tail writes it). The part before is the prefix: a
+# letter, then letters, digits, dots, or hyphens. The part after is not empty
+# and does not start with "/", so an unlisted IRI such as http://example.org/x
+# is not read as the prefix "http". The input is a foreign CURIE when that
+# prefix is neither prefix nor one of alt_prefixes, ignoring case, and the part
+# after it does not start with one of them and a ":" or "_". So a namespace in
+# front of this source's own id, as in obo:MONDO_0005148, is not read as
+# another source.
+.foreign_prefix_many <- function(source, s) {
+  out <- rep(FALSE, length(s))
+  curie <- source$curie
+  if (is.null(curie) || !length(s)) {
+    return(out)
+  }
+  heads <- tolower(c(curie$prefix, unlist(curie$alt_prefixes)))
+  iri <- .strip_iri(unlist(curie$iri_bases), s)
+  rest <- iri$rest
+  cut <- as.integer(regexpr(":", rest, fixed = TRUE))
+  cut[iri$from_iri] <- as.integer(
+    regexpr("[:_]", rest[iri$from_iri], perl = TRUE)
+  )
+  open <- cut > 0L
+  head <- substr(rest[open], 1L, cut[open] - 1L)
+  local <- substring(rest[open], cut[open] + 1L)
+  inner <- as.integer(regexpr("[:_]", local, perl = TRUE))
+  own <- inner > 1L & tolower(substr(local, 1L, inner - 1L)) %in% heads
+  out[open] <- nzchar(local) &
+    !startsWith(local, "/") &
+    .matches(.curie_head, head) &
+    !(tolower(head) %in% heads) &
+    !own
+  out
+}
+
+# The reason for each element of s that is not a well-formed id as given (it
+# has surrounding whitespace or does not match the pattern). The reason is
+# "wrong_prefix" when the trimmed value is a CURIE of another source, else
+# "malformed". No element is NA.
+.malformed_reason <- function(source, s) {
+  trimmed <- .trim_id(s)
+  foreign <- is.na(.canonical_form(source, trimmed))
+  foreign[foreign] <- .foreign_prefix_many(source, trimmed[foreign])
+  out <- rep("malformed", length(s))
+  out[foreign] <- "wrong_prefix"
+  out
+}
+
 # A format repair for each element of x, or NA: another spelling of the id that
 # matches the pattern. A source with a curie block repairs through it; otherwise
 # a normalize block folds the case. An NA element stays NA. Surrounding
@@ -245,11 +316,12 @@
 
 # Verdicts for distinct values, applying the whitespace rule around a check.
 # core() takes values with no surrounding whitespace and returns list(valid,
-# normalized, suggestion, kind). A value with leading or trailing whitespace is
-# invalid: when its trimmed value is valid, the suggestion is that value's
-# normalized form, kind "format"; otherwise it keeps the trimmed value's own
-# suggestion and kind.
-.trim_verdicts <- function(uniq, core) {
+# normalized, suggestion, kind, reason). A value with leading or trailing
+# whitespace is invalid: when its trimmed value is valid, the suggestion is that
+# value's normalized form, kind "format"; otherwise it keeps the trimmed value's
+# own suggestion and kind. Its reason is "wrong_prefix" or "malformed" (see
+# .malformed_reason()), whatever the trimmed value's verdict.
+.trim_verdicts <- function(source, uniq, core) {
   trimmed <- .trim_id(uniq)
   padded <- trimmed != uniq
   probe <- unique(c(uniq[!padded], trimmed[padded]))
@@ -259,16 +331,19 @@
   normalized <- v$normalized[at]
   suggestion <- v$suggestion[at]
   kind <- v$kind[at]
+  reason <- v$reason[at]
   fixed <- padded & valid
   suggestion[fixed] <- normalized[fixed]
   kind[fixed] <- "format"
   valid[padded] <- FALSE
   normalized[padded] <- NA_character_
+  reason[padded] <- .malformed_reason(source, uniq[padded])
   list(
     valid = valid,
     normalized = normalized,
     suggestion = suggestion,
-    kind = kind
+    kind = kind,
+    reason = reason
   )
 }
 
@@ -280,7 +355,8 @@
     valid = rep(NA, n),
     normalized = rep(NA_character_, n),
     suggestion = rep(NA_character_, n),
-    kind = rep(NA_character_, n)
+    kind = rep(NA_character_, n),
+    reason = rep(NA_character_, n)
   )
   pos <- which(!is_na)
   slot <- match(x[pos], uniq)
@@ -292,8 +368,9 @@
 
 # Shape-only verdicts for values with no surrounding whitespace. A value that
 # matches the pattern (or the one-letter HGVS pattern) is valid unless its
-# species does not match. Any other value is invalid, with its format repair as
-# the suggestion when the repair matches the species.
+# species does not match, which makes it "species_mismatch". Any other value is
+# invalid, "wrong_prefix" or "malformed", with its format repair as the
+# suggestion when the repair matches the species.
 .pattern_core <- function(source, s, species) {
   canonical <- .canonical_form(source, s)
   wellformed <- !is.na(canonical)
@@ -303,11 +380,15 @@
   suggestion <- .suggest_many(source, ifelse(wellformed, NA_character_, s))
   suggestion[!.species_ok_many(source, suggestion, species)] <- NA_character_
   kind <- ifelse(is.na(suggestion), NA_character_, "format")
+  reason <- rep(NA_character_, length(s))
+  reason[wellformed & !valid] <- "species_mismatch"
+  reason[!wellformed] <- .malformed_reason(source, s[!wellformed])
   list(
     valid = valid,
     normalized = normalized,
     suggestion = suggestion,
-    kind = kind
+    kind = kind,
+    reason = reason
   )
 }
 
@@ -316,6 +397,8 @@
 # well-formed id whose species does not match is invalid.
 .pattern_verdicts <- function(source, x, is_na, species = NULL) {
   uniq <- unique(x[!is_na])
-  v <- .trim_verdicts(uniq, function(s) .pattern_core(source, s, species))
+  v <- .trim_verdicts(source, uniq, function(s) {
+    .pattern_core(source, s, species)
+  })
   .fan_out(x, is_na, uniq, v)
 }

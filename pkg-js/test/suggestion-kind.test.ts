@@ -132,6 +132,7 @@ describe("repair()", () => {
       "normalized",
       "suggestion",
       "suggestionKind",
+      "reason",
       "error",
     ]);
   });
@@ -144,6 +145,7 @@ describe("isRepairable", () => {
     normalized: null,
     suggestion: "PRAC2",
     suggestionKind: "nearest",
+    reason: "not_found",
     sourceDb: "hgnc",
     version: null,
     species: null,

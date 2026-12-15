@@ -35,8 +35,8 @@
 # raises in place of returning. expect$warning names a warning the call gives
 # exactly once; with none named, the call gives no species warning. how,
 # species, and version in expect are compared with the result when present.
-# suggestion_kind is always compared; absent means NA. Returns the result
-# table, or NULL for a case that raises.
+# suggestion_kind and reason are always compared; absent means NA. Returns the
+# result table, or NULL for a case that raises.
 .assert_case <- function(case, on_error = "raise") {
   withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
   exp <- case$expect
@@ -81,6 +81,7 @@
     .or_na(exp$suggestion_kind),
     info = info
   )
+  expect_identical(res$reason, .or_na(exp$reason), info = info)
   for (key in intersect(c("how", "species", "version"), names(exp))) {
     expect_identical(res[[key]], .or_na(exp[[key]]), info = info)
   }

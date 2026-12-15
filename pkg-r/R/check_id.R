@@ -234,18 +234,38 @@
 #'   by the offline modes.
 #' @param on_error How a per-id remote failure is handled. `"raise"` (the
 #'   default) lets the failure unwind the whole call. `"indeterminate"` leaves
-#'   just that id `NA` with the reason in its `error` column and checks the rest
-#'   of the batch, so one unreachable id does not lose the others. Ignored by the
-#'   offline modes.
+#'   just that id `NA` with the failure message in its `error` column and checks
+#'   the rest of the batch, so one unreachable id does not lose the others.
+#'   Ignored by the offline modes.
 #' @return A [tibble][tibble::tibble] with one row per element of `x` and the
 #'   columns `input`, `valid`, `normalized`, `suggestion`, `suggestion_kind`,
-#'   `source_db`, `version`, `species`, `how`, and `error`. `suggestion_kind`
-#'   says where a suggestion came from, and is `NA` exactly when `suggestion` is
-#'   `NA`: `"format"` for the same id written differently (case, padding,
-#'   prefix, whitespace, underscore or IRI form), `"replaced"` for the successor
-#'   of a retired or merged id, `"alias"` for the approved symbol of an alias,
-#'   and `"nearest"` for an edit-distance guess, which [repair_id()] applies only
-#'   with `fuzzy = TRUE`.
+#'   `reason`, `source_db`, `version`, `species`, `how`, and `error`.
+#'   `suggestion_kind` says where a suggestion came from, and is `NA` exactly
+#'   when `suggestion` is `NA`: `"format"` for the same id written differently
+#'   (case, padding, prefix, whitespace, underscore or IRI form), `"replaced"`
+#'   for the successor of a retired or merged id, `"alias"` for the approved
+#'   symbol of an alias, and `"nearest"` for an edit-distance guess, which
+#'   [repair_id()] applies only with `fuzzy = TRUE`.
+#'
+#'   `reason` says why an invalid value failed, and is `NA` for a valid,
+#'   missing, or indeterminate one. When several codes apply, the first in this
+#'   list wins:
+#'   * `"wrong_prefix"`: a CURIE whose prefix belongs to another source, such
+#'     as `"GO:0006915"` checked against `"mondo"`. Only a source with a CURIE
+#'     prefix gives it.
+#'   * `"malformed"`: not the source's shape, including surrounding whitespace,
+#'     an empty value, and anything a `"format"` suggestion fixes, such as
+#'     `"tp53"` in HGNC cache mode.
+#'   * `"species_mismatch"`: a well-formed id of another species than
+#'     `species`.
+#'   * `"not_current"`: known to the source but not a current id: retired,
+#'     obsolete, merged, secondary, withdrawn, an inactive UniProt entry, or an
+#'     HGNC previous or alias symbol.
+#'   * `"not_found"`: well formed, but absent from the snapshot or the source. A
+#'     `"nearest"` suggestion keeps this reason.
+#'
+#'   Pattern mode gives only the first three. Existence mode gives the reason
+#'   of the mode that answered.
 #' @seealso [is_valid_id()], [sources()], [source_info()], [biobouncer_snapshots()].
 #' @examples
 #' check_id(c("MONDO:0005148", "mondo:5148", "MONDO_0005148"), source_db = "mondo")
@@ -299,6 +319,7 @@ check_id <- function(
     normalized = verdicts$normalized,
     suggestion = verdicts$suggestion,
     suggestion_kind = verdicts$kind,
+    reason = verdicts$reason,
     source_db = rep(source_db, n),
     version = version_col,
     species = rep(species_val, n),

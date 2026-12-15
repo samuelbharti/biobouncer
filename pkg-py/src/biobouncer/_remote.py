@@ -31,11 +31,16 @@ from pathlib import Path
 from ._cache import _atomic_write_text, cache_dir
 from ._pattern import (
     FORMAT,
+    MALFORMED,
+    NOT_CURRENT,
+    NOT_FOUND,
     REPLACED,
+    SPECIES_MISMATCH,
     _species_ok,
     _suggest,
     base_id,
     canonical_form,
+    malformed_reason,
     species_entry,
     trim,
 )
@@ -409,6 +414,15 @@ def _uniprot_active(body: dict | None) -> bool:
     return entry_type.startswith("UniProtKB")
 
 
+def _uniprot_inactive(status: int, body: dict | None) -> bool:
+    """Whether UniProt answered with an inactive (deleted) entry.
+
+    Called only for an id ``exists`` reported absent. A 200 answer is then an
+    entry UniProt knows that is no longer active; a 404 is an unknown accession.
+    """
+    return status == 200
+
+
 def _normalize_obo(s: str | None) -> str | None:
     """Normalize a successor reference to a colon obo_id.
 
@@ -469,6 +483,10 @@ class Resolver:
     (an approved symbol of another case, a primary accession).
     ``successor_kind(ident, successor)`` names the suggestion kind of a
     successor; it is ``"replaced"`` unless the resolver says otherwise.
+    ``inactive(status, body)`` decides, for an id ``exists`` reported absent,
+    whether the source still knows it as an inactive record (reason
+    ``"not_current"``) and not as an unknown id (reason ``"not_found"``); it is
+    false unless the resolver says otherwise.
     """
 
     name: str
@@ -482,6 +500,7 @@ class Resolver:
     # when it is None (the default) the request is a GET with the query in the URL.
     body: Callable[[Source, str], str] | None = None
     successor_kind: Callable[[str, str], str] = lambda ident, successor: REPLACED
+    inactive: Callable[[int, dict | None], bool] = lambda status, body: False
 
 
 def _ols_subkey(source: Source) -> str:
@@ -1123,6 +1142,7 @@ _UNIPROT = Resolver(
     cache_body=_uniprot_cache_body,
     species_ok=_uniprot_species_ok_id,
     retired=_uniprot_retired,
+    inactive=_uniprot_inactive,
 )
 
 _MUTALYZER = Resolver(
@@ -1329,14 +1349,14 @@ def _remote_cache_path(resolver_name: str, subkey: str, ident: str) -> Path:
 
 def _post_existence(
     resolver: Resolver, source: Source, ident: str, body: dict | None, species
-) -> tuple[bool, str | None]:
+) -> tuple[bool, str | None, str | None]:
     """Verdict for an id already confirmed to exist: species then retirement."""
     if not resolver.species_ok(source, ident, body, species):
-        return False, None
+        return False, None, SPECIES_MISMATCH
     is_retired, successor = resolver.retired(source, ident, body)
     if is_retired:
-        return False, successor
-    return True, None
+        return False, successor, NOT_CURRENT
+    return True, None, None
 
 
 def _verdict(
@@ -1346,10 +1366,19 @@ def _verdict(
     status: int,
     body: dict | None,
     species,
-) -> tuple[bool, str | None]:
-    """``(valid, successor)`` from one response; raises ``RemoteError`` if undecided."""
+) -> tuple[bool, str | None, str | None]:
+    """``(valid, successor, reason)`` from one response.
+
+    Raises ``RemoteError`` if the response does not decide. An absent id whose
+    own prefix names another species than the one asked for (Ensembl) is
+    ``"species_mismatch"``, which outranks ``"not_found"``.
+    """
     if not resolver.exists(status, body):
-        return False, None
+        if not _species_ok(source, ident, species):
+            return False, None, SPECIES_MISMATCH
+        if resolver.inactive(status, body):
+            return False, None, NOT_CURRENT
+        return False, None, NOT_FOUND
     return _post_existence(resolver, source, ident, body, species)
 
 
@@ -1360,8 +1389,8 @@ def _remote_lookup(
     species=None,
     refresh: bool = False,
     on_error: str = "raise",
-) -> tuple[bool | None, str | None, str | None, str | None]:
-    """Return ``(valid, suggestion, fetched_at, error)`` for ``ident``.
+) -> tuple[bool | None, str | None, str | None, str | None, str | None]:
+    """Return ``(valid, suggestion, fetched_at, error, reason)`` for ``ident``.
 
     An id that exists, matches ``species``, and is not obsolete is valid with no
     suggestion. An id that exists but is obsolete is not valid and carries its
@@ -1378,8 +1407,10 @@ def _remote_lookup(
     response without the field the verdict reads, or an exhausted-retry network
     failure raises before the cache is written, so a response that gives no
     definite answer is never persisted. When ``on_error`` is ``"indeterminate"``
-    that failure is caught and returned as ``(None, None, <stamp>, <message>)``
-    instead, so one unreachable id does not unwind the whole batch.
+    that failure is caught and returned as ``(None, None, <stamp>, <message>,
+    None)`` instead, so one unreachable id does not unwind the whole batch.
+    ``reason`` is None for a valid id, else ``"species_mismatch"``,
+    ``"not_current"``, or ``"not_found"`` (see ``_verdict``).
     """
     path = _remote_cache_path(resolver.name, resolver.subkey(source), ident)
     if not refresh and path.is_file():
@@ -1392,25 +1423,27 @@ def _remote_lookup(
         else:
             if not _is_stale(fetched_at, _remote_ttl()):
                 try:
-                    valid, successor = _verdict(
+                    valid, successor, reason = _verdict(
                         resolver, source, ident, status, body, species
                     )
                 except RemoteError:
                     pass  # An entry the verdict cannot read is refetched.
                 else:
-                    return valid, successor, fetched_at, None
+                    return valid, successor, fetched_at, None, reason
     url = resolver.url(source, ident)
     try:
         if resolver.body is not None:
             status, body = _http_post(url, resolver.body(source, ident))
         else:
             status, body = _http_get(url)
-        valid, successor = _verdict(resolver, source, ident, status, body, species)
+        valid, successor, reason = _verdict(
+            resolver, source, ident, status, body, species
+        )
     except RemoteError as error:
         if on_error != "indeterminate":
             raise
         # An unreachable or undecidable id is left indeterminate, not cached.
-        return None, None, _utc_stamp(), str(error)
+        return None, None, _utc_stamp(), str(error), None
     fetched_at = _utc_stamp()
     _atomic_write_text(
         path,
@@ -1423,7 +1456,7 @@ def _remote_lookup(
             }
         ),
     )
-    return valid, successor, fetched_at, None
+    return valid, successor, fetched_at, None, reason
 
 
 def _get_resolver(source: Source) -> Resolver:
@@ -1504,8 +1537,8 @@ def _resolve_ids(
     species,
     refresh: bool = False,
     on_error: str = "raise",
-) -> dict[str, tuple[bool | None, str | None, str | None, str | None]]:
-    """Resolve each id to ``(valid, successor, fetched_at, error)``.
+) -> dict[str, tuple[bool | None, str | None, str | None, str | None, str | None]]:
+    """Resolve each id to ``(valid, successor, fetched_at, error, reason)``.
 
     Sequential by default. With ``BIOBOUNCER_REMOTE_WORKERS`` above one, the lookups
     run on a bounded thread pool: the work is I/O-bound, the verdict logic is pure
@@ -1519,7 +1552,9 @@ def _resolve_ids(
             ident: _remote_lookup(resolver, source, ident, species, refresh, on_error)
             for ident in ids
         }
-    results: dict[str, tuple[bool | None, str | None, str | None, str | None]] = {}
+    results: dict[
+        str, tuple[bool | None, str | None, str | None, str | None, str | None]
+    ] = {}
     progress = _make_progress(len(ids), enabled=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {
@@ -1538,7 +1573,13 @@ def _resolve_ids(
 
 
 RemoteVerdict = tuple[
-    "bool | None", "str | None", "str | None", "str | None", "str | None", "str | None"
+    "bool | None",
+    "str | None",
+    "str | None",
+    "str | None",
+    "str | None",
+    "str | None",
+    "str | None",
 ]
 
 
@@ -1567,7 +1608,7 @@ def remote_verdicts(
     refresh: bool = False,
     on_error: str = "raise",
 ) -> list[RemoteVerdict]:
-    """Return ``(valid, normalized, suggestion, suggestion_kind, fetched_at, error)``.
+    """Return ``(valid, normalized, suggestion, kind, reason, fetched_at, error)``.
 
     A well-formed input is looked up by its base id; one that exists is valid with
     its normalized form, and one that exists but is retired is invalid with its
@@ -1583,6 +1624,12 @@ def remote_verdicts(
     ``on_error="indeterminate"`` a well-formed id whose lookup could not
     complete is ``valid=None`` with the failure message in ``error``; an input
     that is malformed stays invalid regardless.
+
+    The reason of an input with whitespace, or one that fails the pattern, is
+    ``"wrong_prefix"`` or ``"malformed"`` whatever its repair's lookup gives. A
+    well-formed input takes the reason of its own lookup (see ``_verdict``),
+    except that a successor of kind ``"format"`` (a genenames case answer)
+    makes it ``"malformed"``.
     """
     resolver = _get_resolver(source)
     _remote_ttl()  # Warn about a bad BIOBOUNCER_REMOTE_TTL even before any cache hit.
@@ -1602,37 +1649,44 @@ def remote_verdicts(
         else {}
     )
     verdicts: list[RemoteVerdict] = []
-    for plan in plans:
+    for item, plan in zip(items, plans, strict=True):
         if plan is None:
-            verdicts.append((None, None, None, None, None, None))
+            verdicts.append((None, None, None, None, None, None, None))
             continue
         kind, lookup, form = plan
         if kind == "none":
-            verdicts.append((False, None, None, None, None, None))
+            reason = malformed_reason(source, item)
+            verdicts.append((False, None, None, None, reason, None, None))
             continue
-        valid, successor, fetched_at, error = resolved.get(
-            lookup, (False, None, None, None)
+        valid, successor, fetched_at, error, reason = resolved.get(
+            lookup, (False, None, None, None, NOT_FOUND)
         )
         successor_kind = (
             resolver.successor_kind(lookup, successor) if successor else None
         )
         if kind == "id":
+            if successor_kind == FORMAT:
+                reason = MALFORMED
             if error is not None:
                 # The id's own lookup could not be determined.
-                verdicts.append((None, None, None, None, fetched_at, error))
+                verdicts.append((None, None, None, None, None, fetched_at, error))
             elif valid:
-                verdicts.append((True, form, None, None, fetched_at, None))
+                verdicts.append((True, form, None, None, None, fetched_at, None))
             else:
                 verdicts.append(
-                    (False, None, successor, successor_kind, fetched_at, None)
+                    (False, None, successor, successor_kind, reason, fetched_at, None)
                 )
+            continue
         # A malformed input is invalid regardless. Its repair is suggested when it
         # exists, or its successor when the repair is retired; a failed lookup
         # leaves it invalid with no suggestion.
-        elif error is None and valid:
-            verdicts.append((False, None, form, FORMAT, fetched_at, None))
+        reason = malformed_reason(source, item)
+        if error is None and valid:
+            verdicts.append((False, None, form, FORMAT, reason, fetched_at, None))
         elif error is None and successor:
-            verdicts.append((False, None, successor, successor_kind, fetched_at, None))
+            verdicts.append(
+                (False, None, successor, successor_kind, reason, fetched_at, None)
+            )
         else:
-            verdicts.append((False, None, None, None, fetched_at, None))
+            verdicts.append((False, None, None, None, reason, fetched_at, None))
     return verdicts

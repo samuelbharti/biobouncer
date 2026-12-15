@@ -12,6 +12,12 @@
   lapply(lines, jsonlite::fromJSON, simplifyVector = FALSE)
 }
 
+# An expected string field of a fixture row, NA when absent.
+.fx_field <- function(row, field) {
+  value <- row$expect[[field]]
+  if (is.null(value)) NA_character_ else value
+}
+
 test_that("synthesize_ids is deterministic", {
   for (s in sources()) {
     expect_identical(synthesize_ids(s), synthesize_ids(s))
@@ -35,6 +41,8 @@ test_that("synthesize_ids labels are self-consistent with the checker", {
       expect_identical(gen$category[i], expected_cat)
       expect_identical(gen$valid[i], res$valid[1])
       expect_identical(gen$suggestion[i], res$suggestion[1])
+      expect_identical(gen$suggestion_kind[i], res$suggestion_kind[1])
+      expect_identical(gen$reason[i], res$reason[1])
     }
   }
 })
@@ -77,6 +85,11 @@ test_that("synthesize_ids reproduces the committed fixtures", {
       expect_identical(gen$valid[i], vld)
       expect_identical(gen$normalized[i], nrm)
       expect_identical(gen$suggestion[i], sug)
+      expect_identical(
+        gen$suggestion_kind[i],
+        .fx_field(fi, "suggestion_kind")
+      )
+      expect_identical(gen$reason[i], .fx_field(fi, "reason"))
     }
   }
 })
@@ -130,6 +143,11 @@ test_that("synthesize_ids reproduces the committed cache fixtures", {
       expect_identical(gen$category[i], fi$category)
       expect_identical(gen$valid[i], vld)
       expect_identical(gen$suggestion[i], sug)
+      expect_identical(
+        gen$suggestion_kind[i],
+        .fx_field(fi, "suggestion_kind")
+      )
+      expect_identical(gen$reason[i], .fx_field(fi, "reason"))
     }
   }
 })
@@ -151,7 +169,8 @@ test_that("synthesize_ids never exceeds a count", {
       "valid",
       "normalized",
       "suggestion",
-      "suggestion_kind"
+      "suggestion_kind",
+      "reason"
     )
   )
   one <- synthesize_ids(

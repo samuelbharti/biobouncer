@@ -1,10 +1,10 @@
 {"input": "P04637", "source_db": "uniprot", "how": "pattern", "expect": {"valid": true, "normalized": "P04637"}, "note": "canonical (TP53)"}
 {"input": "A0A024R1R8", "source_db": "uniprot", "how": "pattern", "expect": {"valid": true, "normalized": "A0A024R1R8"}, "note": "ten-character accession"}
-{"input": "p04637", "source_db": "uniprot", "how": "pattern", "expect": {"valid": false, "suggestion": "P04637", "suggestion_kind": "format"}, "note": "lowercase is suggestible"}
-{"input": "P0463", "source_db": "uniprot", "how": "pattern", "expect": {"valid": false}, "note": "too short"}
+{"input": "p04637", "source_db": "uniprot", "how": "pattern", "expect": {"valid": false, "suggestion": "P04637", "suggestion_kind": "format", "reason": "malformed"}, "note": "lowercase is suggestible"}
+{"input": "P0463", "source_db": "uniprot", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "too short"}
 {"input": "P04637-2", "source_db": "uniprot", "how": "pattern", "expect": {"valid": true, "normalized": "P04637-2"}, "note": "an isoform accession is valid and keeps its isoform number"}
-{"input": "p04637-2", "source_db": "uniprot", "how": "pattern", "expect": {"valid": false, "suggestion": "P04637-2", "suggestion_kind": "format"}, "note": "a lowercase isoform accession suggests the uppercase form"}
-{"input": "P04637-", "source_db": "uniprot", "how": "pattern", "expect": {"valid": false}, "note": "a dash with no isoform number"}
-{"input": "P04637-2a", "source_db": "uniprot", "how": "pattern", "expect": {"valid": false}, "note": "an isoform number with a letter"}
+{"input": "p04637-2", "source_db": "uniprot", "how": "pattern", "expect": {"valid": false, "suggestion": "P04637-2", "suggestion_kind": "format", "reason": "malformed"}, "note": "a lowercase isoform accession suggests the uppercase form"}
+{"input": "P04637-", "source_db": "uniprot", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "a dash with no isoform number"}
+{"input": "P04637-2a", "source_db": "uniprot", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "an isoform number with a letter"}
 {"input": "P04637", "source_db": "uniprot", "how": "pattern", "species": "human", "expect": {"valid": true, "normalized": "P04637", "species": "homo_sapiens"}, "note": "a common name for a species-aware source"}
 {"input": "P04637", "source_db": "uniprot", "how": "pattern", "species": "platypus", "expect": {"raises": "unknown_species"}, "note": "an unknown species is an error in every mode"}

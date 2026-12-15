@@ -23,6 +23,7 @@ export interface Case {
     normalized?: string;
     suggestion?: string;
     suggestion_kind?: string;
+    reason?: string;
     error?: boolean;
     how?: string;
     species?: string | null;
@@ -60,7 +61,8 @@ export function loadCases(dir: string): Case[] {
  * gets an empty cache directory, so it sees only the bundled snapshots.
  * `expect.raises` names an error the call throws instead of returning;
  * `expect.warning` a warning it emits exactly once. `how`, `species`, and
- * `version` in `expect` are compared when present; `suggestion_kind` always is.
+ * `version` in `expect` are compared when present; `suggestion_kind` and
+ * `reason` always are, and absent means null.
  */
 export async function assertCase(c: Case, remote: boolean): Promise<Result | null> {
   process.env.BIOBOUNCER_CACHE_DIR = mkdtempSync(join(tmpdir(), "biobouncer-case-"));
@@ -96,6 +98,7 @@ export async function assertCase(c: Case, remote: boolean): Promise<Result | nul
     expect(r.normalized).toBe(expected.normalized ?? null);
     expect(r.suggestion).toBe(expected.suggestion ?? null);
     expect(r.suggestionKind).toBe(expected.suggestion_kind ?? null);
+    expect(r.reason).toBe(expected.reason ?? null);
     if ("how" in expected) expect(r.how).toBe(expected.how);
     if ("species" in expected) expect(r.species).toBe(expected.species);
     if ("version" in expected) expect(r.version).toBe(expected.version);

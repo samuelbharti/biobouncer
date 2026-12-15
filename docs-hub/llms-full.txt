@@ -48,12 +48,14 @@ snapshot for any other source, or updates an existing one.
 ## The result
 
 Every check returns one record per input, in order, with these fields:
-`input`, `valid`, `normalized`, `suggestion`, `suggestion_kind`, `source_db`,
-`version`, `species`, `how`, `error`. A missing input keeps `valid` empty and
-never turns into a silent `False`. `suggestion` holds the repaired form of a
-wrong but fixable id, and `suggestion_kind` says what it is: `format`,
+`input`, `valid`, `normalized`, `suggestion`, `suggestion_kind`, `reason`,
+`source_db`, `version`, `species`, `how`, `error`. A missing input keeps `valid`
+empty and never turns into a silent `False`. `suggestion` holds the repaired
+form of a wrong but fixable id, and `suggestion_kind` says what it is: `format`,
 `replaced`, `alias`, or `nearest`, an edit-distance guess that `repair()`
-applies only with `fuzzy=True`. `how` names the mode that answered.
+applies only with `fuzzy=True`. `reason` says why an invalid id failed:
+`wrong_prefix`, `malformed`, `species_mismatch`, `not_current`, or `not_found`.
+`how` names the mode that answered.
 
 ## Python, R, and JavaScript
 
@@ -131,23 +133,23 @@ a list. It preserves the order and length of the input.
 ## Rich results
 
 `check_id` returns a list of `Result` records, one per input, in the same order.
-Each record has the verdict, the canonical form of a valid input, and a
-best-effort correction for an invalid but mappable one, with the kind of
-correction it is.
+Each record has the verdict, the canonical form of a valid input, a best-effort
+correction for an invalid but mappable one with the kind of correction it is,
+and the reason an invalid input failed.
 
 ```python
 for r in bg.check_id(["MONDO:0005148", "mondo:5148", "GO:0006915"], source_db="mondo"):
-    print(r.input, r.valid, r.normalized, r.suggestion, r.suggestion_kind)
-# MONDO:0005148 True  MONDO:0005148 None          None
-# mondo:5148    False None          MONDO:0005148 format
-# GO:0006915    False None          None          None
+    print(r.input, r.valid, r.normalized, r.suggestion, r.suggestion_kind, r.reason)
+# MONDO:0005148 True  MONDO:0005148 None          None   None
+# mondo:5148    False None          MONDO:0005148 format malformed
+# GO:0006915    False None          None          None   wrong_prefix
 ```
 
 `mondo:5148` fails the pattern because of its lowercase prefix and short number,
-but it is mappable, so `suggestion` holds the canonical form and
-`suggestion_kind` is `format`. `GO:0006915` is a
-well-formed identifier from a different source, so it is invalid here with no
-suggestion.
+but it is mappable, so `suggestion` holds the canonical form, `suggestion_kind`
+is `format`, and `reason` is `malformed`. `GO:0006915` is a well-formed
+identifier from a different source, so it is invalid here with no suggestion,
+and its reason is `wrong_prefix`.
 
 ## Sources
 
@@ -257,8 +259,8 @@ the successor too: `GO_0006917` suggests `GO:0006915`, the term that replaced
 the obsolete `GO:0006917`.
 
 Pass `on_error="indeterminate"` to keep going when one id is unreachable: that id
-comes back `valid=None` with the reason in its `error` field, and the rest of the
-column is still checked.
+comes back `valid=None` with the failure message in its `error` field, and the
+rest of the column is still checked.
 
 ```python
 bg.check_id(genes, source_db="hgnc", how="remote", on_error="indeterminate")
@@ -315,6 +317,43 @@ symbol to a typo can be a different gene, so `Report.repair()` applies `format`,
 check (pass `fuzzy=True` to apply it as well). When a suggestion takes two steps,
 such as a case fix and then a retired-id lookup, its kind is the kind of the
 step that is not `format`.
+
+## Reasons
+
+Every invalid result carries a `reason`, one of five codes. A valid result, a
+missing input, and an indeterminate remote check have `reason=None`.
+
+| Reason             | Meaning                                                                         |
+| ------------------ | ------------------------------------------------------------------------------- |
+| `wrong_prefix`     | A CURIE with another source's prefix, such as `GO:0006915` for `mondo`.         |
+| `malformed`        | Not the source's shape, including whitespace and anything a `format` suggestion fixes. |
+| `species_mismatch` | A well-formed id of another species than the one asked for.                    |
+| `not_current`      | Known to the source but retired, obsolete, merged, secondary, withdrawn, or a previous or alias symbol. |
+| `not_found`        | Well formed, but not in the snapshot or not at the source.                     |
+
+Only a source with a CURIE prefix, such as `mondo`, `go`, or `mgi`, gives
+`wrong_prefix`. Pattern mode gives the first three codes. Cache mode gives every
+code except `species_mismatch`, since it takes no species, and remote mode can
+give all five. Existence mode gives the reason of the mode that answered.
+
+```python
+bg.check_id("GO:0006915", source_db="mondo")[0].reason
+# 'wrong_prefix'
+bg.check_id("ENSMUSG00000059552", source_db="ensembl", species="human")[0].reason
+# 'species_mismatch'
+for r in bg.check_id(["tp53", "MLL", "TP52", "NOTAGENE"], source_db="hgnc", how="cache"):
+    print(r.input, r.suggestion, r.reason)
+# tp53 TP53 malformed
+# MLL KMT2A not_current
+# TP52 TP53 not_found
+# NOTAGENE None not_found
+```
+
+`tp53` differs from `TP53` only by case, which a `format` suggestion fixes, so
+it is `malformed`. `TP52` keeps `not_found`: its suggestion is a `nearest`
+guess. When more than one code applies, the first in the table wins, so
+`" GO:0006915 "` in a `mondo` column is `wrong_prefix`, not `malformed`, and a
+mouse id written in lowercase and checked as human is `malformed`.
 
 ## Input forms
 
@@ -464,7 +503,7 @@ A value that is not valid for the source raises a pydantic `ValidationError`
 whose message names the suggestion: `'mondo:5148' is not a valid mondo id; did
 you mean MONDO:0005148?`. `Id` takes `on_error` and `refresh` as well. Under
 `on_error="indeterminate"`, a value whose remote check could not complete fails
-with `'X' could not be checked against mondo: <reason>`.
+with `'X' could not be checked against mondo: <error>`.
 
 ## Generating test data
 
@@ -476,7 +515,7 @@ import biobouncer as bg
 
 rows = bg.synthesize("mondo")
 # each row has input, category (valid/repairable/invalid/missing), and the
-# pattern-mode valid/normalized/suggestion/suggestion_kind for that input
+# pattern-mode valid/normalized/suggestion/suggestion_kind/reason for that input
 column = [row["input"] for row in rows]
 bg.report(column, "mondo").summary
 ```
@@ -521,12 +560,18 @@ symbol is `KMT2A`. `notagene` is invalid with no fix. `None` is missing, not a f
 
 ```python
 rep.to_frame()
-#       input  valid normalized suggestion suggestion_kind error
-# 0      TP53   True       TP53        NaN             NaN  None
-# 1       MLL  False        NaN      KMT2A        replaced  None
-# 2  notagene  False        NaN        NaN             NaN  None
-# 3       NaN   None        NaN        NaN             NaN  None
+#       input  valid normalized suggestion suggestion_kind       reason error
+# 0      TP53   True       TP53        NaN             NaN          NaN  None
+# 1       MLL  False        NaN      KMT2A        replaced  not_current  None
+# 2  notagene  False        NaN        NaN             NaN    not_found  None
+# 3       NaN   None        NaN        NaN             NaN          NaN  None
 ```
+
+`reason` says why a value failed. `MLL` is `not_current`: HGNC knows it, but as
+a previous symbol. `notagene` is `not_found`: it has the shape of a symbol, but
+no approved or previous symbol matches. The other codes are `wrong_prefix`,
+`malformed`, and `species_mismatch`; the [guide](https://www.samuelbharti.com/biobouncer/py/guide/#reasons) lists them
+all.
 
 ## Repair what you can
 
@@ -548,12 +593,12 @@ symbol it can be a different gene. Pass `fuzzy=True` to apply it as well.
 ```python
 rep = bg.report(["TP53", "MLL", "ERBB1", "TP52", "tp53"], "hgnc", how="cache")
 rep.to_frame()
-#    input  valid normalized suggestion suggestion_kind error
-# 0   TP53   True       TP53        NaN             NaN  None
-# 1    MLL  False        NaN      KMT2A        replaced  None
-# 2  ERBB1  False        NaN       EGFR           alias  None
-# 3   TP52  False        NaN       TP53         nearest  None
-# 4   tp53  False        NaN       TP53          format  None
+#    input  valid normalized suggestion suggestion_kind       reason error
+# 0   TP53   True       TP53        NaN             NaN          NaN  None
+# 1    MLL  False        NaN      KMT2A        replaced  not_current  None
+# 2  ERBB1  False        NaN       EGFR           alias  not_current  None
+# 3   TP52  False        NaN       TP53         nearest    not_found  None
+# 4   tp53  False        NaN       TP53          format    malformed  None
 
 rep.repair()
 # ['TP53', 'KMT2A', 'EGFR', 'TP52', 'TP53']
@@ -871,6 +916,7 @@ for col, rep in reports.items():
                     "input": result.input,
                     "suggestion": result.suggestion,
                     "kind": result.suggestion_kind,
+                    "reason": result.reason,
                 }
             )
 issues = pd.DataFrame(rows)
@@ -878,18 +924,20 @@ print(issues.to_string(index=False))
 ```
 
 ```text
-sample_id    column       input     suggestion   kind
-      S02    tissue uberon:2107 UBERON:0002107 format
-      S06    tissue        lung            NaN    NaN
-      S03   disease  mondo:4975  MONDO:0004975 format
-      S04 cell_type  CL_0000540     CL:0000540 format
-      S03 phenotype     hp:1250     HP:0001250 format
+sample_id    column       input     suggestion   kind    reason
+      S02    tissue uberon:2107 UBERON:0002107 format malformed
+      S06    tissue        lung            NaN    NaN malformed
+      S03   disease  mondo:4975  MONDO:0004975 format malformed
+      S04 cell_type  CL_0000540     CL:0000540 format malformed
+      S03 phenotype     hp:1250     HP:0001250 format malformed
 ```
 
 Three values have a lowercase prefix and missing zero padding, and `CL_0000540`
 uses the underscore form of the CURIE. Their fix is certain, so the suggestion
 is the canonical form and its kind is `format`. One has no fix: `lung` is a
-free-text label, not a term, so it needs a person.
+free-text label, not a term, so it needs a person. All five are `malformed`:
+the shape pass judges only the shape. A term that has the right shape but is
+retired shows up in the existence pass below.
 
 ## Repair what has a fix
 
@@ -994,9 +1042,9 @@ notagene
 $ biobouncer check --source hgnc --how cache --file genes.txt
 ok    TP53
 ok    BRCA1
-FAIL  MLL  did you mean KMT2A? (replaced)
+FAIL  MLL  not_current; did you mean KMT2A? (replaced)
 ok    KRAS
-FAIL  notagene
+FAIL  notagene  not_found
 $ echo $?
 1
 ```
@@ -1004,7 +1052,8 @@ $ echo $?
 `cache` mode checks each symbol against the HGNC snapshot that ships with the
 package, so the check is offline and gives the same answer on every machine.
 `MLL` is a previous symbol, and HGNC's record names `KMT2A` as the current one,
-so the suggestion's kind is `replaced`. `notagene` is not a symbol at all.
+so its reason is `not_current` and the suggestion's kind is `replaced`.
+`notagene` is not a symbol at all, so its reason is `not_found`.
 
 A summary line, `2 of 5 invalid for hgnc (cache mode)`, goes to standard error,
 so redirecting standard output captures only the verdicts.
@@ -1038,6 +1087,7 @@ $ biobouncer check --source hgnc --how cache --format json --invalid-only --file
       "normalized": null,
       "suggestion": "KMT2A",
       "suggestion_kind": "replaced",
+      "reason": "not_current",
       "source_db": "hgnc",
       "version": "2026-07-07",
       "species": null,
@@ -1050,6 +1100,7 @@ $ biobouncer check --source hgnc --how cache --format json --invalid-only --file
       "normalized": null,
       "suggestion": null,
       "suggestion_kind": null,
+      "reason": "not_found",
       "source_db": "hgnc",
       "version": "2026-07-07",
       "species": null,
@@ -1118,12 +1169,12 @@ Error in rule check_genes:
 and the log names the problem:
 
 ```text
-input	valid	normalized	suggestion	suggestion_kind	error
+input	valid	normalized	suggestion	suggestion_kind	reason	error
 TP53	true	TP53
 BRCA1	true	BRCA1
-MLL	false		KMT2A	replaced
+MLL	false		KMT2A	replaced	not_current
 KRAS	true	KRAS
-notagene	false
+notagene	false				not_found
 ```
 
 With `MLL` replaced by `KMT2A` and `notagene` removed, the same command runs all
@@ -1504,7 +1555,7 @@ for r in bg.check_id(
 When Mutalyzer cannot retrieve the reference sequence, it answers with the
 error code `ERETR`. That is no verdict on the variant, so the check raises
 `bg.RemoteError` (or, under `on_error="indeterminate"`, returns `valid=None`
-with the reason in `error`), and the answer is not stored:
+with the message in `error`), and the answer is not stored:
 
 ```text
 RemoteError: Mutalyzer could not retrieve the reference sequence (ERETR).
@@ -1601,20 +1652,23 @@ biobouncer --version
 ```console
 $ biobouncer check --source mondo MONDO:0005148 mondo:5148 GO:0006915
 ok    MONDO:0005148
-FAIL  mondo:5148  did you mean MONDO:0005148? (format)
-FAIL  GO:0006915
+FAIL  mondo:5148  malformed; did you mean MONDO:0005148? (format)
+FAIL  GO:0006915  wrong_prefix
 ```
 
-The word in brackets is the suggestion's kind: `format` (the same id in its
-canonical form), `replaced` (the successor of a retired id), `alias` (the
-approved symbol for an HGNC alias), or `nearest` (an edit-distance guess, which
-may be a different id).
+A failed id is followed by its reason: `wrong_prefix` (a CURIE of another
+source), `malformed` (not the source's shape), `species_mismatch`,
+`not_current` (retired, obsolete, or a previous symbol), or `not_found` (absent
+from the snapshot or the source). The word in brackets is the suggestion's kind:
+`format` (the same id in its canonical form), `replaced` (the successor of a
+retired id), `alias` (the approved symbol for an HGNC alias), or `nearest` (an
+edit-distance guess, which may be a different id).
 
 The exit code is `0` when every input is valid, `1` when any input is invalid,
 `2` on a usage error such as an unknown source or an input file that cannot be
 read, and `3` when a remote check cannot reach the source API or cannot read its
 answer. A remote id that cannot be checked does not sink the whole run: it
-prints as `ERR` with the reason, the ids that could be checked still print their
+prints as `ERR` with the error message, the ids that could be checked still print their
 verdicts, and the run exits `3`. That makes it usable as a gate:
 
 ```bash
@@ -1662,9 +1716,9 @@ and `--invalid-only` to print only the failures.
 
 ```console
 $ biobouncer check --source uniprot --format tsv -q P04637 p04637
-input   valid   normalized      suggestion      suggestion_kind error
+input   valid   normalized      suggestion      suggestion_kind reason  error
 P04637  true    P04637
-p04637  false           P04637  format
+p04637  false           P04637  format  malformed
 ```
 
 The `error` column and, in the JSON output, an `indeterminate` count carry the
@@ -1672,7 +1726,7 @@ ids a remote check could not reach.
 
 The JSON output is a versioned envelope: a `schema_version`, a `summary` with the
 counts over the whole batch, and a `results` list with one object per id carrying
-every field, including `version` and `species`.
+every field, including `reason`, `version`, and `species`.
 
 ```bash
 biobouncer check --source mondo --format json mondo:5148 | jq '.results[0].suggestion'

@@ -1,10 +1,10 @@
 {"input": "SO:0000704", "source_db": "so", "how": "pattern", "expect": {"valid": true, "normalized": "SO:0000704"}, "note": "a real term"}
 {"input": "SO:9999999", "source_db": "so", "how": "pattern", "expect": {"valid": true, "normalized": "SO:9999999"}, "note": "well-formed even if it does not exist; shape only"}
-{"input": "so:704", "source_db": "so", "how": "pattern", "expect": {"valid": false, "suggestion": "SO:0000704", "suggestion_kind": "format"}, "note": "lowercase prefix and short number are suggestible"}
-{"input": "MONDO:0005148", "source_db": "so", "how": "pattern", "expect": {"valid": false}, "note": "wrong prefix for this source"}
-{"input": "SO:12345678", "source_db": "so", "how": "pattern", "expect": {"valid": false}, "note": "too many digits"}
+{"input": "so:704", "source_db": "so", "how": "pattern", "expect": {"valid": false, "suggestion": "SO:0000704", "suggestion_kind": "format", "reason": "malformed"}, "note": "lowercase prefix and short number are suggestible"}
+{"input": "MONDO:0005148", "source_db": "so", "how": "pattern", "expect": {"valid": false, "reason": "wrong_prefix"}, "note": "wrong prefix for this source"}
+{"input": "SO:12345678", "source_db": "so", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "too many digits"}
 {"input": "SO:0000704", "source_db": "so", "how": "cache", "version": "sample", "expect": {"valid": true, "normalized": "SO:0000704"}, "note": "exists in the sample snapshot"}
 {"input": "SO:0001265", "source_db": "so", "how": "cache", "version": "sample", "expect": {"valid": true, "normalized": "SO:0001265"}, "note": "exists in the sample snapshot"}
-{"input": "SO:9999999", "source_db": "so", "how": "cache", "version": "sample", "expect": {"valid": false}, "note": "well-formed but not in the snapshot"}
-{"input": "so:704", "source_db": "so", "how": "cache", "version": "sample", "expect": {"valid": false, "suggestion": "SO:0000704", "suggestion_kind": "format"}, "note": "suggested form exists in the snapshot"}
-{"input": "so:9999999", "source_db": "so", "how": "cache", "version": "sample", "expect": {"valid": false}, "note": "suggested form does not exist, so no suggestion"}
+{"input": "SO:9999999", "source_db": "so", "how": "cache", "version": "sample", "expect": {"valid": false, "reason": "not_found"}, "note": "well-formed but not in the snapshot"}
+{"input": "so:704", "source_db": "so", "how": "cache", "version": "sample", "expect": {"valid": false, "suggestion": "SO:0000704", "suggestion_kind": "format", "reason": "malformed"}, "note": "suggested form exists in the snapshot"}
+{"input": "so:9999999", "source_db": "so", "how": "cache", "version": "sample", "expect": {"valid": false, "reason": "malformed"}, "note": "suggested form does not exist, so no suggestion"}

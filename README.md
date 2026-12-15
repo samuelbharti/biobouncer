@@ -86,7 +86,8 @@ annotation tools such as biomaRt, ensembldb, or mygene.
   ontologies (MONDO, EFO, HGNC, Ensembl, RefSeq, dbSNP, UniProt, ChEBI, GO, HGVS,
   and more), selected with a single `source_db` argument.
 - **Results.** A check returns one row per input, in input order, with `valid`,
-  `normalized`, and `suggestion`, so you can filter or repair a whole column.
+  `normalized`, `suggestion`, and the `reason` an invalid id failed, so you can
+  filter or repair a whole column.
 - **Species and versions.** `species` restricts a check to one organism for the
   sources that support it, and `version` picks the snapshot a `cache` check reads.
 - **Adapters.** `pandera`, `pydantic`, `great_expectations`, and `narwhals` in
@@ -152,12 +153,12 @@ check_id(
   how       = "cache",
   version   = "sample"
 )
-#> # A tibble: 3 × 10
-#>   input         valid normalized    suggestion    suggestion_kind source_db version species how   error
-#>   <chr>         <lgl> <chr>         <chr>         <chr>           <chr>     <chr>   <chr>   <chr> <chr>
-#> 1 MONDO:0005148 TRUE  MONDO:0005148 <NA>          <NA>            mondo     sample  <NA>    cache <NA>
-#> 2 MONDO:9999999 FALSE <NA>          <NA>          <NA>            mondo     sample  <NA>    cache <NA>
-#> 3 mondo:5148    FALSE <NA>          MONDO:0005148 format          mondo     sample  <NA>    cache <NA>
+#> # A tibble: 3 × 11
+#>   input         valid normalized    suggestion    suggestion_kind reason    source_db version species how   error
+#>   <chr>         <lgl> <chr>         <chr>         <chr>           <chr>     <chr>     <chr>   <chr>   <chr> <chr>
+#> 1 MONDO:0005148 TRUE  MONDO:0005148 <NA>          <NA>            <NA>      mondo     sample  <NA>    cache <NA>
+#> 2 MONDO:9999999 FALSE <NA>          <NA>          <NA>            not_found mondo     sample  <NA>    cache <NA>
+#> 3 mondo:5148    FALSE <NA>          MONDO:0005148 format          malformed mondo     sample  <NA>    cache <NA>
 ```
 
 **Python**
@@ -222,13 +223,13 @@ genes <- c("TP53", "MLL", "notagene", NA)
 
 report_id(genes, "hgnc", how = "cache")
 #> # biobouncer report on hgnc (cache mode): 1 valid, 1 repairable, 1 invalid, 1 missing of 4
-#> # A tibble: 4 × 10
-#>   input    valid normalized suggestion suggestion_kind source_db version    species how   error
-#>   <chr>    <lgl> <chr>      <chr>      <chr>           <chr>     <chr>      <chr>   <chr> <chr>
-#> 1 TP53     TRUE  TP53       <NA>       <NA>            hgnc      2026-07-07 <NA>    cache <NA>
-#> 2 MLL      FALSE <NA>       KMT2A      replaced        hgnc      2026-07-07 <NA>    cache <NA>
-#> 3 notagene FALSE <NA>       <NA>       <NA>            hgnc      2026-07-07 <NA>    cache <NA>
-#> 4 <NA>     NA    <NA>       <NA>       <NA>            hgnc      2026-07-07 <NA>    cache <NA>
+#> # A tibble: 4 × 11
+#>   input    valid normalized suggestion suggestion_kind reason      source_db version    species how   error
+#>   <chr>    <lgl> <chr>      <chr>      <chr>           <chr>       <chr>     <chr>      <chr>   <chr> <chr>
+#> 1 TP53     TRUE  TP53       <NA>       <NA>            <NA>        hgnc      2026-07-07 <NA>    cache <NA>
+#> 2 MLL      FALSE <NA>       KMT2A      replaced        not_current hgnc      2026-07-07 <NA>    cache <NA>
+#> 3 notagene FALSE <NA>       <NA>       <NA>            not_found   hgnc      2026-07-07 <NA>    cache <NA>
+#> 4 <NA>     NA    <NA>       <NA>       <NA>            <NA>        hgnc      2026-07-07 <NA>    cache <NA>
 
 repair_id(genes, "hgnc", how = "cache")
 #> [1] "TP53"     "KMT2A"    "notagene" NA
@@ -300,10 +301,10 @@ check_id("ENSMUSG00000059552", source_db = "ensembl",
 
 # A previous symbol maps to its approved symbol (MLL was renamed KMT2A)
 check_id("MLL", source_db = "hgnc", how = "cache", version = "sample")
-#> # A tibble: 1 × 10
-#>   input valid normalized suggestion suggestion_kind source_db version species how   error
-#>   <chr> <lgl> <chr>      <chr>      <chr>           <chr>     <chr>   <chr>   <chr> <chr>
-#> 1 MLL   FALSE <NA>       KMT2A      replaced        hgnc      sample  <NA>    cache <NA>
+#> # A tibble: 1 × 11
+#>   input valid normalized suggestion suggestion_kind reason      source_db version species how   error
+#>   <chr> <lgl> <chr>      <chr>      <chr>           <chr>       <chr>     <chr>   <chr>   <chr> <chr>
+#> 1 MLL   FALSE <NA>       KMT2A      replaced        not_current hgnc      sample  <NA>    cache <NA>
 ```
 
 - `species` accepts a name (`"homo_sapiens"`), a common name (`"human"`), or an
@@ -321,18 +322,19 @@ check_id("MLL", source_db = "hgnc", how = "cache", version = "sample")
 
 Each `check_id()` row has these columns:
 
-| column       | meaning                                                        |
-|--------------|----------------------------------------------------------------|
-| `input`      | the original value, unchanged                                  |
-| `valid`      | logical verdict                                                |
-| `normalized` | canonical form when valid (e.g. case/prefix normalized)        |
-| `suggestion` | best-effort correction when invalid but mappable               |
-| `suggestion_kind` | `format`, `replaced`, `alias`, or `nearest` (a guess)     |
-| `source_db`  | source the check ran against                                   |
-| `version`    | snapshot/release that produced the answer                      |
-| `species`    | species context, when applicable                               |
-| `how`        | mode that answered (`pattern` / `cache` / `remote`)            |
-| `error`      | reason a remote check was left indeterminate, else `NA`/`None` |
+| column            | meaning                                                                                                  |
+|-------------------|----------------------------------------------------------------------------------------------------------|
+| `input`           | the original value, unchanged                                                                            |
+| `valid`           | logical verdict                                                                                          |
+| `normalized`      | canonical form when valid (e.g. case/prefix normalized)                                                  |
+| `suggestion`      | best-effort correction when invalid but mappable                                                         |
+| `suggestion_kind` | `format`, `replaced`, `alias`, or `nearest` (a guess)                                                    |
+| `reason`          | why an invalid id failed: `wrong_prefix`, `malformed`, `species_mismatch`, `not_current`, or `not_found` |
+| `source_db`       | source the check ran against                                                                             |
+| `version`         | snapshot/release that produced the answer                                                                |
+| `species`         | species context, when applicable                                                                         |
+| `how`             | mode that answered (`pattern` / `cache` / `remote`)                                                      |
+| `error`           | why a remote check was left indeterminate, else `NA`/`None`                                              |
 
 ## Sources
 

@@ -52,7 +52,7 @@ def Id(
     ``'MLL' is not a valid hgnc id; did you mean KMT2A?``. The arguments are
     those of :func:`biobouncer.check_id`. Under ``on_error="indeterminate"`` an
     id whose remote check could not complete also fails, with the message
-    ``'X' could not be checked against <source>: <reason>``, so an unchecked
+    ``'X' could not be checked against <source>: <error>``, so an unchecked
     value never passes.
     """
 

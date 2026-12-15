@@ -64,7 +64,8 @@ is_valid_id("ENSG00000139618", source_db = "ensembl", how = "remote")
 A failed `remote` lookup raises an error, as does a reply that lacks the field
 the verdict reads. It never returns a silent `FALSE`, so a network problem
 cannot be mistaken for an absent id. Pass `on_error = "indeterminate"` to
-`check_id()` to get `NA` for that id, with the reason in the `error` column.
+`check_id()` to get `NA` for that id, with the failure message in the `error`
+column.
 
 ## Species context
 

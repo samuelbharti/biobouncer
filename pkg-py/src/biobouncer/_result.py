@@ -23,6 +23,18 @@ class Result:
             of a retired or merged id. ``"alias"``: the approved symbol for an
             alias. ``"nearest"``: an edit-distance guess, which
             ``Report.repair()`` applies only with ``fuzzy=True``.
+        reason: Why the input is invalid, None when ``valid`` is not False. One
+            code per invalid input; when several apply, the first listed wins.
+            ``"wrong_prefix"``: a CURIE of another source, such as
+            ``GO:0006915`` checked against ``mondo`` (CURIE sources only).
+            ``"malformed"``: not the source's shape, including surrounding
+            whitespace, an empty value, and anything a ``"format"`` suggestion
+            fixes. ``"species_mismatch"``: a well-formed id of another species
+            than the one asked for. ``"not_current"``: known to the source but
+            not a current id (retired, obsolete, merged, secondary, withdrawn,
+            or a previous or alias symbol). ``"not_found"``: well formed, but
+            absent from the snapshot or the source; a ``"nearest"`` guess keeps
+            this reason.
         source_db: The source the check ran against.
         version: Snapshot or release used. None for pattern mode.
         species: The canonical species name from the source's species map, or
@@ -40,6 +52,7 @@ class Result:
     normalized: str | None
     suggestion: str | None
     suggestion_kind: str | None
+    reason: str | None
     source_db: str
     version: str | None
     species: str | None
@@ -53,7 +66,7 @@ def failure_message(result: Result) -> str | None:
     An invalid id reads ``'MLL' is not a valid hgnc id; did you mean KMT2A?``,
     without the second clause when there is no suggestion. An id whose remote
     check could not complete reads ``'X' could not be checked against <source>:
-    <reason>``. A valid or missing value has no message. R and JavaScript build
+    <error>``. A valid or missing value has no message. R and JavaScript build
     the same text.
     """
     if result.valid is False:

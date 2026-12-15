@@ -12,7 +12,7 @@
 # The adapter message for each row that does not pass, NA for one that does. An
 # invalid id reads "'MLL' is not a valid hgnc id; did you mean KMT2A?", without
 # the second clause when there is no suggestion. An id whose remote check could
-# not complete reads "'X' could not be checked against mondo: <reason>". The
+# not complete reads "'X' could not be checked against mondo: <error>". The
 # input is shown as given, in single quotes. Mirrors failure_message() in the
 # Python package.
 .failure_messages <- function(res) {

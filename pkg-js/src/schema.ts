@@ -6,9 +6,9 @@
 // shared/schema/result.json, as they do in R and Python.
 
 import schema from "./_data/schema/result.json";
-import type { SuggestionKind } from "./pattern";
+import type { Reason, SuggestionKind } from "./pattern";
 
-export type { SuggestionKind } from "./pattern";
+export type { Reason, SuggestionKind } from "./pattern";
 
 /** A checking mode passed as `how`. */
 export type Mode = "pattern" | "cache" | "remote" | "existence";
@@ -31,6 +31,17 @@ export const SUMMARY_FIELDS: readonly string[] = schema.summary_fields;
  *   codes.
  * - `suggestionKind` says where `suggestion` came from, and is null exactly when
  *   `suggestion` is null. See {@link SuggestionKind}.
+ * - `reason` says why the input is invalid, and is null when `valid` is not
+ *   false. One code per invalid input; when several apply, the first listed
+ *   wins. `wrong_prefix`: a CURIE of another source, such as `GO:0006915`
+ *   checked against `mondo` (CURIE sources only). `malformed`: not the source's
+ *   shape, including surrounding whitespace, an empty value, and anything a
+ *   `format` suggestion fixes. `species_mismatch`: a well-formed id of another
+ *   species than the one asked for. `not_current`: known to the source but not
+ *   a current id (retired, obsolete, merged, secondary, withdrawn, or a
+ *   previous or alias symbol). `not_found`: well formed, but absent from the
+ *   snapshot or the source; a `nearest` guess keeps this reason. See
+ *   {@link Reason}.
  * - `species` is the canonical species name from the source's species map, or
  *   null when no species was given or the source does not check species.
  * - `how` is the mode that answered: "pattern", "cache", or "remote". Existence
@@ -44,6 +55,7 @@ export interface Result {
   normalized: string | null;
   suggestion: string | null;
   suggestionKind: SuggestionKind | null;
+  reason: Reason | null;
   sourceDb: string;
   version: string | null;
   species: string | null;
@@ -80,7 +92,7 @@ export function isRepairable(result: Result, fuzzy = false): boolean {
  * An invalid id reads `'MLL' is not a valid hgnc id; did you mean KMT2A?`,
  * without the second clause when there is no suggestion. An id whose remote
  * check could not complete reads `'X' could not be checked against <source>:
- * <reason>`. R and Python build the same text.
+ * <error>`. R and Python build the same text.
  */
 export function failureMessage(result: Result): string | null {
   if (result.valid === false) {
@@ -131,6 +143,7 @@ export type ResultDict = {
   normalized: string | null;
   suggestion: string | null;
   suggestion_kind: SuggestionKind | null;
+  reason: Reason | null;
   source_db: string;
   version: string | null;
   species: string | null;
@@ -151,6 +164,7 @@ const WIRE_TO_MEMORY: Record<string, keyof Result> = {
   normalized: "normalized",
   suggestion: "suggestion",
   suggestion_kind: "suggestionKind",
+  reason: "reason",
   source_db: "sourceDb",
   version: "version",
   species: "species",

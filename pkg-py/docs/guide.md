@@ -83,8 +83,8 @@ the successor too: `GO_0006917` suggests `GO:0006915`, the term that replaced
 the obsolete `GO:0006917`.
 
 Pass `on_error="indeterminate"` to keep going when one id is unreachable: that id
-comes back `valid=None` with the reason in its `error` field, and the rest of the
-column is still checked.
+comes back `valid=None` with the failure message in its `error` field, and the
+rest of the column is still checked.
 
 ```python
 bg.check_id(genes, source_db="hgnc", how="remote", on_error="indeterminate")
@@ -141,6 +141,43 @@ symbol to a typo can be a different gene, so `Report.repair()` applies `format`,
 check (pass `fuzzy=True` to apply it as well). When a suggestion takes two steps,
 such as a case fix and then a retired-id lookup, its kind is the kind of the
 step that is not `format`.
+
+## Reasons
+
+Every invalid result carries a `reason`, one of five codes. A valid result, a
+missing input, and an indeterminate remote check have `reason=None`.
+
+| Reason             | Meaning                                                                         |
+| ------------------ | ------------------------------------------------------------------------------- |
+| `wrong_prefix`     | A CURIE with another source's prefix, such as `GO:0006915` for `mondo`.         |
+| `malformed`        | Not the source's shape, including whitespace and anything a `format` suggestion fixes. |
+| `species_mismatch` | A well-formed id of another species than the one asked for.                    |
+| `not_current`      | Known to the source but retired, obsolete, merged, secondary, withdrawn, or a previous or alias symbol. |
+| `not_found`        | Well formed, but not in the snapshot or not at the source.                     |
+
+Only a source with a CURIE prefix, such as `mondo`, `go`, or `mgi`, gives
+`wrong_prefix`. Pattern mode gives the first three codes. Cache mode gives every
+code except `species_mismatch`, since it takes no species, and remote mode can
+give all five. Existence mode gives the reason of the mode that answered.
+
+```python
+bg.check_id("GO:0006915", source_db="mondo")[0].reason
+# 'wrong_prefix'
+bg.check_id("ENSMUSG00000059552", source_db="ensembl", species="human")[0].reason
+# 'species_mismatch'
+for r in bg.check_id(["tp53", "MLL", "TP52", "NOTAGENE"], source_db="hgnc", how="cache"):
+    print(r.input, r.suggestion, r.reason)
+# tp53 TP53 malformed
+# MLL KMT2A not_current
+# TP52 TP53 not_found
+# NOTAGENE None not_found
+```
+
+`tp53` differs from `TP53` only by case, which a `format` suggestion fixes, so
+it is `malformed`. `TP52` keeps `not_found`: its suggestion is a `nearest`
+guess. When more than one code applies, the first in the table wins, so
+`" GO:0006915 "` in a `mondo` column is `wrong_prefix`, not `malformed`, and a
+mouse id written in lowercase and checked as human is `malformed`.
 
 ## Input forms
 
@@ -290,7 +327,7 @@ A value that is not valid for the source raises a pydantic `ValidationError`
 whose message names the suggestion: `'mondo:5148' is not a valid mondo id; did
 you mean MONDO:0005148?`. `Id` takes `on_error` and `refresh` as well. Under
 `on_error="indeterminate"`, a value whose remote check could not complete fails
-with `'X' could not be checked against mondo: <reason>`.
+with `'X' could not be checked against mondo: <error>`.
 
 ## Generating test data
 
@@ -302,7 +339,7 @@ import biobouncer as bg
 
 rows = bg.synthesize("mondo")
 # each row has input, category (valid/repairable/invalid/missing), and the
-# pattern-mode valid/normalized/suggestion/suggestion_kind for that input
+# pattern-mode valid/normalized/suggestion/suggestion_kind/reason for that input
 column = [row["input"] for row in rows]
 bg.report(column, "mondo").summary
 ```

@@ -62,10 +62,10 @@ package, only data:
    agree). Add the optional blocks below only if the source needs them.
 2. Add cases to `shared/corpus/<key>.cases.jsonl`, one JSON object per line with
    `input`, `source_db`, `how`, and the expected `valid` (and `normalized`, or
-   `suggestion` with its `suggestion_kind`). The R, Python, and JavaScript
-   suites all run these same cases, so they define cross-language parity. Cover
-   valid shapes and the ways an input can be wrong. `shared/corpus/README.md`
-   lists every key a case can carry.
+   `suggestion` with its `suggestion_kind`, and for an invalid case its
+   `reason`). The R, Python, and JavaScript suites all run these same cases, so
+   they define cross-language parity. Cover valid shapes and the ways an input
+   can be wrong. `shared/corpus/README.md` lists every key a case can carry.
 3. Run `python tools/check_sources.py` to validate the spec, then
    `python tools/sync_shared.py`, then the R, Python, and JavaScript test
    suites.

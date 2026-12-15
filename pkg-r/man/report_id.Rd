@@ -58,9 +58,9 @@ by the offline modes.}
 
 \item{on_error}{How a per-id remote failure is handled. \code{"raise"} (the
 default) lets the failure unwind the whole call. \code{"indeterminate"} leaves
-just that id \code{NA} with the reason in its \code{error} column and checks the rest
-of the batch, so one unreachable id does not lose the others. Ignored by the
-offline modes.}
+just that id \code{NA} with the failure message in its \code{error} column and checks
+the rest of the batch, so one unreachable id does not lose the others.
+Ignored by the offline modes.}
 
 \item{object}{A \code{biobouncer_report}, as returned by \code{\link[=report_id]{report_id()}}.}
 

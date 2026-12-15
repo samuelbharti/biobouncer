@@ -186,7 +186,7 @@ for r in bg.check_id(
 When Mutalyzer cannot retrieve the reference sequence, it answers with the
 error code `ERETR`. That is no verdict on the variant, so the check raises
 `bg.RemoteError` (or, under `on_error="indeterminate"`, returns `valid=None`
-with the reason in `error`), and the answer is not stored:
+with the message in `error`), and the answer is not stored:
 
 ```text
 RemoteError: Mutalyzer could not retrieve the reference sequence (ERETR).

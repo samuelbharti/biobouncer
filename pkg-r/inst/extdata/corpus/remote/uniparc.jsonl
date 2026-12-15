@@ -1,5 +1,5 @@
 {"input": "UPI0000000001", "source_db": "uniparc", "how": "remote", "expect": {"valid": true, "normalized": "UPI0000000001"}, "note": "a real unique sequence"}
 {"input": "UPI0000000002", "source_db": "uniparc", "how": "remote", "expect": {"valid": true, "normalized": "UPI0000000002"}, "note": "a real unique sequence"}
-{"input": "UPI0000000000", "source_db": "uniparc", "how": "remote", "expect": {"valid": false}, "note": "well-formed but no such sequence"}
-{"input": "upi0000000001", "source_db": "uniparc", "how": "remote", "expect": {"valid": false, "suggestion": "UPI0000000001", "suggestion_kind": "format"}, "note": "lowercase; the canonical uppercase form exists remotely"}
-{"input": "UPI000000000G", "source_db": "uniparc", "how": "remote", "expect": {"valid": false}, "note": "G is not hexadecimal; fails the grammar before any lookup"}
+{"input": "UPI0000000000", "source_db": "uniparc", "how": "remote", "expect": {"valid": false, "reason": "not_found"}, "note": "well-formed but no such sequence"}
+{"input": "upi0000000001", "source_db": "uniparc", "how": "remote", "expect": {"valid": false, "suggestion": "UPI0000000001", "suggestion_kind": "format", "reason": "malformed"}, "note": "lowercase; the canonical uppercase form exists remotely"}
+{"input": "UPI000000000G", "source_db": "uniparc", "how": "remote", "expect": {"valid": false, "reason": "malformed"}, "note": "G is not hexadecimal; fails the grammar before any lookup"}

@@ -104,5 +104,5 @@ UnknownSourceError - unknown source: mondoo
 
 `idSchema()` takes the options of `checkId()`, `onError` and `refresh` included.
 Under `onError: "indeterminate"`, a value whose remote check could not complete
-fails with a message that gives the reason:
-`'X' could not be checked against mondo: <reason>`.
+fails with a message that gives the error:
+`'X' could not be checked against mondo: <error>`.

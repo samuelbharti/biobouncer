@@ -1,7 +1,7 @@
 # A 200 reply that does not carry the field a resolver's verdict reads (an HTML
 # outage page, a failed GraphQL query, a search reply with no count) is
 # indeterminate: it raises, it is never cached, and under on_error =
-# "indeterminate" the id is NA with the reason in its error column.
+# "indeterminate" the id is NA with the failure message in its error column.
 
 .unreadable_cases <- list(
   list(

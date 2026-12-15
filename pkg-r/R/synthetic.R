@@ -113,7 +113,8 @@
     valid = res$valid[1],
     normalized = res$normalized[1],
     suggestion = res$suggestion[1],
-    suggestion_kind = res$suggestion_kind[1]
+    suggestion_kind = res$suggestion_kind[1],
+    reason = res$reason[1]
   )
 }
 
@@ -222,10 +223,10 @@
 #'   column (pattern mode).
 #' @return A [tibble][tibble::tibble] with the columns `input`, `category`
 #'   (`"valid"`, `"repairable"`, `"invalid"`, or `"missing"`), and the `valid`,
-#'   `normalized`, `suggestion`, and `suggestion_kind` the checker returned for
-#'   that input. A `"repairable"` row is one [repair_id()] fixes by default, so an
-#'   input whose only suggestion is an edit-distance guess is `"invalid"`.
-#'   Categories a source cannot produce are absent.
+#'   `normalized`, `suggestion`, `suggestion_kind`, and `reason` the checker
+#'   returned for that input. A `"repairable"` row is one [repair_id()] fixes
+#'   by default, so an input whose only suggestion is an edit-distance guess is
+#'   `"invalid"`. Categories a source cannot produce are absent.
 #' @seealso [report_id()], [check_id()].
 #' @examples
 #' synthesize_ids("mondo")
@@ -319,6 +320,7 @@ synthesize_ids <- function(
     ),
     normalized = chr("normalized"),
     suggestion = chr("suggestion"),
-    suggestion_kind = chr("suggestion_kind")
+    suggestion_kind = chr("suggestion_kind"),
+    reason = chr("reason")
   )
 }

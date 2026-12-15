@@ -34,12 +34,14 @@ it needs no network.
 ```{r}
 symbols <- c("TP53", "tp53", "MLL", "BRCA1", "NF1", "NRF2", "NOTAGENE")
 res <- check_id(symbols, source_db = "hgnc", how = "cache")
-res[c("input", "valid", "suggestion", "suggestion_kind", "version")]
+res[c("input", "valid", "suggestion", "suggestion_kind", "reason", "version")]
 ```
 
 `tp53` has the wrong case and `MLL` is a previous symbol of `KMT2A`. Both
-suggestions are right. `NOTAGENE` has none. The `version` column is the date
-of the HGNC snapshot that gave the answer.
+suggestions are right. `NOTAGENE` has none. The `reason` column says why each
+value failed: `tp53` is `malformed`, `MLL` is `not_current`, and `NRF2` and
+`NOTAGENE` are `not_found`, since neither names one approved symbol. The
+`version` column is the date of the HGNC snapshot that gave the answer.
 
 Read the suggestions before you apply them. A suggestion is the approved
 symbol behind a previous symbol or an alias, and that lookup ignores case, so
@@ -75,6 +77,10 @@ stopifnot(
   identical(human, c("TP53", "KMT2A", "BRCA1", "NF1")),
   identical(res$suggestion[res$input == "NRF2"], "BRF2"),
   identical(res$suggestion_kind[res$input == "NRF2"], "nearest"),
+  identical(
+    res$reason,
+    c(NA, "malformed", "not_current", NA, NA, "not_found", "not_found")
+  ),
   identical(check_id("mll", "hgnc", how = "cache")$suggestion, "KMT2A")
 )
 ```

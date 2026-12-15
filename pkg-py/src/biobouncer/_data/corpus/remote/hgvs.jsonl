@@ -1,13 +1,13 @@
 {"input": "NM_004006.2:c.4375C>T", "source_db": "hgvs", "how": "remote", "expect": {"valid": true, "normalized": "NM_004006.2:c.4375C>T"}, "note": "well-formed and consistent with the reference (DMD)"}
 {"input": "NM_000546.6:c.215C>G", "source_db": "hgvs", "how": "remote", "expect": {"valid": true, "normalized": "NM_000546.6:c.215C>G"}, "note": "valid TP53 coding substitution"}
 {"input": "NM_004006.2:c.76_78del", "source_db": "hgvs", "how": "remote", "expect": {"valid": true, "normalized": "NM_004006.2:c.76_78del"}, "note": "valid in-frame deletion"}
-{"input": "NM_004006.2:c.4375A>T", "source_db": "hgvs", "how": "remote", "expect": {"valid": false}, "note": "syntactically valid but the stated reference base is wrong"}
-{"input": "NM_004006.2:c.99999999A>T", "source_db": "hgvs", "how": "remote", "expect": {"valid": false}, "note": "position is out of range for the transcript"}
-{"input": "NM_004006.2:c.76_78delAAA", "source_db": "hgvs", "how": "remote", "expect": {"valid": false}, "note": "the deleted sequence does not match the reference"}
-{"input": "NM_004006.2:c.76insG", "source_db": "hgvs", "how": "remote", "expect": {"valid": false}, "note": "insertion needs a flanking range; rejected by syntax before any lookup"}
+{"input": "NM_004006.2:c.4375A>T", "source_db": "hgvs", "how": "remote", "expect": {"valid": false, "reason": "not_found"}, "note": "syntactically valid but the stated reference base is wrong"}
+{"input": "NM_004006.2:c.99999999A>T", "source_db": "hgvs", "how": "remote", "expect": {"valid": false, "reason": "not_found"}, "note": "position is out of range for the transcript"}
+{"input": "NM_004006.2:c.76_78delAAA", "source_db": "hgvs", "how": "remote", "expect": {"valid": false, "reason": "not_found"}, "note": "the deleted sequence does not match the reference"}
+{"input": "NM_004006.2:c.76insG", "source_db": "hgvs", "how": "remote", "expect": {"valid": false, "reason": "malformed"}, "note": "insertion needs a flanking range; rejected by syntax before any lookup"}
 {"input": "NP_000537.3:p.R175H", "source_db": "hgvs", "how": "remote", "expect": {"valid": true, "normalized": "NP_000537.3:p.Arg175His"}, "note": "a one-letter protein description is looked up in its three-letter form"}
 {"input": "NP_000537.3:p.Arg175His", "source_db": "hgvs", "how": "remote", "expect": {"valid": true, "normalized": "NP_000537.3:p.Arg175His"}, "note": "Mutalyzer checks protein descriptions against the reference"}
-{"input": "NP_000537.3:p.G175H", "source_db": "hgvs", "how": "remote", "expect": {"valid": false}, "note": "the stated residue does not match the reference (EAMINOACIDMISMATCH)"}
+{"input": "NP_000537.3:p.G175H", "source_db": "hgvs", "how": "remote", "expect": {"valid": false, "reason": "not_found"}, "note": "the stated residue does not match the reference (EAMINOACIDMISMATCH)"}
 {"input": "NM_999999999.1:c.1A>T", "source_db": "hgvs", "how": "remote", "on_error": "indeterminate", "expect": {"valid": null, "error": true}, "note": "Mutalyzer could not retrieve the reference (ERETR), so the variant is indeterminate, not invalid"}
 {"input": "NM_000546.6:c.743G>A", "source_db": "hgvs", "how": "remote", "on_error": "indeterminate", "offline_only": true, "expect": {"valid": null, "error": true}, "note": "a reference retrieval failure during an outage is indeterminate and never cached (offline only)"}
 {"input": "NM_000546.6:c.743G>A", "source_db": "hgvs", "how": "remote", "offline_only": true, "expect": {"raises": "remote_error"}, "note": "the same retrieval failure raises the remote error under the default on_error (offline only)"}

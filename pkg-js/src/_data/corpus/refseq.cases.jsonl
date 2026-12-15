@@ -4,7 +4,7 @@
 {"input": "NC_000001.11", "source_db": "refseq", "how": "pattern", "expect": {"valid": true, "normalized": "NC_000001.11"}, "note": "genomic (chromosome) accession"}
 {"input": "XR_001737835.1", "source_db": "refseq", "how": "pattern", "expect": {"valid": true, "normalized": "XR_001737835.1"}, "note": "predicted non-coding RNA accession"}
 {"input": "NZ_ABCD01000001", "source_db": "refseq", "how": "pattern", "expect": {"valid": true, "normalized": "NZ_ABCD01000001"}, "note": "whole-genome shotgun accession with a letter block"}
-{"input": "nm_000546", "source_db": "refseq", "how": "pattern", "expect": {"valid": false, "suggestion": "NM_000546", "suggestion_kind": "format"}, "note": "lowercase is suggestible to the canonical uppercase"}
-{"input": "NM000546", "source_db": "refseq", "how": "pattern", "expect": {"valid": false}, "note": "missing the underscore separator"}
-{"input": "ENSG00000141510", "source_db": "refseq", "how": "pattern", "expect": {"valid": false}, "note": "an Ensembl id is not a RefSeq accession"}
-{"input": "NM_", "source_db": "refseq", "how": "pattern", "expect": {"valid": false}, "note": "prefix without digits"}
+{"input": "nm_000546", "source_db": "refseq", "how": "pattern", "expect": {"valid": false, "suggestion": "NM_000546", "suggestion_kind": "format", "reason": "malformed"}, "note": "lowercase is suggestible to the canonical uppercase"}
+{"input": "NM000546", "source_db": "refseq", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "missing the underscore separator"}
+{"input": "ENSG00000141510", "source_db": "refseq", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "an Ensembl id is not a RefSeq accession"}
+{"input": "NM_", "source_db": "refseq", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "prefix without digits"}

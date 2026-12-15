@@ -23,7 +23,13 @@ import {
   baseId,
   canonicalForm,
   FORMAT,
+  MALFORMED,
+  malformedReason,
+  NOT_CURRENT,
+  NOT_FOUND,
   REPLACED,
+  type Reason,
+  SPECIES_MISMATCH,
   type SuggestionKind,
   speciesEntry,
   speciesOk,
@@ -290,6 +296,12 @@ interface Resolver {
   retired?(spec: SourceSpec, id: string, body: unknown): [boolean, string | null];
   /** The suggestion kind of a successor; "replaced" when a resolver does not say. */
   successorKind?(id: string, successor: string): SuggestionKind;
+  /**
+   * For an id `exists` reported absent: whether the source still knows it as an
+   * inactive record (reason "not_current") and not as an unknown id (reason
+   * "not_found"). False when a resolver does not say.
+   */
+  inactive?(status: number, body: unknown): boolean;
 }
 
 function conf(spec: SourceSpec): Record<string, unknown> {
@@ -481,6 +493,10 @@ const RESOLVERS: Record<string, Resolver> = {
         return [true, primary];
       return [false, null];
     },
+    // Called only for an id exists() reported absent. A 200 answer is then an
+    // entry UniProt knows that is no longer active, such as entryType
+    // "Inactive"; a 404 is an unknown accession.
+    inactive: (status) => status === 200,
   },
 
   // Mutalyzer normalizes a valid variant (200) and rejects one that is not
@@ -769,12 +785,16 @@ export function requireResolver(spec: SourceSpec): void {
   getResolver(spec);
 }
 
-/** The outcome of one id's remote lookup. */
+/**
+ * The outcome of one id's remote lookup. `reason` is null for a valid id or a
+ * failed lookup, else "species_mismatch", "not_current", or "not_found".
+ */
 interface Lookup {
   valid: boolean;
   successor: string | null;
   error: string | null;
   fetchedAt: string | null;
+  reason: Reason | null;
 }
 
 // The on-disk response cache (Node-only). A remote response is cached under the
@@ -875,7 +895,12 @@ function writeRemoteCache(
   }
 }
 
-/** Turn a (status, body) into a verdict. exists() throws when there is no answer. */
+/**
+ * Turn a (status, body) into a verdict. exists() throws when there is no answer.
+ * An absent id whose own prefix names another species than the one asked for
+ * (Ensembl) is "species_mismatch", which outranks "not_found". For an id that
+ * exists, the species check comes before retirement.
+ */
 function verdictFrom(
   resolver: Resolver,
   spec: SourceSpec,
@@ -885,16 +910,26 @@ function verdictFrom(
   body: unknown,
   fetchedAt: string | null,
 ): Lookup {
-  if (!resolver.exists(status, body))
-    return { valid: false, successor: null, error: null, fetchedAt };
+  const invalid = (reason: Reason, successor: string | null = null): Lookup => ({
+    valid: false,
+    successor,
+    error: null,
+    fetchedAt,
+    reason,
+  });
+  if (!resolver.exists(status, body)) {
+    if (!speciesOk(spec, id, species)) return invalid(SPECIES_MISMATCH);
+    if (resolver.inactive?.(status, body)) return invalid(NOT_CURRENT);
+    return invalid(NOT_FOUND);
+  }
   if (resolver.speciesOk && !resolver.speciesOk(spec, id, body, species)) {
-    return { valid: false, successor: null, error: null, fetchedAt };
+    return invalid(SPECIES_MISMATCH);
   }
   if (resolver.retired) {
     const [isRetired, successor] = resolver.retired(spec, id, body);
-    if (isRetired) return { valid: false, successor, error: null, fetchedAt };
+    if (isRetired) return invalid(NOT_CURRENT, successor);
   }
-  return { valid: true, successor: null, error: null, fetchedAt };
+  return { valid: true, successor: null, error: null, fetchedAt, reason: null };
 }
 
 async function remoteLookup(
@@ -949,7 +984,13 @@ async function remoteLookup(
     return lookup;
   } catch (e) {
     if (e instanceof RemoteError && onError === "indeterminate") {
-      return { valid: false, successor: null, error: e.message, fetchedAt: null };
+      return {
+        valid: false,
+        successor: null,
+        error: e.message,
+        fetchedAt: null,
+        reason: null,
+      };
     }
     throw e;
   }
@@ -961,6 +1002,7 @@ export interface RemoteVerdict {
   normalized: string | null;
   suggestion: string | null;
   suggestionKind: SuggestionKind | null;
+  reason: Reason | null;
   error: string | null;
   fetchedAt: string | null;
 }
@@ -970,11 +1012,13 @@ export interface RemoteVerdict {
  * whitespace, "repair" an input whose format repair is looked up, and "none" an
  * input with no repair. `form` is the normalized form (for "id") or the repair
  * candidate (for "repair"); `lookup` is its base id, which the resolver checks.
+ * `reason` is the shape reason of an input that is not well formed as given.
  */
 type Plan =
   | { kind: "missing" }
-  | { kind: "none" }
-  | { kind: "id" | "repair"; lookup: string; form: string };
+  | { kind: "none"; reason: Reason }
+  | { kind: "id"; lookup: string; form: string }
+  | { kind: "repair"; lookup: string; form: string; reason: Reason };
 
 function planFor(spec: SourceSpec, item: string): Plan {
   const trimmed = trim(item);
@@ -982,9 +1026,10 @@ function planFor(spec: SourceSpec, item: string): Plan {
   if (trimmed === item && canonical !== null) {
     return { kind: "id", lookup: baseId(spec, canonical), form: canonical };
   }
+  const reason = malformedReason(spec, item);
   const candidate = canonical ?? suggest(spec, trimmed);
-  if (candidate === null) return { kind: "none" };
-  return { kind: "repair", lookup: baseId(spec, candidate), form: candidate };
+  if (candidate === null) return { kind: "none", reason };
+  return { kind: "repair", lookup: baseId(spec, candidate), form: candidate, reason };
 }
 
 /**
@@ -1046,6 +1091,12 @@ async function resolveIds(
  * suggestion (kind "format"), or when it is retired its successor is. A repair
  * whose lookup fails stays invalid with no suggestion. `species` is a canonical
  * name, or null.
+ *
+ * The reason of an input with whitespace, or one that fails the pattern, is
+ * "wrong_prefix" or "malformed" whatever its repair's lookup gives. A
+ * well-formed input takes the reason of its own lookup (see verdictFrom),
+ * except that a successor of kind "format" (a genenames case answer) makes it
+ * "malformed".
  */
 export async function remoteVerdicts(
   spec: SourceSpec,
@@ -1077,11 +1128,12 @@ export async function remoteVerdicts(
       normalized: null,
       suggestion: null,
       suggestionKind: null,
+      reason: null,
       error: null,
       fetchedAt: null,
     };
     if (plan.kind === "missing") return { ...out, valid: null };
-    if (plan.kind === "none") return out;
+    if (plan.kind === "none") return { ...out, reason: plan.reason };
     const r = resolved.get(plan.lookup);
     const fetchedAt = r?.fetchedAt ?? null;
     const successor = r?.successor || null;
@@ -1091,27 +1143,38 @@ export async function remoteVerdicts(
       if (r && r.error !== null)
         return { ...out, valid: null, error: r.error, fetchedAt };
       if (r?.valid) return { ...out, valid: true, normalized: plan.form, fetchedAt };
+      // A successor that only fixes the case (genenames) means a malformed input.
+      const reason = successorKind === FORMAT ? MALFORMED : (r?.reason ?? NOT_FOUND);
       return {
         ...out,
         suggestion: successor,
         suggestionKind: successorKind,
+        reason,
         fetchedAt,
       };
     }
-    // A malformed input is invalid regardless. Its repair is suggested when it
-    // exists, or its successor when the repair is retired; a failed lookup
-    // leaves it invalid with no suggestion.
+    // A malformed input is invalid regardless, and keeps its shape reason. Its
+    // repair is suggested when it exists, or its successor when the repair is
+    // retired; a failed lookup leaves it invalid with no suggestion.
+    const reason = plan.reason;
     if (r && r.error === null && r.valid) {
-      return { ...out, suggestion: plan.form, suggestionKind: FORMAT, fetchedAt };
+      return {
+        ...out,
+        suggestion: plan.form,
+        suggestionKind: FORMAT,
+        reason,
+        fetchedAt,
+      };
     }
     if (r && r.error === null && successor !== null) {
       return {
         ...out,
         suggestion: successor,
         suggestionKind: successorKind,
+        reason,
         fetchedAt,
       };
     }
-    return { ...out, fetchedAt };
+    return { ...out, reason, fetchedAt };
   });
 }

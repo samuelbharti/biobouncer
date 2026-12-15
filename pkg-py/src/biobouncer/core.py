@@ -173,6 +173,27 @@ def check_id(
 ) -> list[Result]:
     """Check one or more identifiers against a source.
 
+    An invalid result's ``reason`` says why it failed, and is None for a valid,
+    missing, or indeterminate one. When several codes apply, the first in this
+    list wins:
+
+    - ``"wrong_prefix"``: a CURIE whose prefix belongs to another source, such
+      as ``"GO:0006915"`` checked against ``"mondo"``. Only a source with a
+      CURIE prefix gives it.
+    - ``"malformed"``: not the source's shape, including surrounding
+      whitespace, an empty value, and anything a ``"format"`` suggestion fixes,
+      such as ``"tp53"`` in HGNC cache mode.
+    - ``"species_mismatch"``: a well-formed id of another species than
+      ``species``.
+    - ``"not_current"``: known to the source but not a current id: retired,
+      obsolete, merged, secondary, withdrawn, an inactive UniProt entry, or an
+      HGNC previous or alias symbol.
+    - ``"not_found"``: well formed, but absent from the snapshot or the source.
+      A ``"nearest"`` suggestion keeps this reason.
+
+    Pattern mode gives only the first three. Existence mode gives the reason of
+    the mode that answered.
+
     Args:
         x: A string or an iterable of strings (a list, a pandas, polars or
             pyarrow column). A data frame, a 2-D array, or a ``bytes`` element
@@ -203,9 +224,9 @@ def check_id(
             by the offline modes.
         on_error: How a per-id remote failure is handled. "raise" (the default)
             lets the failure unwind the whole call. "indeterminate" leaves just
-            that id ``valid=None`` with the reason in its ``error`` field and
-            checks the rest of the batch, so one unreachable id does not lose the
-            others. Ignored by the offline modes.
+            that id ``valid=None`` with the failure message in its ``error``
+            field and checks the rest of the batch, so one unreachable id does
+            not lose the others. Ignored by the offline modes.
 
     Returns:
         A list of ``Result``, one per input, in the input order.
@@ -262,9 +283,11 @@ def _check(
         version_out = result_version
         error = None
         if s is None:
-            valid, normalized, suggestion, kind = None, None, None, None
+            valid, normalized, suggestion, kind, reason = None, None, None, None, None
         elif remote_out is not None:
-            valid, normalized, suggestion, kind, fetched_at, error = remote_out[idx]
+            valid, normalized, suggestion, kind, reason, fetched_at, error = remote_out[
+                idx
+            ]
             if fetched_at is not None:
                 version_out = fetched_at
         else:
@@ -275,7 +298,7 @@ def _check(
                 else:
                     verdict = check_one(source, s, species)
                 offline[s] = verdict
-            valid, normalized, suggestion, kind = verdict
+            valid, normalized, suggestion, kind, reason = verdict
         results.append(
             Result(
                 input=s,
@@ -283,6 +306,7 @@ def _check(
                 normalized=normalized,
                 suggestion=suggestion,
                 suggestion_kind=kind,
+                reason=reason,
                 source_db=source_db,
                 version=version_out,
                 species=species,

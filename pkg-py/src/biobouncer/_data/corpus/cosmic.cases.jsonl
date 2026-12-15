@@ -1,5 +1,5 @@
 {"input": "COSM476", "source_db": "cosmic", "how": "pattern", "expect": {"valid": true, "normalized": "COSM476"}, "note": "a legacy mutation identifier"}
 {"input": "COSV57014428", "source_db": "cosmic", "how": "pattern", "expect": {"valid": true, "normalized": "COSV57014428"}, "note": "a current genomic mutation identifier"}
-{"input": "cosm476", "source_db": "cosmic", "how": "pattern", "expect": {"valid": false, "suggestion": "COSM476", "suggestion_kind": "format"}, "note": "lowercase is suggestible to uppercase"}
-{"input": "COSX1", "source_db": "cosmic", "how": "pattern", "expect": {"valid": false}, "note": "the fourth letter must be M or V"}
+{"input": "cosm476", "source_db": "cosmic", "how": "pattern", "expect": {"valid": false, "suggestion": "COSM476", "suggestion_kind": "format", "reason": "malformed"}, "note": "lowercase is suggestible to uppercase"}
+{"input": "COSX1", "source_db": "cosmic", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "the fourth letter is M or V in a COSMIC id"}
 {"input": "COSM476", "source_db": "cosmic", "how": "existence", "expect": {"valid": true, "normalized": "COSM476", "how": "pattern"}, "note": "cosmic has no snapshot and no resolver, so existence mode checks the pattern and how says pattern"}

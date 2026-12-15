@@ -69,7 +69,7 @@ function outcome(value: string, result: Result | undefined): StandardResult<stri
  * non-string fails. An invalid id fails with a message that names the suggestion
  * when there is one: `'MLL' is not a valid hgnc id; did you mean KMT2A?`. Under
  * `onError: "indeterminate"`, an id whose remote check could not complete fails
- * with `'X' could not be checked against <source>: <reason>`.
+ * with `'X' could not be checked against <source>: <error>`.
  */
 export function idSchema(
   sourceDb: string,

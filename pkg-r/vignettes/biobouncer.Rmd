@@ -51,7 +51,9 @@ input, such as the lowercase prefix above. The `suggestion_kind` column says
 what the suggestion is: `format` for the same id in its canonical form, as
 here, `replaced` for the successor of a retired id, `alias` for the approved
 symbol behind an HGNC alias, and `nearest` for an edit-distance guess that may
-name a different id.
+name a different id. The `reason` column says why an invalid input failed:
+`mondo:5148` is `malformed`, and `GO:0006915`, a GO term, is `wrong_prefix`.
+[Reasons](#reasons) lists every code.
 
 Other forms of the same id also get a `format` suggestion: a value with
 leading or trailing whitespace, the underscore form, and an IRI under a base
@@ -123,8 +125,8 @@ A network failure in `remote` mode raises an error, and so does a reply that
 lacks the field the verdict reads, such as an outage page sent with status 200.
 It never returns a silent `FALSE`, so a failed lookup cannot be mistaken for an
 absent identifier. With `on_error = "indeterminate"`, the failed id is `NA`
-with the reason in the `error` column, and the rest of the batch is still
-checked.
+with the failure message in the `error` column, and the rest of the batch is
+still checked.
 
 ## Species and version awareness
 
@@ -203,6 +205,43 @@ which for a gene symbol can be a different gene. The report counts it as
 invalid, and `repair_id()` applies it only with `fuzzy = TRUE`.
 
 Calling `summary()` on a report returns the counts as a one-row table.
+
+## Reasons
+
+Every invalid result carries a `reason`, one of five codes. A valid value, a
+missing value, and an indeterminate remote check have `NA`.
+
+| Reason             | Meaning                                                                         |
+| ------------------ | ------------------------------------------------------------------------------- |
+| `wrong_prefix`     | A CURIE with another source's prefix, such as `GO:0006915` for `mondo`.         |
+| `malformed`        | Not the source's shape, including whitespace and anything a `format` suggestion fixes. |
+| `species_mismatch` | A well-formed id of another species than the one asked for.                    |
+| `not_current`      | Known to the source but retired, obsolete, merged, secondary, withdrawn, or a previous or alias symbol. |
+| `not_found`        | Well formed, but not in the snapshot or not at the source.                     |
+
+Only a source with a CURIE prefix, such as `mondo`, `go`, or `mgi`, gives
+`wrong_prefix`. Pattern mode gives the first three codes. Cache mode gives
+every code except `species_mismatch`, since it takes no species, and remote
+mode gives all five. Existence mode gives the reason of the mode that
+answered.
+
+```{r reasons}
+check_id("GO:0006915", source_db = "mondo")$reason
+check_id("ENSMUSG00000059552", source_db = "ensembl", species = "human")$reason
+
+res <- check_id(
+  c("tp53", "MLL", "TP52", "NOTAGENE"),
+  source_db = "hgnc",
+  how = "cache"
+)
+res[c("input", "suggestion", "suggestion_kind", "reason")]
+```
+
+`tp53` differs from `TP53` only by case, which a `format` suggestion fixes, so
+it is `malformed`. `TP52` keeps `not_found`: its suggestion is a `nearest`
+guess. When more than one code applies, the first in the table wins, so
+`" GO:0006915 "` in a `mondo` column is `wrong_prefix`, not `malformed`, and a
+mouse id written in lowercase and checked as human is `malformed`.
 
 ## Validation framework adapters
 

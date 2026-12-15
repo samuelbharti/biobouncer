@@ -102,12 +102,13 @@ def _print_check(results, fmt: str, invalid_only: bool) -> None:
         print(json.dumps(envelope, indent=2))
         return
     if fmt == "tsv":
-        print("input\tvalid\tnormalized\tsuggestion\tsuggestion_kind\terror")
+        print("input\tvalid\tnormalized\tsuggestion\tsuggestion_kind\treason\terror")
         for r in rows:
             valid = "" if r.valid is None else str(r.valid).lower()
             print(
                 f"{r.input}\t{valid}\t{r.normalized or ''}\t"
-                f"{r.suggestion or ''}\t{r.suggestion_kind or ''}\t{r.error or ''}"
+                f"{r.suggestion or ''}\t{r.suggestion_kind or ''}\t"
+                f"{r.reason or ''}\t{r.error or ''}"
             )
         return
     for r in rows:
@@ -118,8 +119,10 @@ def _print_check(results, fmt: str, invalid_only: bool) -> None:
         extra = ""
         if r.valid and r.normalized and r.normalized != r.input:
             extra = f"  -> {r.normalized}"
-        elif not r.valid and r.suggestion:
-            extra = f"  did you mean {r.suggestion}? ({r.suggestion_kind})"
+        elif r.valid is False:
+            extra = f"  {r.reason}"
+            if r.suggestion:
+                extra += f"; did you mean {r.suggestion}? ({r.suggestion_kind})"
         print(f"{mark}  {r.input}{extra}")
 
 

@@ -41,6 +41,7 @@ def test_check_json_format(capsys):
     assert row["valid"] is False
     assert row["suggestion"] == "MONDO:0005148"
     assert row["suggestion_kind"] == "format"
+    assert row["reason"] == "malformed"
     # The schema carries every field, version and species included.
     assert "version" in row
     assert "species" in row
@@ -66,6 +67,31 @@ def test_check_json_carries_version_and_species(capsys):
     row = json.loads(capsys.readouterr().out)["results"][0]
     assert row["version"] == "sample"
     assert row["how"] == "cache"
+
+
+def test_check_text_names_the_reason(capsys):
+    code = main(["check", "-s", "mondo", "-q", "mondo:5148", "GO:0006915"])
+    assert code == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "FAIL  mondo:5148  malformed; did you mean MONDO:0005148? (format)",
+        "FAIL  GO:0006915  wrong_prefix",
+    ]
+
+
+def test_check_tsv_has_a_reason_column(capsys):
+    code = main(["check", "-s", "mondo", "--format", "tsv", "-q", "GO:0006915"])
+    assert code == 1
+    header, row = capsys.readouterr().out.splitlines()
+    assert header.split("\t") == [
+        "input",
+        "valid",
+        "normalized",
+        "suggestion",
+        "suggestion_kind",
+        "reason",
+        "error",
+    ]
+    assert row.split("\t") == ["GO:0006915", "false", "", "", "", "wrong_prefix", ""]
 
 
 def test_check_invalid_only(capsys):
