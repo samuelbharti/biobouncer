@@ -1,4 +1,4 @@
-# biobouncer (development version)
+# biobouncer 0.3.0
 
 * Remote mode marks more ids as not current, matching what cache mode already
   says. A mis-cased HGNC symbol is `FALSE` with the approved symbol as the
