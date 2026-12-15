@@ -17,7 +17,7 @@ from typing import Any
 
 from ._deps import MissingDependencyError
 from ._result import Result
-from .core import check_id
+from .core import check_id, reject_table
 from .schema import summarize
 
 # The per-row columns of the report frame: the result fields that vary within one
@@ -34,22 +34,30 @@ def _require_narwhals():
     return nw
 
 
-def _read_column(column) -> tuple[list, object, str]:
-    """Return ``(values, backend, name)`` for a column.
+def _read_column(column) -> tuple[list, object, str, object]:
+    """Return ``(values, backend, name, index)`` for a column.
 
-    A plain list or tuple stays pure Python, with ``backend`` ``None``. Any other
-    object is read through narwhals as a native series, so the report can rebuild
-    a frame or series on the same backend (pandas, polars, or pyarrow).
+    A plain list or tuple stays pure Python, with ``backend`` and ``index``
+    ``None``. Any other object is read through narwhals as a native series, so
+    the report can rebuild a series on the same backend (pandas, polars, or
+    pyarrow) and, for a pandas-like series, with the same index. A data frame or
+    a 2-D array raises ``TypeError``: a report covers one column.
     """
+    reject_table(column)
     if isinstance(column, (list, tuple)):
-        return list(column), None, "input"
+        return list(column), None, "input", None
     nw = _require_narwhals()
     try:
         series = nw.from_native(column, series_only=True)
     except TypeError:
         # Not a native series narwhals recognizes; treat it as a plain iterable.
-        return list(column), None, "input"
-    return series.to_list(), nw.get_native_namespace(series), series.name or "input"
+        return list(column), None, "input", None
+    return (
+        series.to_list(),
+        nw.get_native_namespace(series),
+        series.name or "input",
+        nw.maybe_get_index(series),
+    )
 
 
 def _repaired_value(result: Result):
@@ -73,12 +81,13 @@ class Report:
         how: The checking mode used.
     """
 
-    def __init__(self, results, source_db, how, backend=None, name="input"):
+    def __init__(self, results, source_db, how, backend=None, name="input", index=None):
         self.results = results
         self.source_db = source_db
         self.how = how
         self._backend = backend
         self._name = name
+        self._index = index
 
     def __len__(self) -> int:
         return len(self.results)
@@ -115,13 +124,18 @@ class Report:
         Valid values, invalid values with no suggestion, and missing values are
         left as they were, so the result is the same length and order as the
         input. A report built from a native series returns a native series on the
-        same backend; one built from a list returns a list.
+        same backend, and a pandas series keeps its index, so
+        ``df["gene"] = report(df["gene"], ...).repair()`` lines up row for row.
+        One built from a list returns a list.
         """
         repaired = [_repaired_value(r) for r in self.results]
         if self._backend is None:
             return repaired
         nw = _require_narwhals()
-        return nw.new_series(self._name, repaired, backend=self._backend).to_native()
+        series = nw.new_series(self._name, repaired, backend=self._backend)
+        if self._index is not None:
+            series = nw.maybe_set_index(series, index=self._index)
+        return series.to_native()
 
     def __repr__(self) -> str:
         counts = self.summary
@@ -168,7 +182,7 @@ def report(
         ``.repair()`` to substitute the fixable values, ``.summary`` for counts,
         or ``.results`` for the raw list.
     """
-    values, backend, name = _read_column(column)
+    values, backend, name, index = _read_column(column)
     results = check_id(
         values,
         source_db,
@@ -178,4 +192,6 @@ def report(
         refresh=refresh,
         on_error=on_error,
     )
-    return Report(results, source_db=source_db, how=how, backend=backend, name=name)
+    return Report(
+        results, source_db=source_db, how=how, backend=backend, name=name, index=index
+    )

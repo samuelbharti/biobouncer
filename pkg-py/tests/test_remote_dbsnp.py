@@ -29,7 +29,7 @@ def test_url_strips_the_rs_prefix():
 
 
 def test_current_rsid_is_valid(monkeypatch):
-    monkeypatch.setattr(remote, "_http_get", _stub(200))
+    monkeypatch.setattr(remote, "_http_get", _stub(200, {"primary_snapshot_data": {}}))
     res = biobouncer.check_id("rs7412", source_db="dbsnp", how="remote")[0]
     assert res.valid is True
     assert res.normalized == "rs7412"

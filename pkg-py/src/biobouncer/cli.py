@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
 from . import (
@@ -35,24 +36,50 @@ from .schema import SCHEMA_VERSION, result_dict, summarize
 _MODES = ("pattern", "cache", "remote", "existence")
 
 
+class _InputError(Exception):
+    """An input file or stream that cannot be read; the CLI exits 2."""
+
+
+def _read_stdin() -> str:
+    """Read all of stdin as UTF-8, dropping a byte order mark.
+
+    The bytes are decoded here, so the console code page never decides how the
+    ids are read. A replaced ``sys.stdin`` with no byte buffer is read as text.
+    """
+    buffer = getattr(sys.stdin, "buffer", None)
+    if buffer is None:
+        return sys.stdin.read()
+    try:
+        return buffer.read().decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise _InputError("standard input is not UTF-8 text") from exc
+
+
+def _read_file(path: str) -> str:
+    """Read an input file as UTF-8, dropping a byte order mark."""
+    if os.path.isdir(path):
+        raise _InputError(f"cannot read {path}: it is a directory")
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            return handle.read()
+    except UnicodeDecodeError as exc:
+        raise _InputError(f"cannot read {path}: it is not UTF-8 text") from exc
+    except OSError as exc:
+        raise _InputError(f"cannot read {path}: {exc.strerror or exc}") from exc
+
+
 def _gather_ids(args: argparse.Namespace) -> list[str]:
     """Collect ids from positional arguments, files, and stdin, in that order."""
     ids: list[str] = list(args.ids)
     for path in args.file or []:
-        if path == "-":
-            text = sys.stdin.read()
-        else:
-            with open(path, encoding="utf-8") as handle:
-                text = handle.read()
+        text = _read_stdin() if path == "-" else _read_file(path)
         ids += [line.strip() for line in text.splitlines() if line.strip()]
     # Read piped stdin only when nothing else was given, and never from a tty.
     if not ids and not args.file:
         try:
             if not sys.stdin.isatty():
                 ids += [
-                    line.strip()
-                    for line in sys.stdin.read().splitlines()
-                    if line.strip()
+                    line.strip() for line in _read_stdin().splitlines() if line.strip()
                 ]
         except (OSError, ValueError):
             pass
@@ -95,7 +122,11 @@ def _print_check(results, fmt: str, invalid_only: bool) -> None:
 
 
 def _cmd_check(args: argparse.Namespace) -> int:
-    ids = _gather_ids(args)
+    try:
+        ids = _gather_ids(args)
+    except _InputError as exc:
+        print(f"biobouncer check: {exc}", file=sys.stderr)
+        return 2
     if not ids:
         print("biobouncer check: no identifiers given", file=sys.stderr)
         return 2
@@ -255,13 +286,31 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _utf8_output() -> None:
+    """Write stdout and stderr as UTF-8, whatever the console code page is.
+
+    On Windows a redirected stream defaults to the ANSI code page, which cannot
+    encode many ids and would stop the run with an encoding error.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors=stream.errors)
+        except (ValueError, OSError):  # pragma: no cover - a stream that refuses
+            pass
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point. Returns a process exit code.
 
     Codes: 0 all valid, 1 some invalid, 2 a usage or lookup error (unknown
-    source, missing snapshot, bad argument), 3 a remote failure (a network error
-    or a source API that gave no definite answer).
+    source, missing snapshot, bad argument, an input file that cannot be read),
+    3 a remote failure (a network error or a source API that gave no definite
+    answer).
     """
+    _utf8_output()
     parser = _build_parser()
     args = parser.parse_args(argv)
     try:

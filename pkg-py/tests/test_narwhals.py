@@ -42,3 +42,14 @@ def test_cache_mode_threads_through(tmp_path, monkeypatch):
     s = pd.Series(["MONDO:0005148", "MONDO:9999999"], name="term")
     mask = valid_id_mask(s, "mondo", how="cache", version="sample")
     assert list(mask) == [True, False]
+
+
+def test_pandas_mask_keeps_the_index():
+    df = pd.DataFrame(
+        {"term": ["MONDO:0005148", "bad", "MONDO:0018076"]}, index=["S1", "S2", "S3"]
+    )
+    mask = valid_id_mask(df["term"], "mondo")
+    assert list(mask.index) == ["S1", "S2", "S3"]
+    assert df[~mask].index.tolist() == ["S2"]
+    ordered = df.sort_values("term", ascending=False)
+    assert ordered[~valid_id_mask(ordered["term"], "mondo")].index.tolist() == ["S2"]

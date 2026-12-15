@@ -13,6 +13,7 @@ from __future__ import annotations
 from importlib.metadata import PackageNotFoundError, version
 
 from ._cache import (
+    InvalidVersionError,
     MissingSnapshotError,
     MissingVersionError,
     NoBuilderError,
@@ -39,6 +40,7 @@ except PackageNotFoundError:  # pragma: no cover - running from an uninstalled t
 __all__ = [
     "SCHEMA_VERSION",
     "InvalidModeError",
+    "InvalidVersionError",
     "MissingDependencyError",
     "MissingSnapshotError",
     "MissingVersionError",

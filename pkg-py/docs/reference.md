@@ -53,6 +53,8 @@ Extrinsic modes raise an error instead of returning a silent `False`.
 
 ::: biobouncer.MissingVersionError
 
+::: biobouncer.InvalidVersionError
+
 ::: biobouncer.NoBuilderError
 
 ::: biobouncer.MissingDependencyError

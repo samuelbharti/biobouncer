@@ -144,3 +144,47 @@ def test_cache_reproduces_committed_fixture(source_db):
         for row in bb.synthesize(source_db, how="cache", version="sample")
     ]
     assert produced == _cache_fixture_rows(source_db)
+
+
+@pytest.mark.parametrize("how", ["pattern", "cache"])
+def test_all_zero_counts_give_no_rows(how):
+    rows = bb.synthesize(
+        "mondo", how=how, n_valid=0, n_repairable=0, n_invalid=0, missing=0
+    )
+    assert rows == []
+
+
+@pytest.mark.parametrize("how", ["pattern", "cache"])
+def test_counts_are_upper_bounds_and_missing_is_exact(how):
+    rows = bb.synthesize(
+        "go", how=how, n_valid=1, n_repairable=1, n_invalid=1, missing=3
+    )
+    counts = {c: sum(r["category"] == c for r in rows) for c in _CATEGORIES}
+    assert counts["missing"] == 3
+    assert counts["valid"] <= 1
+    assert counts["repairable"] <= 1
+    assert counts["invalid"] <= 1
+
+
+_CATEGORIES = ("valid", "repairable", "invalid", "missing")
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [{"n_valid": -1}, {"missing": 1.5}, {"n_invalid": "2"}, {"n_repairable": True}],
+)
+def test_counts_have_to_be_non_negative_integers(bad):
+    with pytest.raises(ValueError, match="non-negative integer"):
+        bb.synthesize("mondo", **bad)
+
+
+@pytest.mark.parametrize("how", ["remote", "existence", "Pattern"])
+def test_only_offline_modes_are_accepted(how, monkeypatch):
+    import biobouncer._remote as remote
+
+    def _forbidden(*args, **kwargs):
+        raise AssertionError("synthesize never uses the network")
+
+    monkeypatch.setattr(remote, "_http_get", _forbidden)
+    with pytest.raises(ValueError, match="how="):
+        bb.synthesize("mondo", how=how)
