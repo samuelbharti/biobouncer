@@ -1,9 +1,10 @@
 {"input": "NCIT:C3224", "source_db": "ncit", "how": "pattern", "expect": {"valid": true, "normalized": "NCIT:C3224"}, "note": "melanoma"}
 {"input": "NCIT:C2985", "source_db": "ncit", "how": "pattern", "expect": {"valid": true, "normalized": "NCIT:C2985"}, "note": "diabetes mellitus"}
-{"input": "ncit:C3224", "source_db": "ncit", "how": "pattern", "expect": {"valid": false, "suggestion": "NCIT:C3224", "suggestion_kind": "format"}, "note": "different-case prefix is suggestible to the canonical form"}
-{"input": "NCIT:3224", "source_db": "ncit", "how": "pattern", "expect": {"valid": false}, "note": "missing the C concept marker"}
-{"input": "NCITC3224", "source_db": "ncit", "how": "pattern", "expect": {"valid": false}, "note": "missing the colon"}
-{"input": "ncit:c3224", "source_db": "ncit", "how": "pattern", "expect": {"valid": false, "suggestion": "NCIT:C3224", "suggestion_kind": "format"}, "note": "the local id has letters, so its case is repaired as well as the prefix"}
-{"input": "NCIT_C3224", "source_db": "ncit", "how": "pattern", "expect": {"valid": false, "suggestion": "NCIT:C3224", "suggestion_kind": "format"}, "note": "the underscore form"}
-{"input": "http://purl.obolibrary.org/obo/NCIT_C3224", "source_db": "ncit", "how": "pattern", "expect": {"valid": false, "suggestion": "NCIT:C3224", "suggestion_kind": "format"}, "note": "the OBO PURL IRI"}
-{"input": "c3224", "source_db": "ncit", "how": "pattern", "expect": {"valid": false, "suggestion": "NCIT:C3224", "suggestion_kind": "format"}, "note": "a bare local id in lowercase"}
+{"input": "ncit:C3224", "source_db": "ncit", "how": "pattern", "expect": {"valid": false, "suggestion": "NCIT:C3224", "suggestion_kind": "format", "reason": "malformed"}, "note": "different-case prefix is suggestible to the canonical form"}
+{"input": "NCIT:3224", "source_db": "ncit", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "missing the C concept marker"}
+{"input": "NCITC3224", "source_db": "ncit", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "missing the colon"}
+{"input": "ncit:c3224", "source_db": "ncit", "how": "pattern", "expect": {"valid": false, "suggestion": "NCIT:C3224", "suggestion_kind": "format", "reason": "malformed"}, "note": "the local id has letters, so its case is repaired as well as the prefix"}
+{"input": "NCIT_C3224", "source_db": "ncit", "how": "pattern", "expect": {"valid": false, "suggestion": "NCIT:C3224", "suggestion_kind": "format", "reason": "malformed"}, "note": "the underscore form"}
+{"input": "http://purl.obolibrary.org/obo/NCIT_C3224", "source_db": "ncit", "how": "pattern", "expect": {"valid": false, "suggestion": "NCIT:C3224", "suggestion_kind": "format", "reason": "malformed"}, "note": "the OBO PURL IRI"}
+{"input": "c3224", "source_db": "ncit", "how": "pattern", "expect": {"valid": false, "suggestion": "NCIT:C3224", "suggestion_kind": "format", "reason": "malformed"}, "note": "a bare local id in lowercase"}
+{"input": "MONDO:0005148", "source_db": "ncit", "how": "pattern", "expect": {"valid": false, "reason": "wrong_prefix"}, "note": "wrong prefix for this source"}

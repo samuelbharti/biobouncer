@@ -17,7 +17,8 @@ One JSON object per line:
 
 ```json
 {"input": "MLL", "source_db": "hgnc", "how": "cache", "version": "sample",
- "expect": {"valid": false, "suggestion": "KMT2A", "suggestion_kind": "replaced"},
+ "expect": {"valid": false, "suggestion": "KMT2A", "suggestion_kind": "replaced",
+            "reason": "not_current"},
  "note": "a previous symbol suggests its approved successor"}
 ```
 
@@ -42,6 +43,7 @@ Keys of `expect`:
 | `normalized` | The canonical form. Absent means null. |
 | `suggestion` | The proposed correction. Absent means null. |
 | `suggestion_kind` | `format`, `replaced`, `alias`, or `nearest`. Absent means null. Every case with a suggestion carries one. |
+| `reason` | `wrong_prefix`, `malformed`, `species_mismatch`, `not_current`, or `not_found` (see `shared/schema/README.md`). Absent means null. Every case with `valid` false carries one. |
 | `error` | `true` when the result carries an error (an indeterminate remote verdict). |
 | `how` | When present, the mode that answered, compared with the result's `how`. An `existence` case uses it to say which mode it fell to. |
 | `species` | When present, compared with the result's canonical species name. |
@@ -59,5 +61,6 @@ snapshots bundled with the package.
 ## Coverage rule
 
 A new source is not done until it has cases for a valid id, an invalid id, a
-wrong-case id, a wrong species (when the source checks species), and a retired id
-(when the source has a successor map).
+wrong-case id, a wrong species (when the source checks species), a retired id
+(when the source has a successor map), and a CURIE of another source (when the
+source has a `curie` block).

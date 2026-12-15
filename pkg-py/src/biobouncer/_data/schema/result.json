@@ -6,6 +6,7 @@
     "normalized",
     "suggestion",
     "suggestion_kind",
+    "reason",
     "source_db",
     "version",
     "species",

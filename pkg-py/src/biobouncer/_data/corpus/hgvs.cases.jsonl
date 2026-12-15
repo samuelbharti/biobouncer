@@ -39,18 +39,18 @@
 {"input": "NP_003997.1:p.=", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.="}, "note": "no change"}
 {"input": "NP_003997.1:p.0", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.0"}, "note": "no protein produced"}
 {"input": "NP_003997.1:p.?", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.?"}, "note": "unknown protein consequence"}
-{"input": "c.4375C>T", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "no reference sequence"}
-{"input": "NM_004006.2:c.4375C>", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "missing alternate base"}
-{"input": "NM_004006.2:c.4375C>>T", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "double >"}
-{"input": "NM_004006.2:x.123A>T", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "unknown coordinate type"}
-{"input": "NM_004006.2:c.76insG", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "insertion needs a range"}
-{"input": "NM_004006.2:g.123", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "position but no edit"}
-{"input": "NM_004006.2:c.100_200", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "range but no edit"}
-{"input": "NM_004006.2:p.Gly56Xyz", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "unknown amino acid code"}
-{"input": "NM_004006.2c.76A>T", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "missing colon"}
-{"input": "NM_004006.2:c.", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "type but no change"}
-{"input": "just some text", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "not an HGVS string"}
-{"input": "", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "empty string"}
+{"input": "c.4375C>T", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "no reference sequence"}
+{"input": "NM_004006.2:c.4375C>", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "missing alternate base"}
+{"input": "NM_004006.2:c.4375C>>T", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "double >"}
+{"input": "NM_004006.2:x.123A>T", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "unknown coordinate type"}
+{"input": "NM_004006.2:c.76insG", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "insertion needs a range"}
+{"input": "NM_004006.2:g.123", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "position but no edit"}
+{"input": "NM_004006.2:c.100_200", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "range but no edit"}
+{"input": "NM_004006.2:p.Gly56Xyz", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "unknown amino acid code"}
+{"input": "NM_004006.2c.76A>T", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "missing colon"}
+{"input": "NM_004006.2:c.", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "type but no change"}
+{"input": "just some text", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "not an HGVS string"}
+{"input": "", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "empty string"}
 {"input": "NP_000537.3:p.R175H", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_000537.3:p.Arg175His"}, "note": "one-letter substitution, normalized to three-letter codes"}
 {"input": "NP_000537.3:p.(R175H)", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_000537.3:p.(Arg175His)"}, "note": "one-letter predicted substitution"}
 {"input": "NP_000537.3(TP53):p.R175H", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_000537.3(TP53):p.Arg175His"}, "note": "the gene in brackets is part of the reference and is not converted"}
@@ -68,9 +68,9 @@
 {"input": "NP_003997.1:p.R97PfsTer23", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.Arg97ProfsTer23"}, "note": "one-letter frameshift with Ter count"}
 {"input": "NP_003997.1:p.I327fs", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.Ile327fs"}, "note": "one-letter short frameshift"}
 {"input": "NP_003997.1:p.T26S", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.Thr26Ser"}, "note": "a T that is not followed by er is threonine"}
-{"input": "NP_003997.1:p.R175His", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "one-letter and three-letter codes mixed in one description"}
-{"input": "NP_003997.1:p.B175H", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "B is not an amino acid code"}
-{"input": "NP_003997.1:p.r175h", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "one-letter codes are uppercase"}
-{"input": "NM_004006.2:c.R175H", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "amino acid codes in a coding DNA description"}
-{"input": " NP_000537.3:p.R175H ", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "suggestion": "NP_000537.3:p.Arg175His", "suggestion_kind": "format"}, "note": "surrounding spaces; the suggestion is the trimmed value's normalized form"}
-{"input": " NM_004006.2:c.4375C>T", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "suggestion": "NM_004006.2:c.4375C>T", "suggestion_kind": "format"}, "note": "a leading space on a nucleotide variant"}
+{"input": "NP_003997.1:p.R175His", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "one-letter and three-letter codes mixed in one description"}
+{"input": "NP_003997.1:p.B175H", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "B is not an amino acid code"}
+{"input": "NP_003997.1:p.r175h", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "one-letter codes are uppercase"}
+{"input": "NM_004006.2:c.R175H", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "amino acid codes in a coding DNA description"}
+{"input": " NP_000537.3:p.R175H ", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "suggestion": "NP_000537.3:p.Arg175His", "suggestion_kind": "format", "reason": "malformed"}, "note": "surrounding spaces; the suggestion is the trimmed value's normalized form"}
+{"input": " NM_004006.2:c.4375C>T", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "suggestion": "NM_004006.2:c.4375C>T", "suggestion_kind": "format", "reason": "malformed"}, "note": "a leading space on a nucleotide variant"}

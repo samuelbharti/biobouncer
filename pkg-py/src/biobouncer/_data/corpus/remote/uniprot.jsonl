@@ -1,13 +1,13 @@
 {"input": "P01308", "source_db": "uniprot", "how": "remote", "expect": {"valid": true, "normalized": "P01308"}, "note": "well-formed and an active entry (insulin)"}
-{"input": "O99999", "source_db": "uniprot", "how": "remote", "expect": {"valid": false}, "note": "well-formed and real, but a deleted (inactive) accession, so not valid"}
-{"input": "p01308", "source_db": "uniprot", "how": "remote", "expect": {"valid": false, "suggestion": "P01308", "suggestion_kind": "format"}, "note": "malformed case, and the corrected form is an active entry"}
+{"input": "O99999", "source_db": "uniprot", "how": "remote", "expect": {"valid": false, "reason": "not_current"}, "note": "well-formed and real, but a deleted (inactive) accession, so not valid"}
+{"input": "p01308", "source_db": "uniprot", "how": "remote", "expect": {"valid": false, "suggestion": "P01308", "suggestion_kind": "format", "reason": "malformed"}, "note": "malformed case, and the corrected form is an active entry"}
 {"input": "P01308", "source_db": "uniprot", "how": "remote", "species": "homo_sapiens", "expect": {"valid": true, "normalized": "P01308"}, "note": "human accession, active, and matches the requested species"}
-{"input": "P01308", "source_db": "uniprot", "how": "remote", "species": "mus_musculus", "expect": {"valid": false}, "note": "human accession but the requested species is mouse"}
+{"input": "P01308", "source_db": "uniprot", "how": "remote", "species": "mus_musculus", "expect": {"valid": false, "reason": "species_mismatch"}, "note": "human accession but the requested species is mouse"}
 {"input": "P04925", "source_db": "uniprot", "how": "remote", "species": "mus_musculus", "expect": {"valid": true, "normalized": "P04925"}, "note": "mouse accession matches the requested species"}
-{"input": "P04925", "source_db": "uniprot", "how": "remote", "species": 9606, "expect": {"valid": false}, "note": "mouse accession but the requested taxon is human"}
+{"input": "P04925", "source_db": "uniprot", "how": "remote", "species": 9606, "expect": {"valid": false, "reason": "species_mismatch"}, "note": "mouse accession but the requested taxon is human"}
 {"input": "P10361", "source_db": "uniprot", "how": "remote", "species": "rattus_norvegicus", "expect": {"valid": true, "normalized": "P10361"}, "note": "rat accession matches the requested species"}
-{"input": "P10361", "source_db": "uniprot", "how": "remote", "species": 9606, "expect": {"valid": false}, "note": "rat accession but the requested taxon is human"}
-{"input": "Q15086", "source_db": "uniprot", "how": "remote", "expect": {"valid": false, "suggestion": "P04637", "suggestion_kind": "replaced"}, "note": "a secondary accession; UniProt answers with the primary entry, which is suggested"}
+{"input": "P10361", "source_db": "uniprot", "how": "remote", "species": 9606, "expect": {"valid": false, "reason": "species_mismatch"}, "note": "rat accession but the requested taxon is human"}
+{"input": "Q15086", "source_db": "uniprot", "how": "remote", "expect": {"valid": false, "suggestion": "P04637", "suggestion_kind": "replaced", "reason": "not_current"}, "note": "a secondary accession; UniProt answers with the primary entry, which is suggested"}
 {"input": "P04637-2", "source_db": "uniprot", "how": "remote", "expect": {"valid": true, "normalized": "P04637-2"}, "note": "an isoform is looked up by its base accession and keeps its isoform number"}
-{"input": "Q15086-2", "source_db": "uniprot", "how": "remote", "expect": {"valid": false, "suggestion": "P04637", "suggestion_kind": "replaced"}, "note": "the base accession is secondary, so the primary accession is suggested"}
+{"input": "Q15086-2", "source_db": "uniprot", "how": "remote", "expect": {"valid": false, "suggestion": "P04637", "suggestion_kind": "replaced", "reason": "not_current"}, "note": "the base accession is secondary, so the primary accession is suggested"}
 {"input": "P04925", "source_db": "uniprot", "how": "remote", "species": "10090", "expect": {"valid": true, "normalized": "P04925", "species": "mus_musculus"}, "note": "a taxon id as a digit string"}

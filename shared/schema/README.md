@@ -6,7 +6,7 @@ vendored copies, so all three serialize a result the same way.
 
 - `schema_version` labels the payload shape. Bump it when a field is added,
   removed, or renamed. Consumers read the version before the fields.
-- `schema_version` 3 added `suggestion_kind`.
+- `schema_version` 3 added `suggestion_kind` and `reason`.
 - `result_fields` is the order of keys in one serialized result.
   `suggestion_kind` says what kind of correction `suggestion` is, and is null
   when `suggestion` is null:
@@ -19,6 +19,30 @@ vendored copies, so all three serialize a result the same way.
 
   When a correction takes more than one step, such as a case fix followed by a
   retired-id lookup, the kind is the kind of the last step that is not `format`.
+
+  `reason` says why a value is invalid. Every result with `valid` false has
+  one, and it is null when `valid` is true or null (a missing value, or an
+  indeterminate one, which `error` explains). When several codes apply, the
+  first in this list wins:
+  - `wrong_prefix`: a CURIE whose prefix is neither the source's `prefix` nor
+    one of its `alt_prefixes`, such as `GO:0006915` checked against `mondo`.
+    Only a source with a `curie` block gives it. The prefix is read after a
+    listed IRI base is removed; it is the text before the first `:` (or, inside
+    such an IRI, the first `:` or `_`), starts with a letter, and holds only
+    letters, digits, `.`, and `-`. The rest is not empty and does not start
+    with `/`.
+  - `malformed`: not the source's shape. This includes surrounding whitespace,
+    an empty value, and any value whose suggestion is `format`, such as `tp53`
+    in HGNC cache mode.
+  - `species_mismatch`: a well-formed id of another species than the one asked
+    for.
+  - `not_current`: known to the source but not a current id: retired,
+    obsolete, withdrawn, merged, secondary, an inactive UniProt entry, or an
+    HGNC previous or alias symbol, with or without a successor.
+  - `not_found`: well formed, but absent from the snapshot (cache mode) or the
+    source (remote mode). A `nearest` suggestion keeps this reason.
+
+  Existence mode gives the reason of the mode that answered; `how` names it.
 
   `error` carries the reason a value could not be checked; it is set only for an
   indeterminate verdict (`valid` null with a non-null `error`), which a network

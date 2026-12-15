@@ -1,5 +1,5 @@
-{"input": "DOID:9352", "source_db": "doid", "how": "pattern", "category": "valid", "expect": {"valid": true, "normalized": "DOID:9352", "suggestion": null, "suggestion_kind": null}}
-{"input": "doid:9352", "source_db": "doid", "how": "pattern", "category": "repairable", "expect": {"valid": false, "normalized": null, "suggestion": "DOID:9352", "suggestion_kind": "format"}}
-{"input": "DOID:9352!", "source_db": "doid", "how": "pattern", "category": "invalid", "expect": {"valid": false, "normalized": null, "suggestion": null, "suggestion_kind": null}}
-{"input": null, "source_db": "doid", "how": "pattern", "category": "missing", "expect": {"valid": null, "normalized": null, "suggestion": null, "suggestion_kind": null}}
-{"input": "DOID:9353", "source_db": "doid", "how": "pattern", "category": "valid", "expect": {"valid": true, "normalized": "DOID:9353", "suggestion": null, "suggestion_kind": null}}
+{"input": "DOID:9352", "source_db": "doid", "how": "pattern", "category": "valid", "expect": {"valid": true, "normalized": "DOID:9352", "suggestion": null, "suggestion_kind": null, "reason": null}}
+{"input": "doid:9352", "source_db": "doid", "how": "pattern", "category": "repairable", "expect": {"valid": false, "normalized": null, "suggestion": "DOID:9352", "suggestion_kind": "format", "reason": "malformed"}}
+{"input": "DOID:9352!", "source_db": "doid", "how": "pattern", "category": "invalid", "expect": {"valid": false, "normalized": null, "suggestion": null, "suggestion_kind": null, "reason": "malformed"}}
+{"input": null, "source_db": "doid", "how": "pattern", "category": "missing", "expect": {"valid": null, "normalized": null, "suggestion": null, "suggestion_kind": null, "reason": null}}
+{"input": "DOID:9353", "source_db": "doid", "how": "pattern", "category": "valid", "expect": {"valid": true, "normalized": "DOID:9353", "suggestion": null, "suggestion_kind": null, "reason": null}}
