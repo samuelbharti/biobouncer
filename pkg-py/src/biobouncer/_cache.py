@@ -24,6 +24,7 @@ import platformdirs
 from ._fuzzy import fuzzy_index, fuzzy_suggest
 from ._pattern import _suggest, matches
 from ._registry import Source, get_source
+from ._version import _USER_AGENT
 
 
 class MissingVersionError(ValueError):
@@ -464,9 +465,6 @@ def snapshots() -> list[dict]:
     return _snapshot_rows(cache_dir(), "cache") + _snapshot_rows(
         _bundled_root(), "bundled"
     )
-
-
-_USER_AGENT = "biobouncer/0.1 (+https://github.com/samuelbharti/biobouncer)"
 
 
 class NoBuilderError(ValueError):

@@ -6,6 +6,8 @@
 // suite injects a fixture-backed transport. Only inputs that pass the offline
 // grammar (or a grammar-valid suggestion candidate) are ever looked up.
 
+// A named import so the bundler pulls in only the version, not all of package.json.
+import { version } from "../package.json";
 import { cacheDir } from "./cache";
 import { NoResolverError, RemoteError } from "./errors";
 import {
@@ -36,9 +38,10 @@ export interface RemoteTransport {
   post(url: string, body: string, timeout?: number): Promise<RemoteResponse>;
 }
 
-// ---------------------------------------------------------------------------
-// Default transport (global fetch), with tolerant JSON parsing and light retry.
-// ---------------------------------------------------------------------------
+// The default transport uses global fetch, with tolerant JSON parsing and retry.
+
+/** The User-Agent the default transport sends: the package name, version, and repo. */
+const USER_AGENT = `biobouncer/${version} (+https://github.com/samuelbharti/biobouncer)`;
 
 const TRANSIENT = new Set([429, 500, 502, 503, 504]);
 const MAX_ATTEMPTS = 3;
@@ -141,7 +144,7 @@ async function fetchOnce(
   timeout: number,
 ): Promise<RemoteResponse> {
   const headers: Record<string, string> = {
-    "User-Agent": "biobouncer",
+    "User-Agent": USER_AGENT,
     Accept: "application/json",
   };
   if (method === "POST") headers["Content-Type"] = "application/json";

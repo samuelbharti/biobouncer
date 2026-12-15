@@ -2,8 +2,14 @@
 # Mirrors cache mode, with "membership in a snapshot set" replaced by
 # "exists via the resolver". Results carry a UTC retrieval timestamp.
 
+# The User-Agent for remote requests and snapshot downloads: the installed
+# package version and the repository URL.
 .remote_user_agent <- function() {
-  "biobouncer/0.1 (+https://github.com/samuelbharti/biobouncer)"
+  paste0(
+    "biobouncer/",
+    utils::packageVersion("biobouncer"),
+    " (+https://github.com/samuelbharti/biobouncer)"
+  )
 }
 
 # Parse a JSON body, tolerating an empty or non-json payload. A proxy or outage
@@ -68,16 +74,16 @@
   url
 }
 
+# Single GET network seam. A function set in the biobouncer.remote_transport
+# option answers in place of the network, which is how the tests run offline.
+# The real path retries a transient failure with exponential backoff before
+# giving up.
 .remote_http_get <- function(url, timeout = 30) {
   transport <- getOption("biobouncer.remote_transport", NULL)
   if (is.function(transport)) {
     return(transport(url, timeout))
   }
   fetch <- function() {
-# Single GET network seam. A function set in the biobouncer.remote_transport
-# option answers in place of the network, which is how the tests run offline.
-# The real path retries a transient failure with exponential backoff before
-# giving up.
     handle <- curl::new_handle(
       useragent = .remote_user_agent(),
       timeout = timeout
@@ -1359,18 +1365,18 @@
   invisible()
 }
 
-.resolve_ids <- function(
-  resolver,
-  source,
-  ids,
-  species,
-  refresh = FALSE,
 # Batch a resolver over a set of ids, returning a named list of the per-id
 # list(valid, suggestion, fetched_at, error) results. valid is TRUE only when the
 # id exists, is current, and matches the requested species, and NA when the
 # lookup could not be decided under on_error = "indeterminate". suggestion is a
 # retired id's successor or NULL; fetched_at is when its response was retrieved;
 # error is the reason an undecided lookup failed, else NA.
+.resolve_ids <- function(
+  resolver,
+  source,
+  ids,
+  species,
+  refresh = FALSE,
   on_error = "raise"
 ) {
   # Concurrency is live-path only: with a test transport set, or one worker, or

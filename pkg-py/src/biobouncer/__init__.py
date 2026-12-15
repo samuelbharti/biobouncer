@@ -13,8 +13,6 @@ there is none, and falls back to ``pattern`` for a source with no resolver.
 
 from __future__ import annotations
 
-from importlib.metadata import PackageNotFoundError, version
-
 from ._cache import (
     InvalidVersionError,
     MissingSnapshotError,
@@ -28,17 +26,11 @@ from ._deps import MissingDependencyError
 from ._registry import UnknownSourceError, source_info, sources
 from ._remote import NoResolverError, RemoteError
 from ._result import Result
+from ._version import __version__
 from .core import InvalidModeError, check_id, is_valid_id
 from .report import Report, report
 from .schema import SCHEMA_VERSION
 from .synthetic import synthesize
-
-# Single-sourced from the package metadata (pyproject.toml), so the version is
-# declared in exactly one place.
-try:
-    __version__ = version("biobouncer")
-except PackageNotFoundError:  # pragma: no cover - running from an uninstalled tree
-    __version__ = "0.0.0+unknown"
 
 __all__ = [
     "SCHEMA_VERSION",

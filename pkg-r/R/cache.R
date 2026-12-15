@@ -712,9 +712,7 @@ biobouncer_pull <- function(source_db, version = NULL, quiet = FALSE) {
       tmp,
       quiet = quiet,
       mode = "wb",
-      headers = c(
-        "User-Agent" = "biobouncer/0.1 (+https://github.com/samuelbharti/biobouncer)"
-      )
+      headers = c("User-Agent" = .remote_user_agent())
     ),
     error = function(e) {
       .abort_download(url, conditionMessage(e))

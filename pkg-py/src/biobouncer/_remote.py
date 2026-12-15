@@ -31,8 +31,8 @@ from pathlib import Path
 from ._cache import _atomic_write_text, cache_dir
 from ._pattern import _species_ok, _suggest, matches
 from ._registry import Source
+from ._version import _USER_AGENT
 
-_USER_AGENT = "biobouncer/0.1 (+https://github.com/samuelbharti/biobouncer)"
 _OLS_BASE = "https://www.ebi.ac.uk/ols4/api"
 _MUTALYZER_BASE = "https://mutalyzer.nl/api/normalize/"
 _RCSB_BASE = "https://data.rcsb.org/rest/v1/core/entry/"
