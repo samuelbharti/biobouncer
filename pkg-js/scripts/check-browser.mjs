@@ -65,6 +65,26 @@ try {
 }
 if (!cacheThrew) problems.push("cache mode should throw without a filesystem");
 
+// The same error when no version is given, not a missing-version error.
+try {
+  checkId("MONDO:0005148", "mondo", { how: "cache" });
+  problems.push("cache mode with no version should throw without a filesystem");
+} catch (e) {
+  if (e?.code !== "missing_dependency") {
+    problems.push(`cache mode with no version threw the wrong error: ${e?.code}`);
+  }
+}
+
+// A source with no resolver says so, instead of pointing at checkIdAsync.
+try {
+  checkId("COSV12345", "cosmic", { how: "remote" });
+  problems.push("remote mode on a source with no resolver should throw");
+} catch (e) {
+  if (e?.code !== "no_resolver") {
+    problems.push(`remote mode with no resolver threw the wrong error: ${e?.code}`);
+  }
+}
+
 // Remote mode works through an injected transport (fetch in a real browser).
 setRemoteTransport({
   get: async () => ({ status: 200, body: { entryType: "UniProtKB reviewed" } }),

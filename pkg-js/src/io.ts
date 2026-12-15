@@ -6,11 +6,13 @@
 // friends. Keep this file the only place in the runtime graph that imports node
 // builtins.
 
+import { createHash } from "node:crypto";
 import {
   existsSync as fsExists,
   mkdirSync,
   readdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -53,10 +55,39 @@ export function existsSync(path: string): boolean {
   return fsExists(path);
 }
 
-/** Directory entries, or [] when the directory does not exist. */
+/** Whether a path exists and is a directory. */
+export function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** Directory entries, or [] when the path is missing or not a directory. */
 export function readdir(path: string): string[] {
-  if (!fsExists(path)) return [];
+  if (!isDirectory(path)) return [];
   return readdirSync(path);
+}
+
+/** A stamp that changes when a file changes (modification time and size), or null. */
+export function fileStamp(path: string): string | null {
+  try {
+    const st = statSync(path);
+    return `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return null;
+  }
+}
+
+/** The SHA-256 of a string, UTF-8 encoded, as lowercase hex. */
+export function sha256Hex(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+/** Emit a Node process warning. */
+export function emitWarning(message: string): void {
+  process.emitWarning(message, "BiobouncerWarning");
 }
 
 /** Read a text file, gunzipping first when `gz` is set. */

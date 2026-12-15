@@ -4,6 +4,7 @@
 
 import { snapshotRetired, snapshotSet } from "./cache";
 import { checkId } from "./core";
+import { InvalidModeError } from "./errors";
 import { partitionFirst } from "./pattern";
 import { getSource, type SourceSpec } from "./registry";
 import type { Mode, Result } from "./schema";
@@ -26,6 +27,7 @@ const BREAKERS = ["!", " x", "##"];
 const ABSENT_OFFSET = 9_000_000;
 
 export interface SynthOptions {
+  /** "pattern" (the default) or "cache". Generation never touches the network. */
   how?: Mode;
   version?: string | null;
   nValid?: number;
@@ -121,6 +123,9 @@ function labelRow(
   };
 }
 
+// Label values in order and keep up to `limit` that land in `target`. The count
+// is checked before each value, so a limit of 0 keeps nothing. Repeated ids are
+// labeled once; missing values (null) are not deduplicated.
 function rowsFor(
   sourceDb: string,
   values: Array<string | null>,
@@ -130,15 +135,30 @@ function rowsFor(
   version: string | null,
 ): SynthRow[] {
   const rows: SynthRow[] = [];
-  const seen = new Set<string | null>();
+  const seen = new Set<string>();
   for (const value of values) {
-    if (seen.has(value)) continue;
-    seen.add(value);
+    if (rows.length >= limit) break;
+    if (value !== null) {
+      if (seen.has(value)) continue;
+      seen.add(value);
+    }
     const r = labelRow(sourceDb, value, how, version);
     if (r.category === target) rows.push(r);
-    if (rows.length >= limit) break;
   }
   return rows;
+}
+
+function count(name: string, value: unknown, fallback: number): number {
+  if (value === undefined) return fallback;
+  if (typeof value !== "number") {
+    throw new TypeError(
+      `${name} has to be a non-negative integer, got ${typeof value}`,
+    );
+  }
+  if (!Number.isInteger(value) || value < 0) {
+    throw new RangeError(`${name} has to be a non-negative integer, got ${value}`);
+  }
+  return value;
 }
 
 function interleave(buckets: Record<Category, SynthRow[]>): SynthRow[] {
@@ -157,10 +177,15 @@ function interleave(buckets: Record<Category, SynthRow[]>): SynthRow[] {
 /** Build a synthetic, labeled column of ids for one source. */
 export function synthesize(sourceDb: string, opts: SynthOptions = {}): SynthRow[] {
   const how = opts.how ?? "pattern";
-  const nValid = opts.nValid ?? 2;
-  const nRepairable = opts.nRepairable ?? 1;
-  const nInvalid = opts.nInvalid ?? 1;
-  const missing = opts.missing ?? 1;
+  if (how !== "pattern" && how !== "cache") {
+    throw new InvalidModeError(
+      `synthesize labels ids in "pattern" or "cache" mode, got ${JSON.stringify(how)}`,
+    );
+  }
+  const nValid = count("nValid", opts.nValid, 2);
+  const nRepairable = count("nRepairable", opts.nRepairable, 1);
+  const nInvalid = count("nInvalid", opts.nInvalid, 1);
+  const missing = count("missing", opts.missing, 1);
   const seed = opts.seed ?? 0;
   const spec = getSource(sourceDb);
 
