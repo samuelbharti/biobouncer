@@ -2,7 +2,7 @@
 
 This folder has a Python notebook, an R notebook, and a JavaScript script for
 [biobouncer](https://github.com/samuelbharti/biobouncer). All three run the seven
-steps below on the data in `data/`, and they return the same verdicts.
+steps below on the data in `data/`, and they return the same answers.
 
 1. **Discover**: `sources()` (50 databases) and `source_info()`
 2. **Snapshots**: the bundled offline data (`snapshots()`, `cache_dir()`)

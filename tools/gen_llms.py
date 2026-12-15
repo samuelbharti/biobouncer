@@ -19,7 +19,7 @@ to rewrite both files, and
 
 to fail if the committed files are stale, which the docs workflow runs on every
 pull request. Both files are Python-led with a compact R and JavaScript map,
-because the three packages return the same verdict for the same input by
+because the three packages return the same answer for the same input by
 construction and the R or JavaScript prose would only repeat what the Python
 pages already say.
 """
@@ -110,14 +110,14 @@ def header(version: str, sources: int) -> str:
     return f"""# biobouncer
 
 > biobouncer checks gene symbols, ontology terms, variant formats, and database
-> identifiers, and gives the same verdict for the same input in Python, R, and
+> identifiers, and gives the same answer for the same input in Python, R, and
 > JavaScript.
 
 Version {version}. {sources} sources.
 
 biobouncer checks a single value or a whole column. It runs offline by default
 and has no required heavy dependencies. The Python, R, and JavaScript packages
-share one source spec and one conformance corpus, so the API below applies to
+share one source spec and one set of test cases, so the API below applies to
 all three.
 
 ## Install
@@ -188,7 +188,7 @@ Options are an object, so `how="cache"` becomes `{{ how: "cache" }}`.
 
 The pages below are the Python documentation. Read a Python function name through
 the table above to get its R or JavaScript equivalent; the arguments and the
-verdict are the same.
+answers are the same.
 """
 
 
@@ -230,7 +230,7 @@ def build_index(version: str, sources: int) -> str:
     return f"""# biobouncer
 
 > biobouncer checks gene symbols, ontology terms, variant formats, and database
-> identifiers across {sources} sources, and gives the same verdict in Python, R,
+> identifiers across {sources} sources, and gives the same answer in Python, R,
 > and JavaScript. Version {version}.
 
 ## Documentation

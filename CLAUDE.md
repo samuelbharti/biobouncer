@@ -8,8 +8,8 @@ digest. `PLAN.md` has the full architecture and the phased task list.
 A cross-language validator for biological identifiers. One monorepo: the R
 package lives in `pkg-r/`, the Python package in `pkg-py/`, the
 JavaScript/TypeScript package in `pkg-js/`, and the shared spec in `shared/`. R,
-Python, and JavaScript return the same verdict for the same input, which is
-enforced by the conformance corpus in `shared/corpus/`.
+Python, and JavaScript return the same answer for the same input, which the
+shared test cases in `shared/corpus/` check.
 
 ## Ground rules
 

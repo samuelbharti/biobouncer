@@ -1,8 +1,8 @@
 # shared/corpus
 
-Cross-language conformance cases. The R, Python, and JavaScript test suites load
-these cases and assert the same verdicts, which is how the three implementations
-are kept in agreement.
+Shared test cases. The R, Python, and JavaScript test suites load these cases
+and check that each gives the same answer, which is how the three packages are
+kept in agreement.
 
 - `<source>.cases.jsonl` holds the offline cases for one source: `pattern`,
   `cache`, and `existence` modes. They run in every default test suite.
@@ -39,12 +39,12 @@ Keys of `expect`:
 
 | Key | Meaning |
 | --- | --- |
-| `valid` | `true`, `false`, or `null` for an indeterminate verdict. Required unless `raises` is given. |
+| `valid` | `true`, `false`, or `null` for an indeterminate result. Required unless `raises` is given. |
 | `normalized` | The canonical form. Absent means null. |
 | `suggestion` | The proposed correction. Absent means null. |
 | `suggestion_kind` | `format`, `replaced`, `alias`, or `nearest`. Absent means null. Every case with a suggestion carries one. |
 | `reason` | `wrong_prefix`, `malformed`, `species_mismatch`, `not_current`, or `not_found` (see `shared/schema/README.md`). Absent means null. Every case with `valid` false carries one. |
-| `error` | `true` when the result carries an error (an indeterminate remote verdict). |
+| `error` | `true` when the result carries an error (an indeterminate remote result). |
 | `how` | When present, the mode that answered, compared with the result's `how`. An `existence` case uses it to say which mode it fell to. |
 | `species` | When present, compared with the result's canonical species name. |
 | `version` | When present, compared with the result's version. |

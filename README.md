@@ -1,4 +1,7 @@
-# biobouncer <img src="pkg-r/man/figures/logo.png" align="right" height="150" alt="biobouncer logo" />
+<p align="center">
+  <img src="docs-hub/assets/header.png" width="100%"
+       alt="biobouncer checks biological identifiers at the door, with the same answer in R, Python, and JavaScript. A bouncer at a lit doorway checks a queue of identifiers: one valid, one repairable, and one invalid." />
+</p>
 
 <!-- badges: start -->
 [![Lifecycle: stable](https://img.shields.io/badge/lifecycle-stable-brightgreen.svg)](https://lifecycle.r-lib.org/articles/stages.html#stable)
@@ -12,12 +15,12 @@
 <!-- badges: end -->
 
 > biobouncer checks gene symbols, ontology terms, variant formats, and database
-> identifiers, and gives the same verdict for the same input in **R**,
+> identifiers, and gives the same answer for the same input in **R**,
 > **Python**, and **JavaScript**.
 
 <p align="center">
   <img src="docs-hub/assets/overview.svg" width="820"
-       alt="biobouncer takes a messy column of biological identifiers, checks each through one gate with four modes (pattern, cache, remote, existence), and returns one labeled verdict (valid, repairable, invalid, or missing) that is the same in R, Python, and JavaScript." />
+       alt="biobouncer takes a messy column of biological identifiers, checks each through one gate with four modes (pattern, cache, remote, existence), and returns one label (valid, repairable, invalid, or missing) that is the same in R, Python, and JavaScript." />
 </p>
 
 
@@ -75,9 +78,9 @@ formed, an HGVS string parses, or a UniProt accession exists. Those checks end u
 scattered across projects as ad-hoc regexes and utility functions, and the R
 version and the Python version silently disagree on edge cases.
 
-`biobouncer` puts those checks in one place, behind one small API, and tests the R,
-Python, and JavaScript packages against a shared conformance corpus so they give
-the **same verdict** for the same input. It checks inputs before they reach
+`biobouncer` puts those checks in one place, behind one small API. The R,
+Python, and JavaScript packages run the same shared test cases, so they give the
+**same answer** for the same input. It checks inputs before they reach
 annotation tools such as biomaRt, ensembldb, or mygene.
 
 ## Features
@@ -102,7 +105,7 @@ annotation tools such as biomaRt, ensembldb, or mygene.
 [`demo/`](demo/) has two notebooks, one in
 [Python](demo/biobouncer_python.ipynb) and one in [R](demo/biobouncer_r.ipynb),
 and a [JavaScript script](demo/biobouncer_js.mjs). All three run the same steps
-on the same data and print the same verdicts. They cover `pattern`, `cache`, and
+on the same data and print the same answers. They cover `pattern`, `cache`, and
 `remote` mode and end with the framework adapters. The `remote` step catches the
 network error, so all three also run offline.
 
@@ -325,7 +328,7 @@ Each `check_id()` row has these columns:
 | column            | meaning                                                                                                  |
 |-------------------|----------------------------------------------------------------------------------------------------------|
 | `input`           | the original value, unchanged                                                                            |
-| `valid`           | logical verdict                                                                                          |
+| `valid`           | `TRUE` or `FALSE`, or `NA` when missing or not checked                                                   |
 | `normalized`      | canonical form when valid (e.g. case/prefix normalized)                                                  |
 | `suggestion`      | best-effort correction when invalid but mappable                                                         |
 | `suggestion_kind` | `format`, `replaced`, `alias`, or `nearest` (a guess)                                                    |

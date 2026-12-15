@@ -4,11 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>biobouncer</title>
-    <meta name="description" content="biobouncer checks biological identifiers against 50 sources in four checking modes, and gives the same verdict in R, Python, and JavaScript." />
+    <meta name="description" content="biobouncer checks biological identifiers against 50 sources in four checking modes, and gives the same answer in R, Python, and JavaScript." />
     <link rel="icon" href="assets/favicon.png" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="biobouncer" />
-    <meta property="og:description" content="biobouncer checks biological identifiers and gives the same verdict in R, Python, and JavaScript." />
+    <meta property="og:description" content="biobouncer checks biological identifiers and gives the same answer in R, Python, and JavaScript." />
     <meta property="og:image" content="https://www.samuelbharti.com/biobouncer/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -66,15 +66,15 @@
       .eyebrow { font-family: "JetBrains Mono", monospace; font-size: .74rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--teal); margin: 0; }
 
       /* hero: flat, left-aligned, a rule instead of a card */
-      .hero { display: grid; grid-template-columns: 1fr 220px; gap: 2.5rem; align-items: center;
+      .hero { display: grid; grid-template-columns: 1fr 400px; gap: 1.6rem 2.5rem; align-items: center;
         padding-bottom: 2.75rem; border-bottom: 1px solid var(--line); }
       @media (max-width: 720px) { .hero { grid-template-columns: 1fr; gap: 1.75rem; } .hero-art { order: -1; justify-self: start; } }
       h1 { margin: .9rem 0 0; font-family: "Bricolage Grotesque", "Source Sans 3", sans-serif; color: var(--ink);
         font-size: clamp(2.7rem, 7vw, 4rem); line-height: .98; letter-spacing: -.035em; font-weight: 800; }
       .tagline { margin: 1rem 0 0; color: var(--ink); font-size: clamp(1.1rem, 2vw, 1.3rem); font-weight: 600; }
       .lead { margin: .85rem 0 0; color: var(--muted); font-size: 1.02rem; max-width: 52ch; }
-      .hero-art img { width: 100%; max-width: 220px; height: auto; display: block; }
-      .cta { display: flex; gap: .7rem; margin-top: 1.6rem; flex-wrap: wrap; }
+      .hero-art img { width: 100%; max-width: 400px; height: auto; display: block; }
+      .cta { display: flex; gap: .7rem; flex-wrap: wrap; grid-column: 1 / -1; }
       .btn { display: inline-flex; align-items: center; gap: .4rem; padding: .6rem 1.15rem; border-radius: var(--radius);
         font-weight: 600; text-decoration: none; font-size: .96rem; border: 1px solid transparent; }
       .btn-primary { background: var(--teal); color: #fff; }
@@ -144,18 +144,18 @@
           <p class="tagline">It checks biological IDs at the door.</p>
           <p class="lead">
             One small API covers gene symbols, ontology terms, variant formats, and database
-            accessions across 50 sources. R, Python, and JavaScript return the same verdict for the
-            same input, and a shared conformance corpus tests that they do.
+            accessions across 50 sources. R, Python, and JavaScript return the same answer for the
+            same input, and shared test cases check that they do.
           </p>
-          <div class="cta">
-            <a class="btn btn-primary" href="r/">R docs &rarr;</a>
-            <a class="btn btn-ghost" href="py/">Python docs &rarr;</a>
-            <a class="btn btn-ghost" href="js/">JavaScript docs &rarr;</a>
-            <a class="btn btn-ghost" href="https://github.com/samuelbharti/biobouncer/tree/main/demo">Demo notebooks &rarr;</a>
-          </div>
         </div>
         <div class="hero-art">
-          <img src="assets/logo.svg" alt="biobouncer hex logo: a bouncer with sunglasses and a checked ID badge" />
+          <img src="assets/hero-scene.png" width="400" height="234" alt="A bouncer at a lit doorway checks a queue of biological identifiers: one valid, one repairable, and one invalid." />
+        </div>
+        <div class="cta">
+          <a class="btn btn-primary" href="r/">R docs &rarr;</a>
+          <a class="btn btn-ghost" href="py/">Python docs &rarr;</a>
+          <a class="btn btn-ghost" href="js/">JavaScript docs &rarr;</a>
+          <a class="btn btn-ghost" href="https://github.com/samuelbharti/biobouncer/tree/main/demo">Demo notebooks &rarr;</a>
         </div>
       </section>
 
@@ -202,10 +202,10 @@
 
       <section class="sec">
         <p class="eyebrow">Overview</p>
-        <h2 class="sec-h">One verdict per value</h2>
+        <h2 class="sec-h">One answer per value</h2>
         <p class="sec-sub">biobouncer checks each value in a column and labels it valid, repairable, invalid, or missing.</p>
         <figure class="overview">
-          <img src="assets/overview.svg" alt="biobouncer takes a messy column of biological identifiers, checks each through one gate with the checking modes, and returns one labeled verdict that is the same in R, Python, and JavaScript." />
+          <img src="assets/overview.svg" alt="biobouncer takes a messy column of biological identifiers, checks each through one gate with the checking modes, and returns one label that is the same in R, Python, and JavaScript." />
           <figcaption>Validate, normalize, and repair a whole column in one call.</figcaption>
         </figure>
       </section>

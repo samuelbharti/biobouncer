@@ -47,8 +47,8 @@ vendored copies, so all three serialize a result the same way.
 
   Existence mode gives the reason of the mode that answered; `how` names it.
 
-  `error` carries the reason a value could not be checked; it is set only for an
-  indeterminate verdict (`valid` null with a non-null `error`), which a network
+  `error` says why a value could not be checked; it is set only for an
+  indeterminate result (`valid` null with a non-null `error`), which a network
   failure under `on_error = "indeterminate"` produces.
 - `summary_fields` is the set of counts a report summary reports. `repairable`
   is a subset of `invalid`: the invalid values whose suggestion is `format`,
