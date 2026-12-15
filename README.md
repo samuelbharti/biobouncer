@@ -264,7 +264,7 @@ const genes = ["TP53", "MLL", "notagene", null];
 
 const rep = report(genes, "hgnc", { how: "cache" });
 rep.summary;
-// { total: 4, valid: 1, invalid: 1, repairable: 1, missing: 1, indeterminate: 0 }
+// { total: 4, valid: 1, invalid: 2, repairable: 1, missing: 1, indeterminate: 0 }
 
 rep.repair();
 // ["TP53", "KMT2A", "notagene", null]
