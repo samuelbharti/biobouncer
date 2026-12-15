@@ -9,7 +9,7 @@ import biobouncer._remote as remote
 
 
 def _forbidden(url, timeout=30):
-    raise AssertionError("existence must use the snapshot, not the network")
+    raise AssertionError("existence went to the network, not the snapshot")
 
 
 def _stub_mondo_present(url, timeout=30):

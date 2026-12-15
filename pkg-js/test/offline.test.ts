@@ -1,4 +1,4 @@
-// Offline fixes: input coercion, the snake_case wire form, cache-mode
+// Offline checks: input coercion, the snake_case wire form, cache-mode
 // suggestions, natural version order, builderless sources, snapshots(), code-point
 // fuzzy matching, synthesize() arguments, and snapshot reuse across calls.
 
@@ -20,7 +20,7 @@ import { synthesize } from "../src/synthesize";
 
 let cache = "";
 beforeEach(() => {
-  cache = mkdtempSync(join(tmpdir(), "biobouncer-ofix-"));
+  cache = mkdtempSync(join(tmpdir(), "biobouncer-offline-"));
   process.env.BIOBOUNCER_CACHE_DIR = cache;
 });
 
@@ -30,7 +30,7 @@ function snapshot(source: string, version: string, ids: string[], retired = ""):
   if (retired) writeFileSync(join(cache, source, `${version}.retired.tsv`), retired);
 }
 
-describe("input values (J3)", () => {
+describe("input values", () => {
   it("rejects values that are not strings or finite numbers", () => {
     for (const bad of [
       { a: 1 },
@@ -83,7 +83,7 @@ describe("input values (J3)", () => {
   });
 });
 
-describe("serialized output (J5)", () => {
+describe("serialized output", () => {
   const r: Result = {
     input: "mondo:5148",
     valid: false,
@@ -128,7 +128,7 @@ describe("serialized output (J5)", () => {
   });
 });
 
-describe("cache-mode suggestions (S9)", () => {
+describe("cache-mode suggestions", () => {
   it("stops at a retired id with no successor, before fuzzy matching", () => {
     snapshot("hgnc", "t1", ["TP53", "CD53"], "TP5\t\n");
     const [r] = checkId("TP5", "hgnc", { how: "cache", version: "t1" });
@@ -158,7 +158,7 @@ describe("cache-mode suggestions (S9)", () => {
   });
 });
 
-describe("default snapshot version (S10)", () => {
+describe("default snapshot version", () => {
   it("orders versions naturally", () => {
     const sorted = ["3.10.0", "3.9.0", "2026-07-07", "2026-01-01", "1", "01"].sort(
       compareVersions,
@@ -174,7 +174,7 @@ describe("default snapshot version (S10)", () => {
   });
 });
 
-describe("cache mode on a source with no builder (S12)", () => {
+describe("cache mode on a source with no builder", () => {
   it("says cache mode is not available and names the supported modes", () => {
     const text =
       /cache mode is not available for pfam.*Supported modes: pattern, remote/;
@@ -191,7 +191,7 @@ describe("cache mode on a source with no builder (S12)", () => {
   });
 });
 
-describe("remote mode through checkId (J7)", () => {
+describe("remote mode through checkId", () => {
   it("throws NoResolverError for a source with no resolver", () => {
     expect(() => checkId("COSV12345", "cosmic", { how: "remote" })).toThrow(
       NoResolverError,
@@ -202,7 +202,7 @@ describe("remote mode through checkId (J7)", () => {
   });
 });
 
-describe("snapshots() (J6)", () => {
+describe("snapshots()", () => {
   it("skips stray files and lists each copy with its own count", () => {
     writeFileSync(join(cache, "stray.txt"), "not a source folder\n");
     snapshot("mondo", "sample", ["MONDO:0005148", "MONDO:0000001"]);
@@ -214,14 +214,14 @@ describe("snapshots() (J6)", () => {
   });
 });
 
-describe("fuzzy matching counts code points (J8)", () => {
+describe("fuzzy matching counts code points", () => {
   it("measures an emoji as one edit", () => {
     expect(boundedLevenshtein(codePoints("A\u{1F600}"), codePoints("AB"), 1)).toBe(1);
     expect(fuzzySuggest("AB", fuzzyIndex(["AB\u{1F600}"]), 1)).toBe("AB\u{1F600}");
   });
 });
 
-describe("synthesize() arguments (S8)", () => {
+describe("synthesize() arguments", () => {
   it("gives no rows for all-zero counts", () => {
     const zero = { nValid: 0, nRepairable: 0, nInvalid: 0, missing: 0 };
     expect(synthesize("mondo", zero)).toEqual([]);
@@ -249,7 +249,7 @@ describe("synthesize() arguments (S8)", () => {
   });
 });
 
-describe("snapshot reuse (performance)", () => {
+describe("snapshot reuse", () => {
   it("reads a snapshot once and rereads it after it changes", () => {
     snapshot("go", "t4", ["GO:0006915"]);
     const first = snapshotSet("go", "t4");

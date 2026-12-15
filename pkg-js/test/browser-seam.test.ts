@@ -9,7 +9,7 @@ const { checkId, checkIdAsync } = await import("../src/core");
 const { MissingDependencyError, NoResolverError } = await import("../src/errors");
 const { resetRemoteTransport, setRemoteTransport } = await import("../src/remote");
 
-describe("browser seam (J7)", () => {
+describe("browser seam", () => {
   it("cache mode throws MissingDependencyError with or without a version", () => {
     expect(() => checkId("MONDO:0005148", "mondo", { how: "cache" })).toThrow(
       MissingDependencyError,

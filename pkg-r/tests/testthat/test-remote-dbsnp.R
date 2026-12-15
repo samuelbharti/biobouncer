@@ -1,5 +1,6 @@
 # Offline tests for dbsnp remote mode. Existence and merge handling are checked
-# against the NCBI RefSNP API; the biobouncer.remote_transport option replaces it.
+# against the NCBI RefSNP API. Responses come from a stub set in the
+# biobouncer.remote_transport option.
 
 .merged_body <- list(merged_snapshot_data = list(merged_into = list("7412")))
 .primary_body <- list(primary_snapshot_data = list())
@@ -48,7 +49,7 @@ test_that("a malformed id skips the network", {
   withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
   withr::local_options(
     biobouncer.remote_transport = function(url, timeout) {
-      stop("a malformed id must not reach the network")
+      stop("a malformed id reached the network")
     }
   )
   res <- check_id("ss12345", "dbsnp", how = "remote")

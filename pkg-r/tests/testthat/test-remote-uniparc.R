@@ -1,5 +1,6 @@
-# Offline tests for uniparc remote mode. Existence is checked against the UniProt
-# UniParc endpoint; the biobouncer.remote_transport option replaces it.
+# Offline tests for uniparc remote mode. Existence is checked against the
+# UniProt UniParc endpoint. Responses come from a stub set in the
+# biobouncer.remote_transport option.
 
 .stub_uniparc <- function(status, body = NULL) {
   function(url, timeout) list(status = status, body = body)
@@ -39,7 +40,7 @@ test_that("a malformed id skips the network", {
   withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
   withr::local_options(
     biobouncer.remote_transport = function(url, timeout) {
-      stop("a malformed id must not reach the network")
+      stop("a malformed id reached the network")
     }
   )
   res <- check_id("UPI000000000G", "uniparc", how = "remote")

@@ -1,4 +1,4 @@
-"""The Open Targets resolver: the first GraphQL (POST) remote check."""
+"""The Open Targets resolver: a GraphQL (POST) remote check, network stubbed."""
 
 import json
 

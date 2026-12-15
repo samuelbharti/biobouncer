@@ -32,7 +32,7 @@ def test_failure_case_reports_the_bad_value():
         _schema().validate(df, lazy=False)
     except pa.errors.SchemaError as err:
         assert "mondo:5148" in str(err.failure_cases["failure_case"].tolist())
-    else:  # pragma: no cover - the schema must fail
+    else:  # pragma: no cover - the schema has to fail
         pytest.fail("expected a SchemaError")
 
 

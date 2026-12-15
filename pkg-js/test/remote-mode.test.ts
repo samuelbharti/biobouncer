@@ -25,7 +25,7 @@ import {
 
 let cache = "";
 beforeEach(() => {
-  cache = mkdtempSync(join(tmpdir(), "biobouncer-rfix-"));
+  cache = mkdtempSync(join(tmpdir(), "biobouncer-remote-mode-"));
   process.env.BIOBOUNCER_CACHE_DIR = cache;
 });
 afterEach(() => {
@@ -68,7 +68,7 @@ function cachedRecord(): { status: number; body: unknown; url: string } {
   return JSON.parse(readFileSync(file, "utf8"));
 }
 
-describe("a 200 that does not answer is indeterminate (S1)", () => {
+describe("a 200 that does not answer is indeterminate", () => {
   const cases: Array<[string, string, unknown]> = [
     ["mondo", "MONDO:0005148", null],
     ["mondo", "MONDO:0005148", { page: { totalElements: "1" } }],
@@ -124,7 +124,7 @@ describe("a 200 that does not answer is indeterminate (S1)", () => {
   });
 });
 
-describe("the disk cache keeps only what the verdict reads (J1)", () => {
+describe("the disk cache keeps only what the verdict reads", () => {
   it("shrinks a large UniProt entry and still gives the same verdict", async () => {
     const big = {
       primaryAccession: "P04637",
@@ -209,7 +209,7 @@ describe("the disk cache keeps only what the verdict reads (J1)", () => {
   });
 });
 
-describe("retired, withdrawn, and secondary ids (S2, S3, S4)", () => {
+describe("retired, withdrawn, and secondary ids", () => {
   async function twice(id: string, source: string) {
     const first = await checkIdAsync(id, source, { how: "remote" });
     const second = await checkIdAsync(id, source, { how: "remote" });
@@ -259,14 +259,14 @@ describe("retired, withdrawn, and secondary ids (S2, S3, S4)", () => {
     expect(urls).toHaveLength(1);
   });
 
-  it("a UniProt body with no primaryAccession keeps the old verdict", async () => {
+  it("a UniProt body with no primaryAccession is treated as current", async () => {
     serving({ status: 200, body: { entryType: "UniProtKB reviewed (Swiss-Prot)" } });
     const [r] = await checkIdAsync("Q15086", "uniprot", { how: "remote" });
     expect(r?.valid).toBe(true);
   });
 });
 
-describe("cache file names cannot collide (S5)", () => {
+describe("cache file names cannot collide", () => {
   it("matches the shared test vectors", () => {
     expect(remoteCacheName("NM_004006.2:c.100+5del")).toBe(
       "NM_004006.2_c.100_5del-4f79262069da.json",
@@ -298,7 +298,7 @@ describe("cache file names cannot collide (S5)", () => {
   });
 });
 
-describe("NCBI parity (J2)", () => {
+describe("NCBI parity", () => {
   it("adds the key, tool, and email to E-utilities URLs and redacts them on disk", async () => {
     process.env.NCBI_API_KEY = "k(1)";
     process.env.NCBI_EMAIL = "a@b.org";
@@ -353,7 +353,7 @@ describe("NCBI parity (J2)", () => {
   });
 });
 
-describe("custom transports (J4)", () => {
+describe("custom transports", () => {
   function throwing(): () => number {
     let calls = 0;
     setRemoteTransport({
@@ -395,7 +395,7 @@ describe("custom transports (J4)", () => {
   });
 });
 
-describe("BIOBOUNCER_REMOTE_TTL (S11)", () => {
+describe("BIOBOUNCER_REMOTE_TTL", () => {
   it("warns once for a value that is not a number of seconds and does not expire", async () => {
     const warn = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
     process.env.BIOBOUNCER_REMOTE_TTL = "1h";

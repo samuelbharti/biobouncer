@@ -1,5 +1,6 @@
 # Offline tests for refseq remote mode. Existence is checked against NCBI
-# E-utilities esummary; the biobouncer.remote_transport option replaces it.
+# E-utilities esummary. Responses come from a stub set in the
+# biobouncer.remote_transport option.
 
 .stub_refseq <- function(status, body = NULL) {
   function(url, timeout) list(status = status, body = body)
@@ -58,7 +59,7 @@ test_that("a malformed id skips the network", {
   withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
   withr::local_options(
     biobouncer.remote_transport = function(url, timeout) {
-      stop("a malformed id must not reach the network")
+      stop("a malformed id reached the network")
     }
   )
   res <- check_id("QQ_000546", "refseq", how = "remote")
