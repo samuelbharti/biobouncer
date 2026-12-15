@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img"
+     aria-label="biobouncer: a bouncer at a lit doorway checks a queue of biological identifiers. It checks biological identifiers at the door, with the same answer in R, Python, and JavaScript.">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d3a2d"/>
+      <stop offset="100%" stop-color="#124f3d"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="1016" cy="448" r="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2f9d7d" stop-opacity="0.55"/>
+      <stop offset="60%" stop-color="#1a7259" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#1a7259" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="arch" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f3ecd8"/>
+      <stop offset="55%" stop-color="#e6f2ea"/>
+      <stop offset="100%" stop-color="#cbe7db"/>
+    </linearGradient>
+    <clipPath id="frame">
+      <rect width="1200" height="630"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="630" fill="url(#bg)"/>
+    <rect width="1200" height="630" fill="url(#glow)"/>
+
+    <!-- faint identifiers in the background, the crowd outside -->
+    <g font-family="'JetBrains Mono', Consolas, monospace" font-size="16" fill="#5fb898" opacity="0.16">
+      <text x="640" y="70">ENSG00000139618</text>
+      <text x="900" y="44">rs7412</text>
+      <text x="1060" y="96">P04637</text>
+      <text x="700" y="150">HP:0001250</text>
+      <text x="930" y="186">NM_000546.6:c.743G&gt;A</text>
+      <text x="700" y="262">CHEBI:15377</text>
+      <text x="1080" y="262">GO:0006915</text>
+      <text x="64" y="590">TP53</text>
+      <text x="200" y="612">MONDO:0018076</text>
+    </g>
+
+    <g transform="translate(-103.2 199.7) scale(1.08)">
+    <!-- the queue: three ids waiting at the door, each with its result -->
+    <g font-family="'JetBrains Mono', Consolas, monospace" font-size="17">
+      <g>
+        <rect x="640" y="150" width="232" height="46" rx="6" fill="#f4ecdb"/>
+        <circle cx="664" cy="173" r="11" fill="#1a6b54"/>
+        <path d="M658,173 l4,4 l8,-9" fill="none" stroke="#f4ecdb" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="684" y="179" fill="#16262f">MONDO:0005148</text>
+      </g>
+      <g>
+        <rect x="640" y="210" width="232" height="46" rx="6" fill="#f4ecdb" opacity="0.92"/>
+        <circle cx="664" cy="233" r="11" fill="#b98a24"/>
+        <path d="M658,233 h11 m-4,-4 l4,4 l-4,4" fill="none" stroke="#f4ecdb" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="684" y="239" fill="#16262f">mondo:5148</text>
+      </g>
+      <g>
+        <rect x="640" y="270" width="232" height="46" rx="6" fill="#f4ecdb" opacity="0.84"/>
+        <circle cx="664" cy="293" r="11" fill="#5d6b66"/>
+        <path d="M659.5,288.5 l9,9 m0,-9 l-9,9" fill="none" stroke="#f4ecdb" stroke-width="2.6" stroke-linecap="round"/>
+        <text x="684" y="299" fill="#16262f">notagene</text>
+      </g>
+    </g>
+
+    <!-- velvet rope between the queue and the door -->
+    <g>
+      <path d="M628,344 C700,384 812,384 884,344" fill="none" stroke="#a5323f" stroke-width="7" stroke-linecap="round"/>
+      <rect x="623" y="340" width="10" height="70" rx="3" fill="#e0af45"/>
+      <circle cx="628" cy="337" r="9" fill="#e0af45"/>
+      <rect x="879" y="340" width="10" height="70" rx="3" fill="#e0af45"/>
+      <circle cx="884" cy="337" r="9" fill="#e0af45"/>
+    </g>
+
+    <!-- the doorway and the bouncer, drawn from the logo -->
+    <g transform="translate(1036 406) scale(1.04) translate(-220 -452)">
+      <path d="M150,460 V236 Q150,168 220,168 Q290,168 290,236 V460 Z" fill="url(#arch)" opacity="0.97"/>
+      <path d="M150,460 V236 Q150,168 220,168 Q290,168 290,236 V460" fill="none" stroke="#bfe0d1" stroke-width="2"/>
+
+      <path d="M198,318 C150,324 108,362 92,460 L348,460 C332,362 290,324 242,318 Z" fill="#16262f"/>
+      <circle cx="220" cy="266" r="56" fill="#16262f"/>
+      <circle cx="166" cy="270" r="10" fill="#16262f"/>
+      <circle cx="274" cy="270" r="10" fill="#16262f"/>
+
+      <rect x="178" y="250" width="40" height="27" rx="9" fill="#0c1519" stroke="#e0af45" stroke-width="4"/>
+      <rect x="222" y="250" width="40" height="27" rx="9" fill="#0c1519" stroke="#e0af45" stroke-width="4"/>
+      <path d="M218,260 h4" stroke="#e0af45" stroke-width="4"/>
+      <path d="M164,258 l14,-2 M262,256 l14,2" stroke="#e0af45" stroke-width="4" stroke-linecap="round"/>
+      <path d="M186,270 l10,-12 M230,270 l10,-12" stroke="#3a5560" stroke-width="3" stroke-linecap="round"/>
+
+      <circle cx="276" cy="272" r="5.5" fill="#e0af45"/>
+      <path d="M277,276 C296,290 298,322 266,338" fill="none" stroke="#e0af45" stroke-width="4.5" stroke-linecap="round"/>
+
+      <path d="M202,324 L220,362 M238,324 L220,362" stroke="#b23a48" stroke-width="6" fill="none"/>
+      <rect x="192" y="360" width="56" height="44" rx="6" fill="#f4ecdb" stroke="#e0af45" stroke-width="3"/>
+      <rect x="200" y="368" width="16" height="12" rx="2" fill="#c9d8d1"/>
+      <path d="M224,372 h18 M224,378 h14" stroke="#9bb0a8" stroke-width="3" stroke-linecap="round"/>
+      <path d="M200,392 l7,7 l14,-16" fill="none" stroke="#1a6b54" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    </g>
+
+    <!-- text -->
+    <text x="64" y="176" font-family="'JetBrains Mono', Consolas, monospace" font-size="17" font-weight="600" letter-spacing="4" fill="#e0af45">R · PYTHON · JAVASCRIPT</text>
+    <text x="58" y="286" font-family="'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif" font-size="108" font-weight="800" letter-spacing="-1.5" fill="#f4ecdb">biobouncer</text>
+    <text x="64" y="350" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="32" font-weight="600" fill="#d7eee4">Checks biological identifiers</text>
+    <text x="64" y="390" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="32" font-weight="600" fill="#d7eee4">at the door.</text>
+    <text x="64" y="440" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="23" fill="#9cc9b7">The same answer in R, Python, and JavaScript.</text>
+  </g>
+</svg>
