@@ -1,6 +1,6 @@
 # Bounded concurrency for remote checks. The concurrent fetch runs on the live
 # path only (curl::multi_run); with a test transport set it stays sequential, so
-# these offline tests exercise the guard, not the network.
+# these offline tests exercise the sequential path, not the network.
 
 test_that(".remote_workers reads BIOBOUNCER_REMOTE_WORKERS", {
   withr::local_envvar(BIOBOUNCER_REMOTE_WORKERS = "")
@@ -18,8 +18,8 @@ test_that("a set transport keeps resolution sequential even with workers set", {
     BIOBOUNCER_CACHE_DIR = withr::local_tempdir(),
     BIOBOUNCER_REMOTE_WORKERS = "4"
   )
-  # The test transport is synchronous, so concurrency must be skipped; the
-  # verdicts must still be correct and deterministic.
+  # The test transport is synchronous, so concurrency is skipped; the
+  # verdicts are still correct and deterministic.
   withr::local_options(
     biobouncer.remote_transport = function(url, timeout) {
       if (grepl("obo_id=MONDO:0005148", url, fixed = TRUE)) {

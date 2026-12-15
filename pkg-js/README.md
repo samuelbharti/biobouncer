@@ -52,22 +52,31 @@ values (a retired symbol becomes its successor, a mis-cased id its canonical
 form) and leaves valid, unmappable, and missing values unchanged.
 
 ```ts
-const genes = ["TP53", "MLL", "mondo:5148", null];
-const r = report(genes, "hgnc", { how: "cache", version: "sample" });
-r.summary; // { total: 4, valid: ..., repairable: ..., ... }
-r.repair(); // ["TP53", "KMT2A", ...]
+const genes = ["TP53", "MLL", "notagene", null];
+const r = report(genes, "hgnc", { how: "cache" });
+r.summary;
+// { total: 4, valid: 1, invalid: 2, repairable: 1, missing: 1, indeterminate: 0 }
+r.repair(); // ["TP53", "KMT2A", "notagene", null]
 ```
+
+A check takes one value or an array. A finite number or a bigint is checked as
+its decimal string, so `9606` is checked as `"9606"`. `NaN` counts as missing,
+as `null` and `undefined` do. Any other value, such as a boolean or `Infinity`,
+throws a `TypeError`. To check a `Set` or another iterable, pass
+`Array.from(values)`.
 
 ## Modes
 
 - `pattern` (default): offline shape check.
 - `cache`: offline existence against a bundled snapshot.
 - `remote`: live existence against the source API.
-- `existence`: snapshot if available, else remote, else pattern.
+- `existence`: the snapshot that `version` names, if it is installed, else
+  remote, else pattern.
 
 `pattern` and `cache` are synchronous. **A check that needs the network is
-asynchronous**: `remote` mode, and `existence` mode when no installed snapshot
-answers it and the source has a resolver. Use the async entry points for those:
+asynchronous**: `remote` mode, and `existence` mode when `version` names no
+installed snapshot and the source has a resolver. Use the async entry points for
+those:
 
 ```ts
 import { checkIdAsync, isValidIdAsync } from "biobouncer";
@@ -75,8 +84,13 @@ import { checkIdAsync, isValidIdAsync } from "biobouncer";
 await isValidIdAsync("P04637", "uniprot", { how: "remote", species: "homo_sapiens" });
 ```
 
+Requests to NCBI (RefSeq, ClinVar, dbSNP) are spaced to three a second, or ten
+when `NCBI_API_KEY` is set. With a key, the E-utilities requests (RefSeq and
+ClinVar) also carry the key and, if `NCBI_EMAIL` is set, your contact address.
+
 The remote transport is injectable, so you can route every call through your own
-HTTP client (retries, auth, proxy):
+HTTP client (auth, proxy). A transport that throws is retried, then reported as a
+`RemoteError`, and a body returned as a JSON string is parsed:
 
 ```ts
 import { setRemoteTransport } from "biobouncer";
@@ -95,7 +109,7 @@ the server and in the client.
 - **The browser** (React, Vite, Next.js client components, any bundler targeting
   the web): `pattern` (pure logic) and `remote` (via `fetch`) work. `cache` needs
   a filesystem, so it is not available client-side: `cache` throws a clear error
-  and `snapshots()` returns an empty list rather than breaking the build. Put
+  and `snapshots()` returns an empty list instead of breaking the build. Put
   existence checks that need a snapshot on the server, or use `remote`.
 
 It is authored in TypeScript and ships type declarations, so a `.ts`/`.tsx`
@@ -117,8 +131,10 @@ await schema["~standard"].validate("MONDO:0005148"); // { value: "MONDO:0005148"
 ## Names
 
 The API is idiomatic camelCase (`checkId`, `isValidId`, `sourceInfo`;
-`Result.sourceDb`). Serialized output keeps the shared snake_case schema field
-names, so JSON produced here matches R and Python. Function map:
+`Result.sourceDb`), so `JSON.stringify(result)` gives camelCase keys. For the
+shared snake_case schema, call `resultDict(result)` for one result or
+`payload(results)` for a batch; `JSON.stringify(payload(results))` matches the
+JSON the R and Python packages write. Function map:
 
 | Python / R | JavaScript |
 | --- | --- |
@@ -128,10 +144,18 @@ names, so JSON produced here matches R and Python. Function map:
 | `synthesize` / `synthesize_ids` | `synthesize` |
 | `snapshots` / `biobouncer_snapshots` | `snapshots` |
 | `cache_dir` / `biobouncer_cache_dir` | `cacheDir` |
+| `schema.result_dict` / `schema.payload` (Python) | `resultDict` / `payload` |
 
-See the runnable
+## Guides
+
+- [Check a CSV file in Node](https://www.samuelbharti.com/biobouncer/js/documents/Check_a_CSV_file_in_Node.html):
+  check a gene column offline and an rsID column live, and write a checked file.
+- [Validate form and request input](https://www.samuelbharti.com/biobouncer/js/documents/Validate_form_and_request_input.html):
+  give a hint in the browser and check a request body on the server.
+
+The runnable
 [`demo/biobouncer_js.mjs`](https://github.com/samuelbharti/biobouncer/blob/main/demo/biobouncer_js.mjs)
-for the full tour.
+tours every mode.
 
 ## Acknowledgements
 

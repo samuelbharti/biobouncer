@@ -1,4 +1,4 @@
-// Synthetic parity: synthesize() must reproduce the committed column fixtures
+// Synthetic parity: synthesize() reproduces the committed column fixtures
 // element for element, the cross-language freshness gate. Also check determinism,
 // category coverage, and the unknown-source error.
 

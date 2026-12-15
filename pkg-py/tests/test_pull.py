@@ -1,5 +1,7 @@
 """Offline coverage for the snapshot builder. The network download is not tested."""
 
+import urllib.error
+
 import pytest
 
 import biobouncer
@@ -25,9 +27,10 @@ def test_parse_obo_extracts_version_and_only_matching_ids():
             "id: RO:0002211",
         ]
     )
-    version, ids = parse_obo(text, get_source("mondo").pattern)
+    version, ids, retired = parse_obo(text, get_source("mondo").pattern)
     assert version == "2026-07-06"
     assert ids == ["MONDO:0005148", "MONDO:0007739"]
+    assert retired == {}
 
 
 def test_parse_hgnc_tsv_extracts_approved_and_retired():
@@ -86,3 +89,141 @@ def test_hgnc_builds_a_dated_snapshot_url():
     url = _BUILDERS["hgnc_tsv"].url(src, None)
     assert src.default_version in url
     assert url.endswith(".txt")
+
+
+# The cross-language OBO parity input (R runs the same text).
+_OBO_PARITY = "\n".join(
+    [
+        "format-version: 1.2",
+        "data-version: releases/2026-01-01",
+        "",
+        "[Term]",
+        "id: GO:0006915",
+        "name: apoptotic process",
+        "",
+        "[Term]",
+        "id: GO:0006917",
+        "name: obsolete induction of apoptosis",
+        "is_obsolete: true",
+        "replaced_by: GO:0006915",
+        "",
+        "[Term]",
+        "id: GO:0008150",
+        "name: biological_process",
+        "alt_id: GO:0000004",
+        "",
+        "[Term]",
+        "id: GO:0000005",
+        "name: obsolete term with no replacement",
+        "is_obsolete: true",
+        "consider: GO:0008150",
+        "",
+        "[Typedef]",
+        "id: part_of",
+        "name: part of",
+    ]
+)
+
+
+def test_parse_obo_drops_obsolete_terms_and_maps_successors():
+    version, ids, retired = parse_obo(_OBO_PARITY, get_source("go").pattern)
+    assert version == "2026-01-01"
+    assert ids == ["GO:0006915", "GO:0008150"]
+    # The retired file format allows an empty successor, so an obsolete term
+    # with no replaced_by is kept with none.
+    assert retired == {
+        "GO:0000004": "GO:0008150",
+        "GO:0000005": "",
+        "GO:0006917": "GO:0006915",
+    }
+
+
+def test_parse_obo_strips_a_trailing_comment():
+    # R strips a " !" comment from a tag value the same way.
+    text = "\n".join(
+        [
+            "[Term]",
+            "id: GO:0006917",
+            "is_obsolete: true",
+            "replaced_by: GO:0006915 ! apoptotic process",
+            "[Term]",
+            "id: GO:0006915 ! apoptotic process",
+        ]
+    )
+    _, ids, retired = parse_obo(text, get_source("go").pattern)
+    assert ids == ["GO:0006915"]
+    assert retired == {"GO:0006917": "GO:0006915"}
+
+
+def test_parse_obo_alt_id_of_an_obsolete_term_follows_its_successor():
+    text = "\n".join(
+        [
+            "[Term]",
+            "id: GO:0000010",
+            "is_obsolete: true",
+            "alt_id: GO:0000011",
+            "replaced_by: GO:0000020",
+            "replaced_by: GO:0000030",
+            "[Term]",
+            "id: GO:0000012",
+            "is_obsolete: true",
+            "alt_id: GO:0000013",
+            "[Term]",
+            "id: GO:0000020",
+        ]
+    )
+    _, ids, retired = parse_obo(text, get_source("go").pattern)
+    assert ids == ["GO:0000020"]
+    # The first replaced_by wins; the alt_id of a term with no successor is left
+    # out.
+    assert retired == {
+        "GO:0000010": "GO:0000020",
+        "GO:0000011": "GO:0000020",
+        "GO:0000012": "",
+    }
+
+
+def test_pull_writes_the_obo_retired_map(tmp_path, monkeypatch):
+    import biobouncer._cache as cache
+
+    monkeypatch.setenv("BIOBOUNCER_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(cache, "_download_text", lambda url, timeout: _OBO_PARITY)
+    dest = biobouncer.pull("go", quiet=True)
+    assert dest == tmp_path / "go" / "2026-01-01.txt"
+    assert dest.read_bytes().decode("utf-8").splitlines() == [
+        "GO:0006915",
+        "GO:0008150",
+    ]
+    retired = (tmp_path / "go" / "2026-01-01.retired.tsv").read_bytes().decode()
+    assert retired.splitlines() == [
+        "GO:0000004\tGO:0008150",
+        "GO:0000005\t",
+        "GO:0006917\tGO:0006915",
+    ]
+    res = biobouncer.check_id(
+        ["GO:0006917", "GO:0000005", "GO:0000004", "GO:0008150"],
+        "go",
+        how="cache",
+        version="2026-01-01",
+    )
+    assert [(r.valid, r.suggestion) for r in res] == [
+        (False, "GO:0006915"),
+        (False, None),
+        (False, "GO:0008150"),
+        (True, None),
+    ]
+
+
+@pytest.mark.parametrize("payload", ["<html><body>Service down</body></html>", ""])
+def test_pull_refuses_a_download_with_no_identifiers(tmp_path, monkeypatch, payload):
+    import biobouncer._cache as cache
+
+    monkeypatch.setenv("BIOBOUNCER_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(cache, "_download_text", lambda url, timeout: payload)
+    with pytest.raises(urllib.error.URLError, match="held no identifiers"):
+        biobouncer.pull("mondo", version="2026-01-01", quiet=True)
+    assert not any(tmp_path.rglob("*"))  # nothing written
+    # The CLI reports it as a failed download.
+    from biobouncer.cli import main
+
+    assert main(["pull", "-s", "mondo", "-q"]) == 3

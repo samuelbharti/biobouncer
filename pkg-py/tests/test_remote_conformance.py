@@ -93,7 +93,7 @@ def _assert_case(case):
     assert result.valid == expect["valid"]
     assert result.normalized == expect.get("normalized")
     assert result.suggestion == expect.get("suggestion")
-    # An indeterminate case carries an error; every other case must not.
+    # An indeterminate case carries an error; no other case does.
     if expect.get("error"):
         assert result.error is not None
     else:

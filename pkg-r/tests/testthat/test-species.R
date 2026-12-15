@@ -87,3 +87,14 @@ test_that("a non-species-aware source ignores species", {
   expect_true(res$valid)
   expect_identical(res$normalized, "MONDO:0005148")
 })
+
+test_that("pattern mode checks species across a column with missing cells", {
+  x <- c("ENSG00000139618", NA, "ENSMUSG00000059552", "ensg00000139618", "x")
+  res <- check_id(x, source_db = "ensembl", species = "homo_sapiens")
+  expect_identical(res$valid, c(TRUE, NA, FALSE, FALSE, FALSE))
+  expect_identical(res$suggestion, c(NA, NA, NA, "ENSG00000139618", NA))
+  mouse <- check_id(x, source_db = "ensembl", species = "mus_musculus")
+  expect_identical(mouse$valid, c(FALSE, NA, TRUE, FALSE, FALSE))
+  # The suggested human id does not match the mouse species, so it is dropped.
+  expect_identical(mouse$suggestion, rep(NA_character_, 5))
+})

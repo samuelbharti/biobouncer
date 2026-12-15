@@ -29,7 +29,8 @@ def test_safe_ident_replaces_unsafe_characters():
 def test_cache_path_has_no_unsafe_characters():
     path = remote._remote_cache_path("mutalyzer", "normalize", "NM_004006.2:c.4375C>T")
     assert ">" not in path.name and ":" not in path.name
-    assert path.name == "NM_004006.2_c.4375C_T.json"
+    # The safe name plus the first 12 hex of the SHA-256 of the exact id.
+    assert path.name == "NM_004006.2_c.4375C_T-6375e712a3fa.json"
 
 
 def test_valid_variant_is_valid(monkeypatch):

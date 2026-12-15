@@ -1,0 +1,7 @@
+{
+  "resolver": "dbsnp",
+  "url": "https://api.ncbi.nlm.nih.gov/variation/v0/refsnp/999000600",
+  "recorded": "synthetic",
+  "status": 200,
+  "body": {}
+}

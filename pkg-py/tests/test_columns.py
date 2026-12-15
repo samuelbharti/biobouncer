@@ -76,7 +76,7 @@ def test_repair_substitutes_only_the_repairable_cells(source_db):
 def test_is_valid_id_per_row(source_db):
     rows = _rows(source_db)
     verdicts = bb.is_valid_id(_column(rows), source_db, how="pattern")
-    for row, verdict in zip(rows, verdicts):
+    for row, verdict in zip(rows, verdicts, strict=True):
         if row["category"] == "valid":
             assert verdict is True
         elif row["category"] == "missing":
@@ -95,7 +95,7 @@ def test_narwhals_mask_over_the_column(source_db):
     mask = list(
         valid_id_mask(pd.Series(_column(rows), name="id"), source_db, how="pattern")
     )
-    for row, passes in zip(rows, mask):
+    for row, passes in zip(rows, mask, strict=True):
         # Only an explicit failure masks False; a missing cell passes.
         assert passes == (row["category"] not in ("repairable", "invalid"))
 
@@ -115,7 +115,7 @@ def test_pandera_flags_the_messy_column(source_db):
     # A valid-only column (with a missing cell) passes.
     valids = [row["input"] for row in rows if row["category"] == "valid"] + [None]
     schema.validate(pd.DataFrame({"id": valids}))
-    # The full messy column always contains a hard invalid, so it must fail.
+    # The full messy column always contains a hard invalid, so it fails.
     with pytest.raises(pa.errors.SchemaError):
         schema.validate(pd.DataFrame({"id": _column(rows)}))
 
@@ -149,7 +149,7 @@ def test_cache_repair_substitutes_only_the_repairable_cells(source_db):
 def test_cache_is_valid_id_per_row(source_db):
     rows = _cache_rows(source_db)
     verdicts = bb.is_valid_id(_column(rows), source_db, how="cache", version="sample")
-    for row, verdict in zip(rows, verdicts):
+    for row, verdict in zip(rows, verdicts, strict=True):
         if row["category"] == "valid":
             assert verdict is True
         elif row["category"] == "missing":
@@ -173,5 +173,5 @@ def test_cache_narwhals_mask_over_the_column(source_db):
             version="sample",
         )
     )
-    for row, passes in zip(rows, mask):
+    for row, passes in zip(rows, mask, strict=True):
         assert passes == (row["category"] not in ("repairable", "invalid"))

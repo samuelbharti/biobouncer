@@ -1,7 +1,7 @@
 """HGVS is a grammar source: pattern mode checks variant syntax only.
 
 The full grammar is exercised by the shared conformance corpus; these are
-focused checks on representative shapes and on the pattern-only contract.
+focused checks on representative shapes and on the pattern-only behavior.
 """
 
 import pytest

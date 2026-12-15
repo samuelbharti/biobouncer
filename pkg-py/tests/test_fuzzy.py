@@ -41,7 +41,7 @@ def test_fuzzy_suggest_ignore_case_resolves_a_case_only_difference():
 def test_fuzzy_suggest_ignore_case_still_spends_the_budget_on_real_edits():
     index = fuzzy_index({"TP53", "CD52"})
     # A lowercase typo: case is free, so the one real edit resolves to TP53
-    # rather than to CD52, which is two real edits away.
+    # and not to CD52, which is two real edits away.
     assert fuzzy_suggest("tp52", index, 2, ignore_case=True) == "TP53"
     # Case being free does not make everything match.
     assert fuzzy_suggest("zzzzzz", index, 2, ignore_case=True) is None

@@ -3,5 +3,5 @@
   "url": "https://api.ncbi.nlm.nih.gov/variation/v0/refsnp/7412",
   "recorded": "2026-07-09",
   "status": 200,
-  "body": null
+  "body": {"primary_snapshot_data": {}}
 }

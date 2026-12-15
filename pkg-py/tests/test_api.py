@@ -112,3 +112,69 @@ def test_rejects_non_string_source_db():
         biobouncer.check_id("x", source_db=1)
     with pytest.raises(TypeError):
         biobouncer.check_id("x", source_db=["mondo", "efo"])
+
+
+def test_pyarrow_nulls_are_missing():
+    pa = pytest.importorskip("pyarrow")
+    arr = pa.array(["MONDO:0005148", None, "mondo:5148"])
+    res = biobouncer.check_id(arr, "mondo")
+    assert [(r.input, r.valid) for r in res] == [
+        ("MONDO:0005148", True),
+        (None, None),
+        ("mondo:5148", False),
+    ]
+    assert biobouncer.is_valid_id(pa.chunked_array([arr]), "mondo") == [
+        True,
+        None,
+        False,
+    ]
+    assert biobouncer.is_valid_id(pa.NA, "hgnc") is None
+    assert biobouncer.is_valid_id([pa.scalar(None, pa.string())], "hgnc") == [None]
+    assert biobouncer.is_valid_id(pa.scalar("TP53"), "hgnc") is True
+
+
+def test_numpy_float_nan_of_any_width_is_missing():
+    np = pytest.importorskip("numpy")
+    values = [np.float32("nan"), np.float16("nan"), np.float64("nan"), float("nan")]
+    assert biobouncer.is_valid_id(values, "hgnc") == [None, None, None, None]
+    assert biobouncer.is_valid_id(np.array([np.nan], dtype=np.float32), "hgnc") == [
+        None
+    ]
+
+
+def test_integral_float_is_checked_without_a_decimal():
+    np = pytest.importorskip("numpy")
+    pd = pytest.importorskip("pandas")
+    res = biobouncer.check_id([97490.0, np.float32(97490.0), 0.5, 97490], "mgi")
+    assert [r.input for r in res] == ["97490", "97490", "0.5", "97490"]
+    assert res[0].suggestion == "MGI:97490"
+    # A pandas integer column with a missing cell is float64 underneath.
+    col = pd.Series([97490, None])
+    assert [r.input for r in biobouncer.check_id(col, "mgi")] == ["97490", None]
+
+
+def test_tables_and_bytes_elements_are_refused():
+    np = pytest.importorskip("numpy")
+    pd = pytest.importorskip("pandas")
+    with pytest.raises(TypeError, match="one column"):
+        biobouncer.check_id(pd.DataFrame({"MONDO:0005148": ["x"]}), "mondo")
+    with pytest.raises(TypeError, match="one column"):
+        biobouncer.check_id(np.array([["MONDO:0005148", "x"]]), "mondo")
+    with pytest.raises(TypeError, match="Element 1 is bytes"):
+        biobouncer.check_id(["MONDO:0005148", b"MONDO:0005148"], "mondo")
+    with pytest.raises(TypeError, match="Element 0 is a list"):
+        biobouncer.is_valid_id([["MONDO:0005148"]], "mondo")
+    with pytest.raises(TypeError, match="one column"):
+        biobouncer.report(pd.DataFrame({"gene": ["TP53"]}), "hgnc")
+
+
+def test_boolean_elements_are_refused():
+    # R and JS refuse TRUE/FALSE too, so no language checks "True" or "1".
+    with pytest.raises(TypeError, match="Element 1 is a boolean"):
+        biobouncer.check_id(["MONDO:0005148", True], "mondo")
+
+
+def test_invalid_version_error_is_exported():
+    assert "InvalidVersionError" in biobouncer.__all__
+    with pytest.raises(biobouncer.InvalidVersionError):
+        biobouncer.check_id("MONDO:0005148", "mondo", how="cache", version="../x")

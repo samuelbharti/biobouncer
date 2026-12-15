@@ -8,7 +8,15 @@
 
 import { cacheDir } from "./cache";
 import { NoResolverError, RemoteError } from "./errors";
-import { env, join, readTextIfExists, writeTextEnsuringDir } from "./io";
+import {
+  emitWarning,
+  env,
+  HAS_FS,
+  join,
+  readTextIfExists,
+  sha256Hex,
+  writeTextEnsuringDir,
+} from "./io";
 import { matches, speciesOk, suggest } from "./pattern";
 import type { SourceSpec } from "./registry";
 
@@ -18,7 +26,11 @@ export interface RemoteResponse {
   body: unknown | null;
 }
 
-/** The injectable transport. Resolvers rely only on status and parsed body. */
+/**
+ * The injectable transport. Resolvers rely only on status and parsed body. A
+ * body given as a JSON string is parsed. A transport that throws is retried like
+ * a network failure and then reported as a RemoteError.
+ */
 export interface RemoteTransport {
   get(url: string, timeout?: number): Promise<RemoteResponse>;
   post(url: string, body: string, timeout?: number): Promise<RemoteResponse>;
@@ -30,20 +42,96 @@ export interface RemoteTransport {
 
 const TRANSIENT = new Set([429, 500, 502, 503, 504]);
 const MAX_ATTEMPTS = 3;
+const BACKOFF_MS = 500; // doubling each retry: 500, 1000
 
 /** The current UTC time in the second-precision form R and Python stamp results with. */
 export function utcStamp(): string {
   return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
-async function parseBody(res: Response): Promise<unknown | null> {
-  const text = await res.text();
+/** Parse a JSON body, tolerating an empty or non-JSON payload (an outage page). */
+function parseText(text: string): unknown | null {
   if (!text.trim()) return null;
   try {
     return JSON.parse(text);
   } catch {
     return null;
   }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+// Query parameters that carry a credential, never persisted or shown.
+function redactUrl(url: string): string {
+  return url.replace(/([?&](?:api_key|email)=)[^&]*/g, "$1REDACTED");
+}
+
+// --- NCBI politeness --------------------------------------------------------
+// NCBI throttles E-utilities to three requests a second anonymously and ten with
+// an API key. Other hosts are not gated. Matches Python's _min_interval_for.
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+function minIntervalMs(host: string): number {
+  if (host === "ncbi.nlm.nih.gov" || host.endsWith(".ncbi.nlm.nih.gov")) {
+    return env("NCBI_API_KEY") ? 100 : 1000 / 3;
+  }
+  return 0;
+}
+
+const lastCall = new Map<string, number>();
+const hostQueue = new Map<string, Promise<void>>();
+
+/** Space out requests to a rate-limited host. Requests to one host queue in order. */
+async function rateLimit(url: string): Promise<void> {
+  const host = hostOf(url);
+  const interval = minIntervalMs(host);
+  if (interval <= 0) return;
+  const previous = hostQueue.get(host) ?? Promise.resolve();
+  const mine = previous.then(async () => {
+    const last = lastCall.get(host);
+    if (last !== undefined) {
+      const wait = interval - (performance.now() - last);
+      if (wait > 0) await sleep(wait);
+    }
+    lastCall.set(host, performance.now());
+  });
+  hostQueue.set(host, mine);
+  await mine;
+}
+
+/** Python's urllib.parse.quote(s, safe=""): encodeURIComponent plus !'()*. */
+function quoteAll(s: string): string {
+  return encodeURIComponent(s).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+/**
+ * Extra E-utilities query parameters when NCBI_API_KEY is set, else "". The key
+ * goes with tool=biobouncer and, when NCBI_EMAIL is set, the contact email, as in
+ * Python's _ncbi_suffix. With no key the URL is unchanged, so fixtures still match.
+ */
+function ncbiSuffix(): string {
+  const key = env("NCBI_API_KEY");
+  if (!key) return "";
+  const parts = [`api_key=${quoteAll(key)}`, "tool=biobouncer"];
+  const email = env("NCBI_EMAIL");
+  if (email) parts.push(`email=${quoteAll(email)}`);
+  return `&${parts.join("&")}`;
 }
 
 async function fetchOnce(
@@ -61,9 +149,9 @@ async function fetchOnce(
   const timer = setTimeout(() => controller.abort(), timeout * 1000);
   try {
     const res = await fetch(url, { method, headers, body, signal: controller.signal });
-    return { status: res.status, body: await parseBody(res) };
+    return { status: res.status, body: parseText(await res.text()) };
   } catch (e) {
-    throw new RemoteError(`request to ${url} failed: ${String(e)}`);
+    throw new RemoteError(`request to ${redactUrl(url)} failed: ${errorText(e)}`);
   } finally {
     clearTimeout(timer);
   }
@@ -75,7 +163,7 @@ async function withRetry(fn: () => Promise<RemoteResponse>): Promise<RemoteRespo
   let lastRes: RemoteResponse | null = null;
   let lastErr: RemoteError | null = null;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    if (attempt > 0) await new Promise((r) => setTimeout(r, 500 * 2 ** (attempt - 1)));
+    if (attempt > 0) await sleep(BACKOFF_MS * 2 ** (attempt - 1));
     try {
       const res = await fn();
       if (!TRANSIENT.has(res.status)) return res;
@@ -93,10 +181,14 @@ async function withRetry(fn: () => Promise<RemoteResponse>): Promise<RemoteRespo
 }
 
 const defaultTransport: RemoteTransport = {
-  get: (url, timeout = 30) =>
-    withRetry(() => fetchOnce("GET", url, undefined, timeout)),
-  post: (url, body, timeout = 30) =>
-    withRetry(() => fetchOnce("POST", url, body, timeout)),
+  get: async (url, timeout = 30) => {
+    await rateLimit(url);
+    return withRetry(() => fetchOnce("GET", url, undefined, timeout));
+  },
+  post: async (url, body, timeout = 30) => {
+    await rateLimit(url);
+    return withRetry(() => fetchOnce("POST", url, body, timeout));
+  },
 };
 
 let activeTransport: RemoteTransport = defaultTransport;
@@ -111,14 +203,57 @@ export function resetRemoteTransport(): void {
   activeTransport = defaultTransport;
 }
 
+/**
+ * Call the active transport. A custom transport that throws is retried with the
+ * same backoff as a network failure, then reported as a RemoteError, so
+ * onError "indeterminate" catches it. A string body is parsed as JSON.
+ */
+async function send(url: string, post: string | null): Promise<RemoteResponse> {
+  const t = activeTransport;
+  const call = () => (post !== null ? t.post(url, post) : t.get(url));
+  let res: unknown;
+  if (t === defaultTransport) {
+    res = await call();
+  } else {
+    let lastErr: unknown = null;
+    let ok = false;
+    for (let attempt = 0; attempt < MAX_ATTEMPTS && !ok; attempt++) {
+      if (attempt > 0) await sleep(BACKOFF_MS * 2 ** (attempt - 1));
+      try {
+        res = await call();
+        ok = true;
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    if (!ok) {
+      if (lastErr instanceof RemoteError) throw lastErr;
+      throw new RemoteError(
+        `request to ${redactUrl(url)} failed: ${errorText(lastErr)}`,
+      );
+    }
+  }
+  const r = res as Partial<RemoteResponse> | null | undefined;
+  if (r === null || typeof r !== "object" || !Number.isInteger(r.status)) {
+    throw new RemoteError(`the transport gave no HTTP status for ${redactUrl(url)}`);
+  }
+  const body = typeof r.body === "string" ? parseText(r.body) : (r.body ?? null);
+  return { status: r.status as number, body };
+}
+
 // ---------------------------------------------------------------------------
 // Resolvers
 // ---------------------------------------------------------------------------
 
 interface Resolver {
   name: string;
+  /** The cache and fixture subfolder: the ontology for OLS, a fixed name otherwise. */
+  subkey(spec: SourceSpec): string;
   url(spec: SourceSpec, id: string): string;
+  /** The existence verdict. Throws RemoteError when the answer is not readable. */
   exists(status: number, body: unknown): boolean;
+  /** The smallest body that still gives the same verdict, for the disk cache. */
+  cacheBody(status: number, body: unknown): unknown | null;
   body?(spec: SourceSpec, id: string): string;
   speciesOk?(
     spec: SourceSpec,
@@ -126,15 +261,35 @@ interface Resolver {
     body: unknown,
     species: string | number | null,
   ): boolean;
-  retired?(spec: SourceSpec, body: unknown): [boolean, string | null];
+  /** For an id that exists: whether it is not current, and its successor. */
+  retired?(spec: SourceSpec, id: string, body: unknown): [boolean, string | null];
 }
 
 function conf(spec: SourceSpec): Record<string, unknown> {
   return (spec.remote ?? {}) as Record<string, unknown>;
 }
 
+function isObject(v: unknown): v is Record<string, unknown> {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
 function obj(v: unknown): Record<string, unknown> {
-  return v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+  return isObject(v) ? v : {};
+}
+
+/** A number, or a string holding a whole number, as a number; else null. */
+function countOf(v: unknown, numericString: boolean): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (numericString && typeof v === "string" && /^\s*[+-]?\d+\s*$/.test(v)) {
+    return Number(v);
+  }
+  return null;
+}
+
+function unreadable(service: string, field: string): RemoteError {
+  return new RemoteError(
+    `${service} answered 200 without a readable ${field}, so the id could not be checked`,
+  );
 }
 
 function existsBy404(status: number): boolean {
@@ -150,11 +305,16 @@ function normalizeObo(value: unknown): string | null {
   return tail.replace("_", ":");
 }
 
+function noBody(): null {
+  return null;
+}
+
 function statusOnly(
   name: string,
+  subkey: string,
   url: (spec: SourceSpec, id: string) => string,
 ): Resolver {
-  return { name, url, exists: existsBy404 };
+  return { name, subkey: () => subkey, url, exists: existsBy404, cacheBody: noBody };
 }
 
 // OLS (16 ontologies)
@@ -165,9 +325,9 @@ function olsOboId(spec: SourceSpec, id: string): string {
   return id;
 }
 function olsCount(body: unknown): number {
-  const page = obj(obj(body).page);
-  const n = Number(page.totalElements);
-  return Number.isFinite(n) ? n : 0;
+  const n = countOf(obj(obj(body).page).totalElements, false);
+  if (n === null) throw unreadable("OLS", "page.totalElements");
+  return n;
 }
 function olsTerm(body: unknown): Record<string, unknown> | null {
   const terms = obj(obj(body)._embedded).terms;
@@ -175,9 +335,39 @@ function olsTerm(body: unknown): Record<string, unknown> | null {
   return null;
 }
 
+// dbSNP: a 200 answer carries one of these blocks; anything else is unreadable.
+const DBSNP_BLOCKS = [
+  "primary_snapshot_data",
+  "merged_snapshot_data",
+  "withdrawn_snapshot_data",
+] as const;
+function dbsnpMergedInto(body: unknown): string | null {
+  const merged = obj(obj(body).merged_snapshot_data).merged_into;
+  if (Array.isArray(merged) && merged.length > 0) return String(merged[0]);
+  return null;
+}
+function dbsnpHas(body: unknown, block: string): boolean {
+  return obj(body)[block] != null;
+}
+
+// genenames: the first doc of a 200 answer, when its status is Approved.
+function genenamesFound(body: unknown): number {
+  const n = countOf(obj(obj(body).response).numFound, true);
+  if (n === null) throw unreadable("genenames.org", "response.numFound");
+  return n;
+}
+function genenamesApprovedDoc(body: unknown): Record<string, unknown> | null {
+  if (genenamesFound(body) < 1) return null;
+  const docs = obj(obj(body).response).docs;
+  if (!Array.isArray(docs) || docs.length === 0) return null;
+  const doc = obj(docs[0]);
+  return String(doc.status) === "Approved" ? doc : null;
+}
+
 const RESOLVERS: Record<string, Resolver> = {
   ols: {
     name: "ols",
+    subkey: (spec) => String(conf(spec).ols_ontology),
     url: (spec, id) =>
       `https://www.ebi.ac.uk/ols4/api/ontologies/${String(conf(spec).ols_ontology)}/terms?obo_id=${olsOboId(spec, id)}`,
     exists: (status, body) => {
@@ -185,7 +375,22 @@ const RESOLVERS: Record<string, Resolver> = {
       if (status === 404) return false;
       throw new RemoteError(`OLS returned unexpected status ${status}`);
     },
-    retired: (_spec, body) => {
+    cacheBody: (status, body) => {
+      if (status !== 200) return null;
+      const term = olsTerm(body) ?? {};
+      return {
+        page: { totalElements: olsCount(body) },
+        _embedded: {
+          terms: [
+            {
+              is_obsolete: Boolean(term.is_obsolete),
+              term_replaced_by: term.term_replaced_by ?? null,
+            },
+          ],
+        },
+      };
+    },
+    retired: (_spec, _id, body) => {
       const term = olsTerm(body);
       if (term?.is_obsolete) return [true, normalizeObo(term.term_replaced_by)];
       return [false, null];
@@ -194,6 +399,7 @@ const RESOLVERS: Record<string, Resolver> = {
 
   ensembl: {
     name: "ensembl",
+    subkey: () => "id",
     url: (_spec, id) =>
       `https://rest.ensembl.org/lookup/id/${id}?content-type=application/json`,
     exists: (status) => {
@@ -201,54 +407,98 @@ const RESOLVERS: Record<string, Resolver> = {
       if (status === 400 || status === 404) return false;
       throw new RemoteError(`Ensembl returned unexpected status ${status}`);
     },
+    cacheBody: noBody,
     speciesOk: (spec, id, _body, species) => speciesOk(spec, id, species),
   },
 
   uniprot: {
     name: "uniprot",
+    subkey: () => "uniprotkb",
     url: (_spec, id) => `https://rest.uniprot.org/uniprotkb/${id}.json`,
     exists: (status, body) => {
       if (status === 200) {
         const t = obj(body).entryType;
-        return typeof t === "string" && t.startsWith("UniProtKB");
+        if (typeof t !== "string") throw unreadable("UniProt", "entryType");
+        return t.startsWith("UniProtKB");
       }
       if (status === 404) return false;
       throw new RemoteError(`UniProt returned unexpected status ${status}`);
     },
+    cacheBody: (status, body) => {
+      if (status !== 200) return null;
+      const b = obj(body);
+      const out: Record<string, unknown> = {};
+      if (typeof b.primaryAccession === "string")
+        out.primaryAccession = b.primaryAccession;
+      out.entryType = b.entryType;
+      out.organism = { taxonId: obj(b.organism).taxonId ?? null };
+      return out;
+    },
     speciesOk: (spec, _id, body, species) => uniprotSpeciesOk(spec, body, species),
+    // A secondary accession answers with its primary entry, which is suggested.
+    retired: (_spec, id, body) => {
+      const primary = obj(body).primaryAccession;
+      if (typeof primary === "string" && primary !== "" && primary !== id)
+        return [true, primary];
+      return [false, null];
+    },
   },
 
   mutalyzer: {
     name: "mutalyzer",
+    subkey: () => "normalize",
     url: (_spec, id) => `https://mutalyzer.nl/api/normalize/${encodeURIComponent(id)}`,
     exists: (status) => {
       if (status === 200) return true;
       if (status === 422) return false;
       throw new RemoteError(`Mutalyzer returned unexpected status ${status}`);
     },
+    cacheBody: noBody,
   },
 
   dbsnp: {
     name: "dbsnp",
+    subkey: () => "refsnp",
     url: (_spec, id) => {
       const number = id.slice(0, 2).toLowerCase() === "rs" ? id.slice(2) : id;
       return `https://api.ncbi.nlm.nih.gov/variation/v0/refsnp/${number}`;
     },
-    exists: (status) => {
-      if (status === 200) return true;
+    exists: (status, body) => {
+      if (status === 200) {
+        if (!DBSNP_BLOCKS.some((b) => dbsnpHas(body, b)))
+          throw unreadable("dbSNP", "snapshot block");
+        return true;
+      }
       if (status === 404) return false;
       throw new RemoteError(`dbSNP returned unexpected status ${status}`);
     },
-    retired: (_spec, body) => {
-      const merged = obj(obj(body).merged_snapshot_data).merged_into;
-      if (Array.isArray(merged) && merged.length > 0)
-        return [true, `rs${String(merged[0])}`];
+    // Keep the merge pointer, or a marker of the block the record had.
+    cacheBody: (status, body) => {
+      if (status !== 200) return null;
+      const target = dbsnpMergedInto(body);
+      if (target !== null) return { merged_snapshot_data: { merged_into: [target] } };
+      for (const block of [
+        "withdrawn_snapshot_data",
+        "primary_snapshot_data",
+        "merged_snapshot_data",
+      ]) {
+        if (dbsnpHas(body, block)) return { [block]: {} };
+      }
+      return null;
+    },
+    // A merged rsID points to its primary id. A withdrawn one is not current and
+    // has no successor.
+    retired: (_spec, _id, body) => {
+      const target = dbsnpMergedInto(body);
+      if (target !== null) return [true, `rs${target}`];
+      if (dbsnpHas(body, "withdrawn_snapshot_data")) return [true, null];
       return [false, null];
     },
   },
 
   interpro: {
     name: "interpro",
+    subkey: (spec) => String(conf(spec).interpro_db),
     url: (spec, id) =>
       `https://www.ebi.ac.uk/interpro/api/entry/${String(conf(spec).interpro_db)}/${id}`,
     exists: (status) => {
@@ -256,94 +506,146 @@ const RESOLVERS: Record<string, Resolver> = {
       if (status === 204 || status === 404) return false;
       throw new RemoteError(`InterPro returned unexpected status ${status}`);
     },
+    cacheBody: noBody,
   },
 
-  pdb: statusOnly("pdb", (_s, id) => `https://data.rcsb.org/rest/v1/core/entry/${id}`),
+  pdb: statusOnly(
+    "pdb",
+    "entry",
+    (_s, id) => `https://data.rcsb.org/rest/v1/core/entry/${id}`,
+  ),
   chembl: statusOnly(
     "chembl",
+    "lookup",
     (_s, id) => `https://www.ebi.ac.uk/chembl/api/data/chembl_id_lookup/${id}.json`,
   ),
   reactome: statusOnly(
     "reactome",
+    "query",
     (_s, id) => `https://reactome.org/ContentService/data/query/${id}`,
   ),
   rfam: statusOnly(
     "rfam",
+    "family",
     (_s, id) => `https://rfam.org/family/${id}?content-type=application/json`,
   ),
   uniparc: statusOnly(
+    "uniparc",
     "uniparc",
     (_s, id) => `https://rest.uniprot.org/uniparc/${id}.json`,
   ),
   complexportal: statusOnly(
     "complexportal",
+    "complex",
     (_s, id) => `https://www.ebi.ac.uk/intact/complex-ws/complex/${id}`,
   ),
   wikipathways: statusOnly(
     "wikipathways",
+    "pathways",
     (_s, id) =>
       `https://www.wikipathways.org/wikipathways-assets/pathways/${id}/${id}.gpml`,
   ),
-  prosite: statusOnly("prosite", (_s, id) => `https://prosite.expasy.org/${id}`),
+  prosite: statusOnly(
+    "prosite",
+    "entry",
+    (_s, id) => `https://prosite.expasy.org/${id}`,
+  ),
 
   refseq: {
     name: "refseq",
+    subkey: () => "esummary",
     url: (_spec, id) =>
-      `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=${refseqDb(id)}&id=${id}&retmode=json`,
+      `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=${refseqDb(id)}&id=${id}&retmode=json${ncbiSuffix()}`,
     exists: (status, body) => {
       if (status !== 200)
         throw new RemoteError(`RefSeq returned unexpected status ${status}`);
-      const uids = obj(obj(body).result).uids;
+      const result = obj(body).result;
+      if (!isObject(result)) throw unreadable("NCBI esummary", "result");
+      const uids = result.uids;
       return Array.isArray(uids) && uids.length >= 1;
+    },
+    cacheBody: (status, body) => {
+      if (status !== 200) return null;
+      const uids = obj(obj(body).result).uids;
+      return { result: { uids: Array.isArray(uids) ? [...uids] : [] } };
     },
   },
 
   clinvar: {
     name: "clinvar",
+    subkey: () => "esearch",
     url: (_spec, id) =>
-      `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=clinvar&term=${id}&retmode=json`,
+      `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=clinvar&term=${id}&retmode=json${ncbiSuffix()}`,
     exists: (status, body) => {
       if (status !== 200)
         throw new RemoteError(`ClinVar returned unexpected status ${status}`);
-      const count = Number(obj(obj(body).esearchresult).count);
-      return Number.isFinite(count) && count >= 1;
+      const count = countOf(obj(obj(body).esearchresult).count, true);
+      if (count === null) throw unreadable("NCBI esearch", "esearchresult.count");
+      return count >= 1;
+    },
+    cacheBody: (status, body) => {
+      if (status !== 200) return null;
+      const count = countOf(obj(obj(body).esearchresult).count, true) ?? 0;
+      return { esearchresult: { count: String(count) } };
     },
   },
 
   mirbase: {
     name: "mirbase",
+    subkey: () => "rnacentral",
     url: (_spec, id) =>
       `https://www.ebi.ac.uk/ebisearch/ws/rest/rnacentral?query=${id}&format=json`,
     exists: (status, body) => {
       if (status !== 200)
         throw new RemoteError(`EBI Search returned unexpected status ${status}`);
-      const n = Number(obj(body).hitCount);
-      return Number.isFinite(n) && n >= 1;
+      const n = countOf(obj(body).hitCount, true);
+      if (n === null) throw unreadable("EBI Search", "hitCount");
+      return n >= 1;
+    },
+    cacheBody: (status, body) => {
+      if (status !== 200) return null;
+      return { hitCount: countOf(obj(body).hitCount, true) ?? 0 };
     },
   },
 
   genenames: {
     name: "genenames",
+    subkey: () => "symbol",
     url: (_spec, id) => `https://rest.genenames.org/fetch/symbol/${id}`,
     exists: (status, body) => {
       if (status === 200) {
-        const resp = obj(obj(body).response);
-        const found = Number(resp.numFound);
-        if (!Number.isFinite(found) || found < 1) return false;
-        const docs = resp.docs;
-        return (
-          Array.isArray(docs) &&
-          docs.length > 0 &&
-          String(obj(docs[0]).status) === "Approved"
-        );
+        const doc = genenamesApprovedDoc(body);
+        if (doc === null) return false;
+        if (typeof doc.symbol !== "string" || doc.symbol === "")
+          throw unreadable("genenames.org", "symbol");
+        return true;
       }
       if (status === 404) return false;
       throw new RemoteError(`genenames returned unexpected status ${status}`);
+    },
+    cacheBody: (status, body) => {
+      if (status !== 200) return null;
+      const resp = obj(obj(body).response);
+      const docs = Array.isArray(resp.docs) ? resp.docs : [];
+      const first = obj(docs[0]);
+      const kept =
+        docs.length > 0
+          ? [{ symbol: first.symbol ?? null, status: first.status ?? null }]
+          : [];
+      return { response: { numFound: resp.numFound ?? null, docs: kept } };
+    },
+    // genenames matches a symbol without case. When the approved spelling
+    // differs from the input, the input is not the approved symbol; suggest it.
+    retired: (_spec, id, body) => {
+      const symbol = genenamesApprovedDoc(body)?.symbol;
+      if (typeof symbol === "string" && symbol !== id) return [true, symbol];
+      return [false, null];
     },
   },
 
   opentargets: {
     name: "opentargets",
+    subkey: () => "target",
     url: () => "https://api.platform.opentargets.org/api/v4/graphql",
     body: (_spec, id) =>
       JSON.stringify({
@@ -352,8 +654,23 @@ const RESOLVERS: Record<string, Resolver> = {
         variables: { ensemblId: id },
       }),
     exists: (status, body) => {
-      if (status === 200) return obj(obj(body).data).target != null;
-      throw new RemoteError(`Open Targets returned unexpected status ${status}`);
+      if (status !== 200)
+        throw new RemoteError(`Open Targets returned unexpected status ${status}`);
+      const errors = obj(body).errors;
+      if (Array.isArray(errors) && errors.length > 0) {
+        const first = obj(errors[0]).message;
+        throw new RemoteError(
+          `Open Targets answered 200 with errors: ${typeof first === "string" ? first : "unknown error"}`,
+        );
+      }
+      const data = obj(body).data;
+      if (!isObject(data)) throw unreadable("Open Targets", "data");
+      return data.target != null;
+    },
+    cacheBody: (status, body) => {
+      if (status !== 200) return null;
+      const target = obj(obj(body).data).target;
+      return { data: { target: isObject(target) ? { id: target.id ?? null } : null } };
     },
   },
 };
@@ -403,6 +720,11 @@ function getResolver(spec: SourceSpec): Resolver {
   return resolver;
 }
 
+/** Throw NoResolverError when a source has no remote resolver. */
+export function requireResolver(spec: SourceSpec): void {
+  getResolver(spec);
+}
+
 // ---------------------------------------------------------------------------
 // Lookup and batch verdicts
 // ---------------------------------------------------------------------------
@@ -419,18 +741,39 @@ interface Lookup {
 // id does not hit the network. The cache is local and per-language; it never
 // changes a verdict, which is always recomputed from the cached status and body,
 // with species compared at read time. An indeterminate response is never cached.
+// The browser build has no disk, so it skips the cache.
 
-function safeIdent(id: string): string {
+/** Every character outside [A-Za-z0-9._-] becomes "_", as in R and Python. */
+export function safeIdent(id: string): string {
   return id.replace(/[^A-Za-z0-9._-]/g, "_");
 }
 
-function redactUrl(url: string): string {
-  return url.replace(/([?&](?:api_key|email)=)[^&]*/g, "$1REDACTED");
+/**
+ * The cache file name for an id: its safe form plus the first 12 hex characters
+ * of the SHA-256 of the exact id, so ids that share a safe form, or differ only by
+ * case, never share a file.
+ */
+export function remoteCacheName(id: string): string {
+  return `${safeIdent(id)}-${sha256Hex(id).slice(0, 12)}.json`;
 }
 
+let ttlWarned = false;
+const TTL_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+
+/** BIOBOUNCER_REMOTE_TTL in seconds; 0 (no expiry) when unset or not usable. */
 function remoteTtlSeconds(): number {
-  const v = Number(env("BIOBOUNCER_REMOTE_TTL"));
-  return Number.isFinite(v) ? v : 0;
+  const raw = env("BIOBOUNCER_REMOTE_TTL");
+  if (raw === undefined || raw === "") return 0;
+  const trimmed = raw.trim();
+  const v = TTL_NUMBER.test(trimmed) ? Number(trimmed) : Number.NaN;
+  if (Number.isFinite(v) && v >= 0) return v;
+  if (!ttlWarned) {
+    ttlWarned = true;
+    emitWarning(
+      `BIOBOUNCER_REMOTE_TTL=${JSON.stringify(raw)} is not a non-negative number of seconds; cached remote responses will not expire`,
+    );
+  }
+  return 0;
 }
 
 function isStale(fetchedAt: unknown): boolean {
@@ -442,8 +785,15 @@ function isStale(fetchedAt: unknown): boolean {
   return (Date.now() - t) / 1000 > ttl;
 }
 
-function cachePathFor(resolver: Resolver, id: string): string {
-  return join(cacheDir(), "remote", resolver.name, `${safeIdent(id)}.json`);
+function cachePathFor(resolver: Resolver, spec: SourceSpec, id: string): string | null {
+  if (!HAS_FS) return null;
+  return join(
+    cacheDir(),
+    "remote",
+    resolver.name,
+    resolver.subkey(spec),
+    remoteCacheName(id),
+  );
 }
 
 function readRemoteCache(
@@ -453,12 +803,17 @@ function readRemoteCache(
     const text = readTextIfExists(path);
     if (text === null) return null;
     const rec = JSON.parse(text) as {
-      status: number;
-      body: unknown;
-      fetched_at?: string;
+      status?: unknown;
+      body?: unknown;
+      fetched_at?: unknown;
     };
+    if (!isObject(rec) || !Number.isInteger(rec.status)) return null;
     if (isStale(rec.fetched_at)) return null;
-    return { status: rec.status, body: rec.body, fetchedAt: rec.fetched_at ?? null };
+    return {
+      status: rec.status as number,
+      body: rec.body ?? null,
+      fetchedAt: typeof rec.fetched_at === "string" ? rec.fetched_at : null,
+    };
   } catch {
     return null;
   }
@@ -467,23 +822,19 @@ function readRemoteCache(
 function writeRemoteCache(
   path: string,
   url: string,
-  res: RemoteResponse,
+  status: number,
+  body: unknown | null,
   fetchedAt: string,
 ): void {
   try {
-    const record = {
-      status: res.status,
-      body: res.body,
-      url: redactUrl(url),
-      fetched_at: fetchedAt,
-    };
+    const record = { status, body, url: redactUrl(url), fetched_at: fetchedAt };
     writeTextEnsuringDir(path, JSON.stringify(record));
   } catch {
-    // Best effort: a cache-write failure must not fail a valid lookup.
+    // Best effort: a cache-write failure never fails a valid lookup.
   }
 }
 
-/** Turn a (status, body) into a verdict. exists() may throw on an unexpected status. */
+/** Turn a (status, body) into a verdict. exists() throws when there is no answer. */
 function verdictFrom(
   resolver: Resolver,
   spec: SourceSpec,
@@ -499,7 +850,7 @@ function verdictFrom(
     return { valid: false, successor: null, error: null, fetchedAt };
   }
   if (resolver.retired) {
-    const [isRetired, successor] = resolver.retired(spec, body);
+    const [isRetired, successor] = resolver.retired(spec, id, body);
     if (isRetired) return { valid: false, successor, error: null, fetchedAt };
   }
   return { valid: true, successor: null, error: null, fetchedAt };
@@ -514,28 +865,33 @@ async function remoteLookup(
   refresh: boolean,
 ): Promise<Lookup> {
   const url = resolver.url(spec, id);
-  const cachePath = cachePathFor(resolver, id);
+  const cachePath = cachePathFor(resolver, spec, id);
 
-  if (!refresh) {
+  if (!refresh && cachePath !== null) {
     const hit = readRemoteCache(cachePath);
-    if (hit !== null)
-      return verdictFrom(
-        resolver,
-        spec,
-        id,
-        species,
-        hit.status,
-        hit.body,
-        hit.fetchedAt,
-      );
+    if (hit !== null) {
+      try {
+        return verdictFrom(
+          resolver,
+          spec,
+          id,
+          species,
+          hit.status,
+          hit.body,
+          hit.fetchedAt,
+        );
+      } catch (e) {
+        // An entry this version cannot read (written by an older one) is
+        // ignored and refetched, like a corrupt file.
+        if (!(e instanceof RemoteError)) throw e;
+      }
+    }
   }
 
   try {
-    const res = resolver.body
-      ? await activeTransport.post(url, resolver.body(spec, id))
-      : await activeTransport.get(url);
+    const res = await send(url, resolver.body ? resolver.body(spec, id) : null);
     const fetchedAt = utcStamp();
-    // exists() runs before the write, so an unexpected status is never cached.
+    // exists() runs before the write, so a response with no answer is never cached.
     const lookup = verdictFrom(
       resolver,
       spec,
@@ -545,7 +901,10 @@ async function remoteLookup(
       res.body,
       fetchedAt,
     );
-    writeRemoteCache(cachePath, url, res, fetchedAt);
+    if (cachePath !== null) {
+      const kept = resolver.cacheBody(res.status, res.body);
+      writeRemoteCache(cachePath, url, res.status, kept, fetchedAt);
+    }
     return lookup;
   } catch (e) {
     if (e instanceof RemoteError && onError === "indeterminate") {

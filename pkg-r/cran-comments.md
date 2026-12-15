@@ -37,6 +37,6 @@ There are no reverse dependencies on CRAN.
   "cache")`, and only when the user calls `biobouncer_pull()`. Nothing is written
   to the user's home filespace or the package library.
 * The one `\dontrun{}` in the package wraps the `biobouncer_pull()` example. That
-  example is kept unrun rather than wrapped in `\donttest{}` because it needs a
+  example is kept unrun, not wrapped in `\donttest{}`, because it needs a
   network connection and writes a snapshot into the user cache directory, so it
   is not safe to run during a check. Every other example runs.

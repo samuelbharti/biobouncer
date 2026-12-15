@@ -113,24 +113,65 @@
   )
 }
 
+# Label values and keep up to `limit` that land in `target`. The count is checked
+# before each value, so a limit of zero gives no rows. A repeated value is
+# labeled once, but missing values are not deduplicated, so `missing = k` gives
+# k missing rows.
 .synth_rows_for <- function(source_db, values, target, limit, how, version) {
   rows <- list()
   seen <- character(0)
   for (value in values) {
-    key <- if (is.na(value)) "missing" else value
-    if (key %in% seen) {
-      next
+    if (length(rows) >= limit) {
+      break
     }
-    seen <- c(seen, key)
+    if (!is.na(value)) {
+      if (value %in% seen) {
+        next
+      }
+      seen <- c(seen, value)
+    }
     row <- .synth_row(source_db, value, how, version)
     if (identical(row$category, target)) {
       rows[[length(rows) + 1L]] <- row
     }
-    if (length(rows) >= limit) {
-      break
-    }
   }
   rows
+}
+
+# Raise unless n is a single non-negative whole number.
+.synth_assert_count <- function(n, arg) {
+  ok <- is.numeric(n) &&
+    length(n) == 1L &&
+    !is.na(n) &&
+    is.finite(n) &&
+    n >= 0 &&
+    n == trunc(n)
+  if (!ok) {
+    cli::cli_abort(
+      "{.arg {arg}} has to be a single non-negative whole number.",
+      class = "biobouncer_error_invalid_argument"
+    )
+  }
+}
+
+# Raise unless how is "pattern" or "cache". Generation stays offline, so the
+# remote and existence modes are refused.
+.synth_assert_how <- function(how) {
+  known <- c("pattern", "cache")
+  if (
+    !is.character(how) ||
+      length(how) != 1L ||
+      is.na(how) ||
+      !how %in% known
+  ) {
+    cli::cli_abort(
+      c(
+        "Invalid {.arg how} for {.fn synthesize_ids}.",
+        i = "Choose one of {.val {known}}."
+      ),
+      class = "biobouncer_error_invalid_mode"
+    )
+  }
 }
 
 .synth_interleave <- function(buckets) {
@@ -161,7 +202,7 @@
 #'
 #' @param source_db Source key, for example `"mondo"`. See [sources()].
 #' @param how Checking mode to label against: `"pattern"` (the shape, any source)
-#'   or `"cache"` (the snapshot; the source must ship one).
+#'   or `"cache"` (the snapshot; only for a source that ships one).
 #' @param version In cache mode, the snapshot version. Defaults to `"sample"`.
 #' @param n_valid How many well-formed or in-snapshot ids to include. A source with
 #'   no numeric part yields just the example.
@@ -170,7 +211,9 @@
 #'   `ec`, `hgvs`, and `hgnc` have no pattern-mode repairable form, so they yield
 #'   none there.
 #' @param n_invalid How many hard-invalid ids (neither valid nor suggestible).
-#' @param missing How many missing cells (`NA`).
+#' @param missing How many missing cells (`NA`). Each count is a single
+#'   non-negative whole number, and a category never exceeds its count, so all
+#'   counts at zero give an empty column.
 #' @param seed Shifts the numeric variants, for a different but still deterministic
 #'   column (pattern mode).
 #' @return A [tibble][tibble::tibble] with the columns `input`, `category`
@@ -192,6 +235,11 @@ synthesize_ids <- function(
   seed = 0
 ) {
   spec <- .get_source(source_db)
+  .synth_assert_how(how)
+  .synth_assert_count(n_valid, "n_valid")
+  .synth_assert_count(n_repairable, "n_repairable")
+  .synth_assert_count(n_invalid, "n_invalid")
+  .synth_assert_count(missing, "missing")
   if (identical(how, "cache")) {
     if (is.null(version)) {
       version <- "sample"

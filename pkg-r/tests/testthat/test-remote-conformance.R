@@ -34,7 +34,7 @@
       expect_identical(res$valid, exp_valid, info = info)
       expect_identical(res$normalized, exp_norm, info = info)
       expect_identical(res$suggestion, exp_sugg, info = info)
-      # An indeterminate case carries an error; every other case must not.
+      # An indeterminate case carries an error; no other case does.
       if (isTRUE(exp$error)) {
         expect_false(is.na(res$error), info = info)
       } else {
@@ -95,8 +95,8 @@
   list(status = fx$status, body = fx$body)
 }
 
-# Serve recorded fixtures in place of the live API. A missing fixture must fail
-# loudly rather than silently reach the network.
+# Serve recorded fixtures in place of the live API. A missing fixture fails
+# loudly and never reaches the network.
 .fixture_transport <- function(url, timeout) {
   .fixture_serve(url, NULL)
 }

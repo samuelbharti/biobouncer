@@ -1,6 +1,6 @@
 {
   "name": "biobouncer",
-  "version": "0.2.0",
+  "version": "0.3.0-dev.0",
   "description": "Validate biological identifiers and inputs, the same way and with the same verdict as the R and Python packages.",
   "keywords": [
     "bioinformatics",
@@ -66,7 +66,10 @@
     "tsup": "^8.3.5",
     "typedoc": "^0.28.20",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8",
+    "vitest": "^4.1.12",
     "yaml": "^2.6.1"
+  },
+  "overrides": {
+    "esbuild": "^0.28.1"
   }
 }

@@ -5,10 +5,10 @@ build-backend = "hatchling.build"
 
 [project]
 name = "biobouncer"
-version = "0.2.0"
+version = "0.3.0.dev0"
 description = "A gate for biological inputs: validate identifiers and inputs the same way in R, Python, and JavaScript."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Samuel Bharti", email = "samuelbharti.io@gmail.com" }]
@@ -18,7 +18,6 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -43,9 +42,9 @@ biobouncer = "biobouncer.cli:main"
 [project.urls]
 Homepage = "https://github.com/samuelbharti/biobouncer"
 Documentation = "https://www.samuelbharti.com/biobouncer/py/"
-Source = "https://github.com/samuelbharti/biobouncer"
+Source = "https://github.com/samuelbharti/biobouncer/tree/main/pkg-py"
 Issues = "https://github.com/samuelbharti/biobouncer/issues"
-Changelog = "https://github.com/samuelbharti/biobouncer/blob/main/pkg-py/CHANGELOG.md"
+Changelog = "https://github.com/samuelbharti/biobouncer/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = [
@@ -66,7 +65,7 @@ docs = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/biobouncer"]
 
-# List the sdist contents rather than letting hatchling infer them. The build root
+# List the sdist contents instead of letting hatchling infer them. The build root
 # is pkg-py/, but the only .gitignore is at the repository root, and its
 # `pkg-py/site/` rule is path-anchored: read from pkg-py/ it means
 # `pkg-py/pkg-py/site/` and matches nothing, so the built docs site leaked into
@@ -76,14 +75,13 @@ include = [
     "src/biobouncer",
     "tests",
     "README.md",
-    "CHANGELOG.md",
     "LICENSE",
     "pyproject.toml",
 ]
 
 [tool.ruff]
 line-length = 88
-target-version = "py39"
+target-version = "py310"
 
 [tool.ruff.lint]
 # pycodestyle, pyflakes, isort, pyupgrade, bugbear.

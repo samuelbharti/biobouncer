@@ -6,7 +6,7 @@
 // or:  python tools/run_demo.py js
 //
 // It imports the built package from ../pkg-js/dist, reads the shared demo data,
-// and guards remote mode so it runs offline too.
+// and wraps remote mode in try/catch so it runs offline too.
 
 import { readFileSync } from "node:fs";
 import {
@@ -85,7 +85,7 @@ for (const row of identifiers) {
   );
 }
 
-// 6. remote mode: a live API check, guarded for offline ----------------------
+// 6. remote mode: a live API check that skips offline -----------------------
 heading("6. remote mode (live, skips cleanly offline)");
 try {
   const human = (

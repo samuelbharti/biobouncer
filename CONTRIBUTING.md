@@ -68,7 +68,7 @@ package, only data:
 2. Add cases to `shared/corpus/<key>.cases.jsonl`, one JSON object per line with
    `input`, `source_db`, `how`, and the expected `valid` (and `normalized` or
    `suggestion`). The R, Python, and JavaScript suites all run these same cases,
-   so they are the cross-language parity contract. Cover valid shapes and the
+   so they define cross-language parity. Cover valid shapes and the
    ways an input can be wrong.
 3. Run `python tools/check_sources.py` to validate the spec, then
    `python tools/sync_shared.py`, then the R, Python, and JavaScript test
@@ -82,5 +82,5 @@ adds those in each package; see the existing resolvers for the shape.
 
 Never commit secrets. Put local values in `.env` (gitignored) using
 `.env.example` as a template. For a file whose name is itself sensitive, add it
-to `.git/info/exclude`, which is never committed, rather than to `.gitignore`.
+to `.git/info/exclude`, which is never committed, instead of to `.gitignore`.
 See `SECURITY.md`.

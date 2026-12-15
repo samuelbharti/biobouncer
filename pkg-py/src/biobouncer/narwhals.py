@@ -34,7 +34,9 @@ def valid_id_mask(column, source_db, how="pattern", species=None, version=None):
     identifier. A missing cell is ``True``, because a missing value is not a
     failed identifier (mirroring how the pandera adapter leaves null cells to
     column nullability). So ``~mask`` selects the rows that fail an id check, and
-    ``mask.all()`` is true when nothing fails.
+    ``mask.all()`` is true when nothing fails. A pandas mask keeps the column's
+    index, so ``df[~mask]`` selects the right rows even when the index is not the
+    default range.
     """
     series = nw.from_native(column, series_only=True)
     verdicts = is_valid_id(
@@ -47,4 +49,7 @@ def valid_id_mask(column, source_db, how="pattern", species=None, version=None):
         dtype=nw.Boolean(),
         backend=nw.get_native_namespace(series),
     )
+    index = nw.maybe_get_index(series)
+    if index is not None:
+        mask = nw.maybe_set_index(mask, index=index)
     return mask.to_native()

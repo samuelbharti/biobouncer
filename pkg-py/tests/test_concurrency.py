@@ -74,3 +74,30 @@ def test_progress_is_a_noop_when_not_enabled():
     prog = remote._make_progress(1000, enabled=False)
     prog.update(1)
     prog.close()  # does not raise
+
+
+def test_threads_writing_one_cache_file_do_not_collide(tmp_path):
+    import threading
+
+    from biobouncer._cache import _atomic_write_text
+
+    target = tmp_path / "remote" / "x.json"
+    barrier = threading.Barrier(8)
+    errors = []
+
+    def _write(n):
+        try:
+            barrier.wait(timeout=5)
+            for _ in range(5):
+                _atomic_write_text(target, f"payload {n}\n")
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=_write, args=(n,)) for n in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == []
+    assert target.read_text(encoding="utf-8").startswith("payload ")
+    assert [p.name for p in target.parent.iterdir()] == ["x.json"]  # no temp left

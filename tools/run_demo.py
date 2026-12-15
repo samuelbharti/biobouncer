@@ -18,7 +18,7 @@ The cell tagged "install" is skipped in both notebooks. It installs biobouncer
 from PyPI or R-universe for a reader, but CI needs the checkout under test, not
 the last release, or a break would not surface until after it shipped.
 
-The remote-mode cells reach the network. Both notebooks already guard them, with
+The remote-mode cells reach the network. Both notebooks already wrap them, with
 try/except in Python and tryCatch in R, so this runs offline as well.
 """
 
@@ -60,7 +60,7 @@ def run_python(save: bool, kernel: str) -> int:
         sys.exit("nbclient and nbformat are required: uv pip install nbclient nbformat")
 
     nb = nbformat.read(PYTHON_NB, as_version=4)
-    # Drop the install cell rather than skipping it at execution time, so its
+    # Drop the install cell instead of skipping it at execution time, so its
     # stale outputs cannot survive into a saved notebook.
     kept = [
         c
@@ -105,7 +105,7 @@ def run_python(save: bool, kernel: str) -> int:
 def run_r() -> int:
     """Run the R notebook's code cells through Rscript.
 
-    Rscript rather than a Jupyter R kernel: it needs no IRkernel and no kernel
+    Rscript in place of a Jupyter R kernel: it needs no IRkernel and no kernel
     registration in CI, and it still fails on any error in the demo's code.
     """
     cells = code_cells(R_NB)

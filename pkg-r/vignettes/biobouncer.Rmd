@@ -21,7 +21,7 @@ adapters using only offline data, so every chunk here runs without a network.
 library(biobouncer)
 ```
 
-## What can be checked
+## Sources
 
 `sources()` lists the source databases biobouncer knows about, and `source_info()`
 returns a table with a short description of each.
@@ -30,7 +30,7 @@ returns a table with a short description of each.
 sources()
 ```
 
-## Pattern mode: is the string well-formed?
+## Pattern mode
 
 `pattern` mode is offline and deterministic. It checks the shape of an
 identifier against the source's pattern. It does not check that the identifier
@@ -57,7 +57,7 @@ For just the verdict, use `is_valid_id()`, which returns a logical vector.
 is_valid_id(c("P04637", "p04637"), source_db = "uniprot")
 ```
 
-## Cache mode: does the identifier exist in a snapshot?
+## Cache mode
 
 `cache` mode checks existence against a pinned, offline snapshot. A small
 `sample` snapshot ships with the package, so the examples below need no
@@ -91,13 +91,17 @@ it is not run in this vignette, but the call looks like this:
 # Live check against the Ensembl REST API.
 check_id("ENSG00000139618", source_db = "ensembl", how = "remote")
 
-# existence mode uses a snapshot when one answers, otherwise remote, and
-# pattern for a source with no resolver.
-check_id("MONDO:0005148", source_db = "mondo", how = "existence")
+# existence mode uses the snapshot that `version` names when it is installed,
+# otherwise remote, and pattern for a source with no resolver.
+check_id("MONDO:0005148", source_db = "mondo", how = "existence", version = "sample")
 ```
 
-A network failure in `remote` mode raises an error. It never returns a silent
-`FALSE`, so a failed lookup cannot be mistaken for an absent identifier.
+A network failure in `remote` mode raises an error, and so does a reply that
+lacks the field the verdict reads, such as an outage page sent with status 200.
+It never returns a silent `FALSE`, so a failed lookup cannot be mistaken for an
+absent identifier. With `on_error = "indeterminate"`, the failed id is `NA`
+with the reason in the `error` column, and the rest of the batch is still
+checked.
 
 ## Species and version awareness
 
@@ -130,7 +134,7 @@ is_valid_id(
 )
 ```
 
-The last one is invalid: an insertion must sit between two flanking positions,
+The last one is invalid: an insertion sits between two flanking positions,
 so it needs a range such as `c.76_77insG`.
 
 ## Clean a column
@@ -145,10 +149,10 @@ genes <- c("TP53", "MLL", "notagene", NA)
 report_id(genes, "hgnc", how = "cache")
 ```
 
-`MLL` is a withdrawn gene symbol, so it is invalid but repairable: its successor
-is `KMT2A`. `repair_id()` substitutes the fixable values and leaves valid,
-unmappable, and missing values untouched, so it keeps the column's length and
-order and drops into `dplyr::mutate()`:
+`MLL` is a previous symbol of `KMT2A`, so it is invalid but repairable, and
+`KMT2A` is the suggestion. `repair_id()` substitutes the fixable values and
+leaves valid, unmappable, and missing values untouched, so it keeps the
+column's length and order and drops into `dplyr::mutate()`:
 
 ```{r repair}
 repair_id(genes, "hgnc", how = "cache")
@@ -159,8 +163,8 @@ Calling `summary()` on a report returns the counts as a one-row table.
 ## Validation framework adapters
 
 The adapters wrap the core classifier so it plugs into common validation
-frameworks. They never reimplement any checks. The checkmate-style adapters work
-out of the box:
+frameworks. They never reimplement any checks. The checkmate-style adapters need
+no extra package:
 
 ```{r checkmate}
 # TRUE when all are valid, otherwise a message.
@@ -206,12 +210,14 @@ report_id(rows$input, "mondo")
 The column is deterministic and offline, and the Python `synthesize()` produces
 the same one. `ec`, `hgvs`, and `hgnc` have no repairable form, so they omit that
 category. Pass `how = "cache"` for a snapshot-mode column, where a repairable
-value can be a retired id that maps to its successor.
+value can be a retired id that maps to its successor. Only `"pattern"` and
+`"cache"` are accepted, so `synthesize_ids()` never reaches the network.
 
 ## Summary
 
 - `pattern` mode checks shape, `cache` and `remote` check existence, and
-  `existence` uses a snapshot first and remote as a fallback.
+  `existence` uses the snapshot that `version` names, with remote as a
+  fallback.
 - `report_id()` and `repair_id()` validate and clean a whole column in one call.
 - Results are vectorized and preserve input order and length. Errors are
   explicit.

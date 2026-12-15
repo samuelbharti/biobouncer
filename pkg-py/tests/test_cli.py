@@ -205,3 +205,66 @@ def test_pull_download_failure_exits_three(monkeypatch, capsys):
     code = main(["pull", "-s", "mondo"])
     assert code == 3
     assert "download failed" in capsys.readouterr().err
+
+
+def test_transport_failure_exits_three(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("BIOBOUNCER_CACHE_DIR", str(tmp_path))
+    import http.client
+
+    import biobouncer._remote as remote
+
+    def _urlopen(request, timeout=30):
+        raise http.client.IncompleteRead(b"", 10)
+
+    monkeypatch.setattr(remote.urllib.request, "urlopen", _urlopen)
+    monkeypatch.setattr(remote, "_BACKOFF_BASE", 0.0)
+    code = main(["check", "-s", "mondo", "--how", "remote", "MONDO:0005148"])
+    assert code == 3
+    assert "IncompleteRead" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("kind", ["directory", "missing"])
+def test_unreadable_input_file_exits_two_with_one_line(tmp_path, capsys, kind):
+    path = tmp_path if kind == "directory" else tmp_path / "nope.txt"
+    code = main(["check", "-s", "mondo", "-f", str(path)])
+    assert code == 2
+    err = capsys.readouterr().err
+    assert err.startswith("biobouncer")
+    assert len(err.strip().splitlines()) == 1
+    assert "Traceback" not in err
+
+
+def test_non_utf8_input_file_exits_two(tmp_path, capsys):
+    path = tmp_path / "ids.txt"
+    path.write_bytes("MONDO:0005148\n".encode("utf-16"))
+    assert main(["check", "-s", "mondo", "-f", str(path)]) == 2
+    assert "not UTF-8" in capsys.readouterr().err
+
+
+def test_input_file_with_a_byte_order_mark(tmp_path, capsys):
+    path = tmp_path / "ids.txt"
+    path.write_bytes("\ufeffMONDO:0005148\nMONDO:0018076\n".encode())
+    assert main(["check", "-s", "mondo", "-q", "-f", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "\ufeff" not in out
+
+
+def test_piped_stdin_is_read_as_utf8(monkeypatch, capsys):
+    import io
+
+    stdin = io.TextIOWrapper(io.BytesIO("\ufeffMONDO:0005148\n".encode()), "cp1252")
+    monkeypatch.setattr("sys.stdin", stdin)
+    assert main(["check", "-s", "mondo", "-q"]) == 0
+    assert "ok    MONDO:0005148" in capsys.readouterr().out
+
+
+def test_output_is_utf8_whatever_the_console_code_page(monkeypatch):
+    import io
+
+    raw = io.BytesIO()
+    stdout = io.TextIOWrapper(raw, encoding="cp1252", errors="strict")
+    monkeypatch.setattr("sys.stdout", stdout)
+    code = main(["check", "-s", "hgnc", "-q", "TP53α"])
+    stdout.flush()
+    assert code == 1
+    assert "TP53α" in raw.getvalue().decode("utf-8")

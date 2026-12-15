@@ -2,7 +2,7 @@
 """Vendor the shared spec into each package.
 
 shared/ is the single source of truth. An R build only ships files under pkg-r/
-and a Python wheel only ships files under pkg-py/, so the shared spec must be
+and a Python wheel only ships files under pkg-py/, so the shared spec is
 copied into each package before build. Run this whenever shared/ changes.
 
 The drift CI job runs this script and then fails if the committed copies differ
@@ -24,8 +24,8 @@ SHARED = ROOT / "shared"
 # Files that document the spec but are not part of it.
 SKIP_NAMES = {"README.md", ".gitkeep"}
 
-# Package directory -> vendored data root. The package directory must exist for
-# its target to be written.
+# Package directory -> vendored data root. A target is written only when its
+# package directory exists.
 TARGETS = {
     "pkg-r": ROOT / "pkg-r" / "inst" / "extdata",
     "pkg-py": ROOT / "pkg-py" / "src" / "biobouncer" / "_data",

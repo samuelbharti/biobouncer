@@ -1,6 +1,8 @@
 """Remote mode behavior, fully offline by monkeypatching the network seam."""
 
+import http.client
 import json
+import warnings
 
 import pytest
 
@@ -86,7 +88,7 @@ def test_unexpected_status_raises_remote_error(monkeypatch):
     monkeypatch.setattr(remote, "_http_get", _http_get)
     with pytest.raises(RemoteError):
         biobouncer.check_id("MONDO:0005148", source_db="mondo", how="remote")
-    # An indeterminate status must not be cached.
+    # An indeterminate status is never cached.
     assert not remote._remote_cache_path("ols", "mondo", "MONDO:0005148").is_file()
 
 
@@ -180,13 +182,35 @@ def test_ttl_expiry_refetches(monkeypatch):
 
 
 def test_remote_ttl_reads_the_environment(monkeypatch):
+    monkeypatch.setattr(remote, "_ttl_warned", False)
     monkeypatch.delenv("BIOBOUNCER_REMOTE_TTL", raising=False)
     assert remote._remote_ttl() is None
-    for off in ("0", "-5", "not-a-number"):
-        monkeypatch.setenv("BIOBOUNCER_REMOTE_TTL", off)
-        assert remote._remote_ttl() is None
+    monkeypatch.setenv("BIOBOUNCER_REMOTE_TTL", "0")
+    assert remote._remote_ttl() is None
     monkeypatch.setenv("BIOBOUNCER_REMOTE_TTL", "3600")
     assert remote._remote_ttl() == 3600.0
+
+
+def test_bad_remote_ttl_warns_once_and_means_no_expiry(monkeypatch):
+    monkeypatch.setattr(remote, "_ttl_warned", False)
+    monkeypatch.setenv("BIOBOUNCER_REMOTE_TTL", "1h")
+    with pytest.warns(UserWarning, match="BIOBOUNCER_REMOTE_TTL='1h'"):
+        assert remote._remote_ttl() is None
+    # Later reads in the same process stay quiet, for this or another bad value.
+    for bad in ("1h", "-5", "nan"):
+        monkeypatch.setenv("BIOBOUNCER_REMOTE_TTL", bad)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert remote._remote_ttl() is None
+
+
+def test_bad_remote_ttl_warns_on_a_remote_check(monkeypatch):
+    monkeypatch.setattr(remote, "_ttl_warned", False)
+    monkeypatch.setenv("BIOBOUNCER_REMOTE_TTL", "-5")
+    monkeypatch.setattr(remote, "_http_get", _stub_present({"MONDO:0005148"}))
+    with pytest.warns(UserWarning, match="'-5'"):
+        res = biobouncer.check_id("MONDO:0005148", source_db="mondo", how="remote")
+    assert res[0].valid is True
 
 
 def test_is_stale_rules():
@@ -278,7 +302,7 @@ def test_redact_url_masks_credentials_only():
 
 
 def test_ncbi_key_is_not_persisted_or_leaked(monkeypatch, tmp_path):
-    # A remote lookup with a key configured must not write the key to the cache.
+    # A remote lookup with a key configured never writes the key to the cache.
     monkeypatch.setenv("BIOBOUNCER_CACHE_DIR", str(tmp_path))
     monkeypatch.setenv("NCBI_API_KEY", "supersecret")
 
@@ -303,12 +327,20 @@ def test_parse_body_tolerates_empty_and_non_json():
     }
 
 
-def test_ols_count_handles_missing_null_and_malformed():
-    assert remote._ols_count(None) == 0
-    assert remote._ols_count({"page": None}) == 0
-    assert remote._ols_count({"page": {}}) == 0
-    assert remote._ols_count({"page": {"totalElements": None}}) == 0
+def test_ols_count_raises_when_the_count_is_unreadable():
     assert remote._ols_count({"page": {"totalElements": 3}}) == 3
+    assert remote._ols_count({"page": {"totalElements": 0}}) == 0
+    for unreadable in (
+        None,
+        [],
+        {"page": None},
+        {"page": {}},
+        {"page": {"totalElements": None}},
+        {"page": {"totalElements": "3"}},
+        {"page": {"totalElements": True}},
+    ):
+        with pytest.raises(RemoteError, match="totalElements"):
+            remote._ols_count(unreadable)
 
 
 def _stub_ensembl(present):
@@ -421,7 +453,7 @@ def test_ensembl_cache_round_trip(monkeypatch):
 def test_uniprot_cache_round_trip(monkeypatch):
     monkeypatch.setattr(remote, "_http_get", _stub_uniprot({"P01308"}))
     assert biobouncer.check_id("P01308", source_db="uniprot", how="remote")[0].valid
-    # A retired accession must round-trip through the cache as invalid.
+    # A retired accession round-trips through the cache as invalid.
     assert not biobouncer.check_id("O99999", source_db="uniprot", how="remote")[0].valid
 
     def _forbidden(url, timeout=30):
@@ -436,5 +468,31 @@ def test_uniprot_active_predicate():
     assert remote._uniprot_active({"entryType": "UniProtKB reviewed (Swiss-Prot)"})
     assert remote._uniprot_active({"entryType": "UniProtKB unreviewed (TrEMBL)"})
     assert not remote._uniprot_active({"entryType": "Inactive"})
-    assert not remote._uniprot_active({})
-    assert not remote._uniprot_active(None)
+    # A body with no entryType does not answer the question.
+    for unreadable in ({}, None, [], {"entryType": None}):
+        with pytest.raises(RemoteError, match="entryType"):
+            remote._uniprot_active(unreadable)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        http.client.IncompleteRead(b"{", 10),
+        http.client.BadStatusLine("NOT-HTTP"),
+        ConnectionResetError("reset"),
+    ],
+)
+def test_transport_exceptions_become_remote_errors(monkeypatch, failure):
+    def _urlopen(request, timeout=30):
+        raise failure
+
+    monkeypatch.setattr(remote.urllib.request, "urlopen", _urlopen)
+    monkeypatch.setattr(remote, "_BACKOFF_BASE", 0.0)
+    with pytest.raises(RemoteError, match="Remote request failed"):
+        remote._http_get("https://example.org/x")
+    res = biobouncer.check_id(
+        "MONDO:0005148", source_db="mondo", how="remote", on_error="indeterminate"
+    )[0]
+    assert res.valid is None
+    assert type(failure).__name__ in res.error or "reset" in res.error
+    assert not remote._remote_cache_path("ols", "mondo", "MONDO:0005148").is_file()

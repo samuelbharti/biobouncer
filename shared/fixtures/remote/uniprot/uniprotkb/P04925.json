@@ -3,5 +3,5 @@
   "url": "https://rest.uniprot.org/uniprotkb/P04925.json",
   "recorded": "2026-07-09",
   "status": 200,
-  "body": {"entryType": "UniProtKB reviewed (Swiss-Prot)", "organism": {"taxonId": 10090}}
+  "body": {"primaryAccession": "P04925", "entryType": "UniProtKB reviewed (Swiss-Prot)", "organism": {"taxonId": 10090}}
 }

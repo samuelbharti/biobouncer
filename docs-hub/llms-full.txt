@@ -4,7 +4,7 @@
 > variant formats, and database identifiers, and returns the same verdict in
 > Python, R, and JavaScript.
 
-Version 0.2.0. 50 sources.
+Version 0.3.0.dev0. 50 sources.
 
 biobouncer answers one question, "is this a valid identifier?", for a value or a
 whole column. It is offline by default and has no required heavy dependencies.
@@ -42,14 +42,14 @@ npm install biobouncer
 
 Cache mode uses the newest snapshot already installed for the source, so no
 `version` argument is needed. `hgnc` and several ontologies ship one, so
-`how="cache"` works offline out of the box. `pull()` downloads a fresh snapshot
+`how="cache"` works offline with no download. `pull()` downloads a fresh snapshot
 for a source that has no bundled one, or to update an existing one.
 
 ## The result
 
 Every check returns one record per input, in order, with these fields:
 `input`, `valid`, `normalized`, `suggestion`, `source_db`, `version`, `species`,
-`how`, `error`. A missing input keeps `valid` empty rather than turning into a
+`how`, `error`. A missing input keeps `valid` empty and never turns into a
 silent `False`. `suggestion` holds the repaired form of a wrong but fixable id.
 
 ## Python, R, and JavaScript
@@ -145,13 +145,13 @@ but it is mappable, so `suggestion` holds the canonical form. `GO:0006915` is a
 well-formed identifier from a different source, so it is invalid here with no
 suggestion.
 
-## What can be checked
+## Sources
 
 `sources()` lists the source keys biobouncer knows about.
 
 ```python
 bg.sources()
-# ['bto', 'chebi', 'chembl', 'cl', 'clinvar', 'complexportal', ...]
+# ['bto', 'cdd', 'chebi', 'chembl', 'cl', 'clinvar', ...]
 ```
 
 Read on in the [guide](https://www.samuelbharti.com/biobouncer/py/guide/) for the checking modes, species and version
@@ -178,7 +178,7 @@ a network runs offline.
 
 `how` selects how strict and how online the check is.
 
-| Mode        | What it answers                                   | Network |
+| Mode        | Checks                                            | Network |
 | ----------- | ------------------------------------------------- | :-----: |
 | `pattern`   | Is the string well-formed for this source?        |   no    |
 | `cache`     | Does the id exist in a pinned local snapshot?     |   no    |
@@ -227,10 +227,16 @@ it is not run here, but the call looks like this:
 bg.check_id("ENSG00000139618", source_db="ensembl", how="remote")
 ```
 
-A network failure in `remote` mode raises `RemoteError`. It never returns a
-silent `False`, so a failed lookup cannot be mistaken for an absent identifier.
-Every extrinsic result records the snapshot version or the timestamp that
-produced it.
+A network failure in `remote` mode raises `RemoteError`. So does an answer that
+lacks the field the verdict reads, such as an outage page sent with status 200,
+and that answer is never cached. A failed lookup never returns a silent `False`,
+so it cannot be mistaken for an absent identifier. Every extrinsic result
+records the snapshot version or the timestamp that produced it.
+
+Some inputs still resolve at the source but are not the current id, and
+`remote` mode marks them invalid. An approved HGNC symbol written in the wrong
+case, a UniProt secondary accession, and a merged dbSNP rsID get the current id
+as the suggestion. A withdrawn rsID has no successor, so it gets no suggestion.
 
 Pass `on_error="indeterminate"` to keep going when one id is unreachable: that id
 comes back `valid=None` with the reason in its `error` field, and the rest of the
@@ -243,8 +249,8 @@ bg.check_id(genes, source_db="hgnc", how="remote", on_error="indeterminate")
 Checking a large column live is faster with several requests in flight. Set
 `BIOBOUNCER_REMOTE_WORKERS` to the number of concurrent lookups (the default is `1`,
 sequential). Concurrency never changes a verdict, only the order the network is
-touched, and per-host politeness still applies: NCBI E-utilities are held to
-three requests a second, or ten when `NCBI_API_KEY` is set.
+touched, and per-host politeness still applies: requests to NCBI hosts are held
+to three a second, or ten when `NCBI_API_KEY` is set.
 
 ## Species and version awareness
 
@@ -280,7 +286,7 @@ bg.is_valid_id(
 # [True, True, False]
 ```
 
-The last one is invalid: an insertion must sit between two flanking positions,
+The last one is invalid: an insertion sits between two flanking positions,
 so it needs a range such as `c.76_77insG`. `remote` mode looks a variant up
 against the Mutalyzer normalizer, which goes beyond the offline syntax check.
 
@@ -351,7 +357,8 @@ bg.report(column, "mondo").summary
 The column is deterministic and offline, and the R `synthesize_ids()` produces the
 same one. `ec`, `hgvs`, and `hgnc` have no repairable form, so they omit that
 category. Pass `how="cache"` for a snapshot-mode column, where a repairable value
-can be a retired id that maps to its successor.
+can be a retired id that maps to its successor. Any other mode raises a
+`ValueError`, so `synthesize` never reaches the network.
 
 ## Summary
 
@@ -388,8 +395,8 @@ rep
 # <biobouncer report on 'hgnc' (cache mode): 1 valid, 1 repairable, 1 invalid, 1 missing of 4>
 ```
 
-`MLL` is a withdrawn symbol, so it is invalid but repairable: its successor is
-`KMT2A`. `notagene` is invalid with no fix. `None` is missing, not a failure.
+`MLL` is a previous symbol, so it is invalid but repairable: the approved
+symbol is `KMT2A`. `notagene` is invalid with no fix. `None` is missing, not a failure.
 
 ## The verdict table
 
@@ -436,11 +443,11 @@ rep.summary
 `to_frame` and repairing a native series use narwhals; install it with
 `pip install "biobouncer[narwhals]"`.
 
-## Report or enforce?
+## Reports and adapters
 
 `report` is for inspecting and cleaning. To *enforce* validity inside a
 framework (pandera, Great Expectations, pydantic, shiny), use the
-[adapters](https://www.samuelbharti.com/biobouncer/py/guide/) instead: they raise or flag rather than hand you a table.
+[adapters](https://www.samuelbharti.com/biobouncer/py/guide/) instead: they raise an error or flag the value, and return no table.
 
 ---
 
@@ -483,7 +490,7 @@ for r in bg.check_id(ids, source_db="mondo"):
         fixed.append(None)          # 'banana' has no repair
 ```
 
-## Existence, not just shape
+## Check that an id exists
 
 `pattern` mode only checks the shape. To check that an id actually exists, use a
 pinned snapshot (`cache`) or the live source (`remote`).
@@ -617,6 +624,537 @@ for row in bg.source_info():
 
 ---
 
+<!-- source: pkg-py/docs/sample-sheet.md (https://www.samuelbharti.com/biobouncer/py/sample-sheet/) -->
+
+# Clean a sample sheet
+
+A sample sheet records what each sample is: the tissue it came from, the
+disease of the donor, the cell type, a phenotype. When those columns hold
+ontology terms, a typo or an outdated term breaks every join and every query
+that relies on them, and nothing fails until the analysis gives an odd answer.
+This page checks such a sheet in two passes. A shape pass runs offline and fixes
+what it safely can. An existence pass asks the ontology itself which terms are
+still current.
+
+The sheet, `samples.csv`:
+
+```text
+sample_id,tissue,disease,cell_type,phenotype
+S01,UBERON:0002107,MONDO:0005148,CL:0000182,HP:0000833
+S02,uberon:2107,MONDO:0005148,CL:0000182,HP:0001250
+S03,UBERON:0000955,mondo:4975,CL:0000540,hp:1250
+S04,UBERON:0000955,MONDO:0004975,CL_0000540,HP:0000726
+S05,UBERON:0002048,,CL:0000236,HP:0002090
+S06,lung,MONDO:0004979,CL:0000236,HP:0002099
+```
+
+## Load the sheet
+
+Read every column as text, so pandas does not turn an id into a number, and
+index the rows by sample.
+
+```python
+import pandas as pd
+import biobouncer as bg
+
+df = pd.read_csv("samples.csv", dtype=str, index_col="sample_id")
+```
+
+Each id column maps to one source:
+
+```python
+columns = {
+    "tissue": "uberon",
+    "disease": "mondo",
+    "cell_type": "cl",
+    "phenotype": "hp",
+}
+```
+
+## Check the shape offline
+
+`report()` checks a whole column in one call. `pattern` mode needs no network
+and no snapshot, so this pass is fast and gives the same answer every time.
+
+```python
+reports = {col: bg.report(df[col], src, how="pattern") for col, src in columns.items()}
+for col, rep in reports.items():
+    print(f"{col:<10} {rep.summary}")
+```
+
+```text
+tissue     {'total': 6, 'valid': 4, 'invalid': 2, 'repairable': 1, 'missing': 0, 'indeterminate': 0}
+disease    {'total': 6, 'valid': 4, 'invalid': 1, 'repairable': 1, 'missing': 1, 'indeterminate': 0}
+cell_type  {'total': 6, 'valid': 5, 'invalid': 1, 'repairable': 0, 'missing': 0, 'indeterminate': 0}
+phenotype  {'total': 6, 'valid': 5, 'invalid': 1, 'repairable': 1, 'missing': 0, 'indeterminate': 0}
+```
+
+`invalid` counts every value that failed, and `repairable` counts the ones among
+them that have a fix. The empty disease cell of S05 is `missing`, not invalid.
+
+## List the issues
+
+Collect every failure, with its sample and column, into one table a person can
+read:
+
+```python
+rows = []
+for col, rep in reports.items():
+    for sample, result in zip(df.index, rep.results):
+        if result.valid is False:
+            rows.append(
+                {
+                    "sample_id": sample,
+                    "column": col,
+                    "input": result.input,
+                    "suggestion": result.suggestion,
+                }
+            )
+issues = pd.DataFrame(rows)
+print(issues.to_string(index=False))
+```
+
+```text
+sample_id    column       input     suggestion
+      S02    tissue uberon:2107 UBERON:0002107
+      S06    tissue        lung            NaN
+      S03   disease  mondo:4975  MONDO:0004975
+      S04 cell_type  CL_0000540            NaN
+      S03 phenotype     hp:1250     HP:0001250
+```
+
+Three values have a lowercase prefix and missing zero padding. Their fix is
+certain, so the suggestion is the canonical form. Two have no fix: `lung` is a
+free-text label, not a term, and `CL_0000540` uses an underscore where the CURIE
+needs a colon. Both need a person.
+
+## Repair what has a fix
+
+`repair()` replaces each value that has a suggestion and leaves the rest as they
+were. It keeps the column's index, so the result lines up with the sheet.
+
+```python
+for col, rep in reports.items():
+    df[col] = rep.repair()
+print(df)
+```
+
+```text
+                   tissue        disease   cell_type   phenotype
+sample_id
+S01        UBERON:0002107  MONDO:0005148  CL:0000182  HP:0000833
+S02        UBERON:0002107  MONDO:0005148  CL:0000182  HP:0001250
+S03        UBERON:0000955  MONDO:0004975  CL:0000540  HP:0001250
+S04        UBERON:0000955  MONDO:0004975  CL_0000540  HP:0000726
+S05        UBERON:0002048            NaN  CL:0000236  HP:0002090
+S06                  lung  MONDO:0004979  CL:0000236  HP:0002099
+```
+
+## Check that each term still exists
+
+A well-formed id can still name a term the ontology has retired. `remote` mode
+asks the Ontology Lookup Service about each distinct term. Only the terms that
+passed the shape check are sent, and with `on_error="indeterminate"` a failed
+request leaves that term unresolved and lets the rest finish.
+
+```python
+for col, src in columns.items():
+    terms = [t for t in df[col].dropna().unique() if bg.is_valid_id(t, src)]
+    results = bg.check_id(terms, src, how="remote", on_error="indeterminate")
+    replacements = {r.input: r.suggestion for r in results if r.suggestion}
+    for r in results:
+        if r.valid is not True:
+            print(f"{col:<10} {r.input}  valid={r.valid}  suggestion={r.suggestion}  checked={r.version}")
+    df[col] = df[col].replace(replacements)
+```
+
+```text
+phenotype  HP:0000833  valid=False  suggestion=HP:0001952  checked=2026-12-15T05:18:35Z
+```
+
+HP marks `HP:0000833` as obsolete and names `HP:0001952` as its replacement, so
+the replacement comes from the ontology's own record and is applied. `version`
+holds the time of the lookup, since a live answer can change. Each answer is
+cached on disk, so a second run does not ask OLS again.
+
+## Write the results
+
+```python
+issues.to_csv("samples.issues.csv", index=False)
+df.to_csv("samples.clean.csv")
+```
+
+`samples.clean.csv`:
+
+```text
+sample_id,tissue,disease,cell_type,phenotype
+S01,UBERON:0002107,MONDO:0005148,CL:0000182,HP:0001952
+S02,UBERON:0002107,MONDO:0005148,CL:0000182,HP:0001250
+S03,UBERON:0000955,MONDO:0004975,CL:0000540,HP:0001250
+S04,UBERON:0000955,MONDO:0004975,CL_0000540,HP:0000726
+S05,UBERON:0002048,,CL:0000236,HP:0002090
+S06,lung,MONDO:0004979,CL:0000236,HP:0002099
+```
+
+The clean sheet still holds `lung` and `CL_0000540`, and `samples.issues.csv`
+lists them for whoever owns the sheet. Run the same script again after they are
+fixed. When every column reports no invalid values, the sheet is ready.
+
+---
+
+<!-- source: pkg-py/docs/pipelines.md (https://www.samuelbharti.com/biobouncer/py/pipelines/) -->
+
+# Gate a pipeline step
+
+A pipeline that reads a gene list, a panel, or a sample sheet runs for minutes
+or hours before a bad identifier shows up as an empty join or a missing row. A
+check at the start of the run stops it before any of that time is spent. The
+`biobouncer` command does this from any workflow tool, because it exits non-zero
+when an input is invalid.
+
+The gene list, `genes.txt`:
+
+```text
+TP53
+BRCA1
+MLL
+KRAS
+notagene
+```
+
+## Check the list from the shell
+
+```console
+$ biobouncer check --source hgnc --how cache --file genes.txt
+ok    TP53
+ok    BRCA1
+FAIL  MLL  did you mean KMT2A?
+ok    KRAS
+FAIL  notagene
+$ echo $?
+1
+```
+
+`cache` mode checks each symbol against the HGNC snapshot that ships with the
+package, so the check is offline and gives the same answer on every machine.
+`MLL` is a previous symbol, and HGNC's record names `KMT2A` as the current one.
+`notagene` is not a symbol at all.
+
+A summary line, `2 of 5 invalid for hgnc (cache mode)`, goes to standard error,
+so redirecting standard output captures only the verdicts.
+
+The exit code is `0` when every id is valid, `1` when any is invalid, `2` for a
+usage error such as an unknown source or an unreadable file, and `3` when a
+remote check cannot reach its source. See [Command line](https://www.samuelbharti.com/biobouncer/py/cli/) for every
+option.
+
+## Keep a report a script can read
+
+`--format json` writes a versioned envelope with counts and one record per id.
+`--invalid-only` keeps only the failures.
+
+```console
+$ biobouncer check --source hgnc --how cache --format json --invalid-only --file genes.txt
+{
+  "schema_version": "2",
+  "summary": {
+    "total": 5,
+    "valid": 3,
+    "invalid": 2,
+    "repairable": 1,
+    "missing": 0,
+    "indeterminate": 0
+  },
+  "results": [
+    {
+      "input": "MLL",
+      "valid": false,
+      "normalized": null,
+      "suggestion": "KMT2A",
+      "source_db": "hgnc",
+      "version": "2026-07-07",
+      "species": null,
+      "how": "cache",
+      "error": null
+    },
+    {
+      "input": "notagene",
+      "valid": false,
+      "normalized": null,
+      "suggestion": null,
+      "source_db": "hgnc",
+      "version": "2026-07-07",
+      "species": null,
+      "how": "cache",
+      "error": null
+    }
+  ]
+}
+```
+
+Each record carries the snapshot `version` it was checked against, so the report
+says which HGNC release judged the list.
+
+## A Snakemake rule
+
+The check runs as its own rule, and the analysis rule takes the check's output as
+an input, so Snakemake never starts the analysis on a list that failed. The
+report goes to the rule's log, which Snakemake keeps when a rule fails. A rule's
+regular output is deleted on failure.
+
+```python
+rule all:
+    input:
+        "results/genes.sorted.txt",
+
+
+# Stop the run before any analysis when a gene symbol is not approved.
+# The report goes to the log, which Snakemake keeps when the rule fails.
+rule check_genes:
+    input:
+        "config/genes.txt",
+    output:
+        touch("results/checks/genes.ok"),
+    log:
+        "logs/check_genes.tsv",
+    shell:
+        "biobouncer check --source hgnc --how cache --format tsv "
+        "--file {input} > {log}"
+
+
+# Stands in for the real analysis. It runs only after the check passes.
+rule analysis:
+    input:
+        genes="config/genes.txt",
+        checked="results/checks/genes.ok",
+    output:
+        "results/genes.sorted.txt",
+    shell:
+        "sort {input.genes} > {output}"
+```
+
+With the list above, `snakemake --cores 1` (Snakemake 9.27) stops at the check:
+
+```text
+Error in rule check_genes:
+    message: None
+    jobid: 2
+    input: config/genes.txt
+    output: results/checks/genes.ok
+    log: logs/check_genes.tsv (check log file(s) for error details)
+    shell:
+        biobouncer check --source hgnc --how cache --format tsv --file config/genes.txt > logs/check_genes.tsv
+        (command exited with non-zero exit code)
+```
+
+and the log names the problem:
+
+```text
+input	valid	normalized	suggestion	error
+TP53	true	TP53
+BRCA1	true	BRCA1
+MLL	false		KMT2A
+KRAS	true	KRAS
+notagene	false
+```
+
+With `MLL` replaced by `KMT2A` and `notagene` removed, the same command runs all
+three steps:
+
+```text
+3 of 3 steps (100%) done
+```
+
+## A Nextflow process
+
+The same idea in Nextflow: a process whose script fails on a non-zero exit. Its
+report is the process output, so a downstream process can take it as an input
+and run only after the check passes. With the default error strategy, Nextflow
+stops the run when a process fails.
+
+```groovy
+process CHECK_GENES {
+    input:
+    path genes
+
+    output:
+    path "genes.checked.tsv"
+
+    script:
+    """
+    biobouncer check --source hgnc --how cache --format tsv --file ${genes} > genes.checked.tsv
+    """
+}
+```
+
+## Choose the mode for a gate
+
+- `cache` gives the same answer on every run, which is what a gate needs. The
+  answer comes from a pinned snapshot, and the snapshot version is in every
+  record. Name the snapshot with `--version 2026-07-07` to keep it fixed across
+  releases of the package. `biobouncer pull --source hgnc` downloads a newer snapshot when you
+  want one.
+- `pattern` checks only the shape, so it suits sources that have no snapshot.
+- `remote` asks the live source, so its answer can change between runs and the
+  run needs a network. A source that cannot be reached gives exit code `3`, which
+  a pipeline can treat as a retry and not as bad input.
+
+---
+
+<!-- source: pkg-py/docs/api-input.md (https://www.samuelbharti.com/biobouncer/py/api-input/) -->
+
+# Validate API input
+
+A service that stores gene-disease associations, or launches an analysis from a
+form, takes identifiers from people and from other programs. A check at the
+boundary keeps a bad id out of the database, and a good error message tells the
+caller how to fix the request. This page builds that check with pydantic and
+serves it from FastAPI.
+
+## A field type from biobouncer
+
+`biobouncer.types.Id` returns a pydantic string type that checks one source.
+
+```python
+from pydantic import BaseModel, ValidationError
+from biobouncer.types import Id
+
+
+class Row(BaseModel):
+    disease: Id("mondo")
+
+
+print(Row(disease="MONDO:0005148"))
+# disease='MONDO:0005148'
+
+Row(disease="mondo:5148")
+```
+
+```text
+1 validation error for Row
+disease
+  Value error, 'mondo:5148' is not a valid mondo identifier [type=value_error, input_value='mondo:5148', input_type=str]
+```
+
+## Name the fix in the error
+
+The message above says what is wrong but not how to fix it. A small validator
+that calls `check_id()` can return the normalized form for a valid value and put
+the suggestion in the error for an invalid one.
+
+```python
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel
+import biobouncer as bg
+
+
+def bio_id(source_db: str, how: str = "pattern", **kwargs):
+    """A pydantic string type that names the fix when one exists."""
+
+    def check(value: str) -> str:
+        result = bg.check_id([value], source_db, how=how, **kwargs)[0]
+        if result.valid:
+            return result.normalized
+        hint = f"; did you mean {result.suggestion}?" if result.suggestion else ""
+        raise ValueError(f"{value!r} is not a valid {source_db} id{hint}")
+
+    return Annotated[str, AfterValidator(check)]
+
+
+GeneSymbol = bio_id("hgnc", how="cache")
+DiseaseId = bio_id("mondo")
+
+
+class Association(BaseModel):
+    gene: GeneSymbol
+    disease: DiseaseId
+
+
+Association(gene="MLL", disease="mondo:5148")
+```
+
+```text
+2 validation errors for Association
+gene
+  Value error, 'MLL' is not a valid hgnc id; did you mean KMT2A? [type=value_error, input_value='MLL', input_type=str]
+disease
+  Value error, 'mondo:5148' is not a valid mondo id; did you mean MONDO:0005148? [type=value_error, input_value='mondo:5148', input_type=str]
+```
+
+The gene field uses `cache` mode, so it checks the symbol against the bundled
+HGNC snapshot: `TP53` passes because it is an approved symbol, not only because
+it looks like one. The snapshot is read once and kept in memory, so the check
+adds little to each request.
+
+A suggestion in an error message is a hint for a person, which makes it a safe
+place for every kind of suggestion. Do not apply one to stored data without a
+look: for a gene symbol, a suggestion can be the nearest approved symbol by
+spelling, which may be a different gene.
+
+## Serve it from FastAPI
+
+FastAPI validates a request body against the model and answers `422` with the
+pydantic errors when it fails, so the hint reaches the caller with no extra code.
+
+```python
+from fastapi import FastAPI
+
+app = FastAPI()
+
+
+@app.post("/associations")
+def add_association(association: Association) -> Association:
+    return association
+```
+
+Two requests, made with FastAPI's `TestClient`:
+
+```python
+from fastapi.testclient import TestClient
+
+client = TestClient(app)
+client.post("/associations", json={"gene": "TP53", "disease": "MONDO:0005148"})
+# 200 {'gene': 'TP53', 'disease': 'MONDO:0005148'}
+
+client.post("/associations", json={"gene": "MLL", "disease": "mondo:5148"})
+# 422
+```
+
+The body of the `422` answer:
+
+```json
+{
+  "detail": [
+    {
+      "type": "value_error",
+      "loc": ["body", "gene"],
+      "msg": "Value error, 'MLL' is not a valid hgnc id; did you mean KMT2A?",
+      "input": "MLL",
+      "ctx": {"error": {}}
+    },
+    {
+      "type": "value_error",
+      "loc": ["body", "disease"],
+      "msg": "Value error, 'mondo:5148' is not a valid mondo id; did you mean MONDO:0005148?",
+      "input": "mondo:5148",
+      "ctx": {"error": {}}
+    }
+  ]
+}
+```
+
+## Choose the mode for a request
+
+- `pattern` and `cache` answer in-process with no network, so they suit a check
+  on every request.
+- `remote` asks the source API, which adds a network round trip to the request
+  and fails when the source is down. If a request needs a live answer, pass
+  `on_error="indeterminate"` to `check_id()` and decide what an unresolved id
+  means for your service, for example accept it and check it again later.
+
+---
+
 <!-- source: pkg-py/docs/variants.md (https://www.samuelbharti.com/biobouncer/py/variants/) -->
 
 # Variant identifiers
@@ -629,7 +1167,7 @@ databases that record variants.
 The running example is `rs7412`, a C to T change in the APOE gene on
 chromosome 19.
 
-## One variant, five written forms
+## Five ways to write one variant
 
 | Form | `source_db` | Identifier | Genome build |
 |---|---|---|---|
@@ -649,7 +1187,7 @@ check them is a lookup.
 |---|---|---|
 | The id is well formed | any variant source, `pattern` | no |
 | The change fits the reference sequence | `hgvs`, `remote` | yes |
-| The rsID is in dbSNP and not merged into another | `dbsnp`, `remote` | yes |
+| The rsID is current in dbSNP, not merged or withdrawn | `dbsnp`, `remote` | yes |
 | The accession exists in ClinVar | `clinvar`, `remote` | yes |
 
 Each check is covered below, in this order.
@@ -816,8 +1354,9 @@ for r in bg.check_id(rsids, source_db="dbsnp", how="remote"):
 ```
 
 dbSNP merged `rs3200542` into `rs7412`. The old id is reported as not valid,
-and the current id is suggested. An rsID that dbSNP never issued gets no
-suggestion.
+and the current id is suggested. A withdrawn rsID is also not valid, and it gets
+no suggestion because it has no successor. An rsID that dbSNP never issued gets
+no suggestion either.
 
 For a ClinVar accession the lookup is an existence check only. A pass means
 that ClinVar holds a record under that accession. A superseded accession is
@@ -830,9 +1369,10 @@ bg.is_valid_id(
 # [True, False]
 ```
 
-A lookup raises `bg.RemoteError` when the service cannot be reached, or when
-it answers with a rate limit or a server error. The result in those cases is
-never `False`.
+A lookup raises `bg.RemoteError` when the service cannot be reached, when it
+answers with a rate limit or a server error, or when its answer lacks the field
+the verdict reads, such as an outage page. The result in those cases is never
+`False`.
 
 ---
 
@@ -860,10 +1400,11 @@ FAIL  GO:0006915
 ```
 
 The exit code is `0` when every input is valid, `1` when any input is invalid,
-`2` on a usage error such as an unknown source, and `3` when a remote check
-cannot reach the source API. A remote id that cannot be checked does not sink the
-whole run: it prints as `ERR` with the reason, the ids that could be checked
-still print their verdicts, and the run exits `3`. That makes it usable as a gate:
+`2` on a usage error such as an unknown source or an input file that cannot be
+read, and `3` when a remote check cannot reach the source API or cannot read its
+answer. A remote id that cannot be checked does not sink the whole run: it
+prints as `ERR` with the reason, the ids that could be checked still print their
+verdicts, and the run exits `3`. That makes it usable as a gate:
 
 ```bash
 biobouncer check --source mondo --file ids.txt || echo "some ids are invalid"
@@ -888,8 +1429,10 @@ id up live again.
 ## Output formats
 
 `--format text` (the default) is human-readable. `--format tsv` and
-`--format json` are for scripts. Add `--quiet` to drop the summary line, and
-`--invalid-only` to print only the failures.
+`--format json` are for scripts. When an input fails, every format also writes a
+summary line such as `2 of 3 invalid for mondo (pattern mode)` to standard
+error, so the verdicts on standard output stay clean. Add `--quiet` to drop it,
+and `--invalid-only` to print only the failures.
 
 ```console
 $ biobouncer check --source uniprot --format tsv -q P04637 p04637
@@ -926,14 +1469,28 @@ See the [sources cookbook](https://www.samuelbharti.com/biobouncer/py/sources/) 
 ## Cache snapshots
 
 Cache mode checks an id against a pinned local snapshot. `biobouncer snapshots`
-lists the snapshots you have, both the small bundled samples and any you have
-downloaded, and prints the cache directory they live in.
+lists the snapshots you have, both the ones bundled with the package (a small
+sample per ontology and the full HGNC set) and any you have downloaded, and
+prints the cache directory where downloads go.
 
 ```console
 $ biobouncer snapshots
 cache dir: /home/you/.cache/biobouncer
-source  version  n_ids  location
-mondo   sample   6      bundled
+source  version     n_ids  location
+bto     sample      7      bundled
+chebi   sample      5      bundled
+cl      sample      7      bundled
+doid    sample      7      bundled
+efo     sample      5      bundled
+go      sample      6      bundled
+hgnc    2026-07-07  45019  bundled
+hgnc    sample      7      bundled
+hp      sample      7      bundled
+mondo   sample      6      bundled
+mp      sample      7      bundled
+pato    sample      7      bundled
+so      sample      7      bundled
+uberon  sample      7      bundled
 ```
 
 `biobouncer pull --source mondo` downloads a full snapshot for a source that has a
@@ -1030,7 +1587,7 @@ bg.is_valid_id("NCBITaxon:9606", source_db="ncbitaxon")
 
 | Source | `source_db` | Example | Modes | Species-aware |
 |---|---|---|---|---|
-| HGNC gene symbols. Approved symbols. A withdrawn symbol maps to its successor. | `hgnc` | `TP53` | pattern, cache, remote | no |
+| HGNC gene symbols. Approved symbols. A previous symbol maps to the approved symbol. | `hgnc` | `TP53` | pattern, cache, remote | no |
 | Ensembl. Ensembl gene, transcript, and protein ids. Species-aware. | `ensembl` | `ENSG00000139618` | pattern, remote | yes |
 | Open Targets. A human Ensembl gene id checked against the Open Targets Platform for target coverage. | `opentargets` | `ENSG00000139618` | pattern, remote | no |
 | RefSeq. NCBI RefSeq accessions, with an optional version. | `refseq` | `NM_000546.6` | pattern, remote | no |

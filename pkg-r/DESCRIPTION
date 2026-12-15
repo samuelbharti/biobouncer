@@ -1,6 +1,6 @@
 Package: biobouncer
 Title: Validate Biological Identifiers and Inputs
-Version: 0.2.0
+Version: 0.2.0.9000
 Authors@R: c(
     person("Samuel", "Bharti", , "samuelbharti.io@gmail.com",
            role = c("aut", "cre", "cph"),
@@ -18,8 +18,8 @@ Description: Gene symbols, ontology terms, variant formats, and database
     snapshots or live against a source web service. Results are designed to
     match those of the companion 'Python' and 'JavaScript' packages for the
     same inputs. Input
-    order and length are preserved, and errors are reported explicitly rather
-    than as a silent failure. Identifier patterns follow the registry and
+    order and length are preserved, and errors are reported explicitly,
+    never as a silent failure. Identifier patterns follow the registry and
     nomenclature described in Hoyt et al. (2022)
     <doi:10.1038/s41597-022-01807-3> and den Dunnen et al. (2016)
     <doi:10.1002/humu.22981>.
@@ -32,7 +32,7 @@ Depends:
     R (>= 4.0)
 Imports:
     checkmate,
-    cli,
+    cli (>= 3.6.0),
     curl,
     jsonlite,
     tibble,
@@ -46,4 +46,4 @@ Suggests:
     withr
 Config/testthat/edition: 3
 VignetteBuilder: knitr
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.0

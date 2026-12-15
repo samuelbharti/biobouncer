@@ -18,7 +18,8 @@ test_that("the remote cache path for a variant has no unsafe characters", {
   path <- .remote_cache_path("mutalyzer", "normalize", "NM_004006.2:c.4375C>T")
   base <- basename(path)
   expect_false(grepl("[>:]", base))
-  expect_identical(base, "NM_004006.2_c.4375C_T.json")
+  # The safe form of the id, then the first 12 hex characters of its SHA-256.
+  expect_identical(base, "NM_004006.2_c.4375C_T-6375e712a3fa.json")
 })
 
 test_that("a valid variant is valid", {

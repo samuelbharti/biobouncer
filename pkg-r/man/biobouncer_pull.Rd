@@ -24,6 +24,14 @@ retired-id map, when the builder produces one, to the matching
 \verb{<version>.retired.tsv} sidecar. An OBO version defaults to the ontology's own
 data-version; an HGNC version defaults to the source's \code{default_version}.
 }
+\details{
+An OBO snapshot leaves out obsolete terms. The retired map sends an obsolete
+term to its \code{replaced_by} successor (or to no successor when it has none), and
+each \code{alt_id} to its primary term.
+
+A download that fails, or that holds no identifiers (such as an HTML error
+page), raises an error of class \code{biobouncer_error_remote} and writes nothing.
+}
 \examples{
 \dontrun{
 # Downloads a full snapshot into the cache directory (needs a network).

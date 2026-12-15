@@ -11,5 +11,6 @@
     "R docs": "https://www.samuelbharti.com/biobouncer/r/",
     "Python docs": "https://www.samuelbharti.com/biobouncer/py/",
     "GitHub": "https://github.com/samuelbharti/biobouncer"
-  }
+  },
+  "projectDocuments": ["docs/check-a-csv.md", "docs/validate-input.md"]
 }

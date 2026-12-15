@@ -1,0 +1,7 @@
+{
+  "resolver": "uniprot",
+  "url": "https://rest.uniprot.org/uniprotkb/Q15086.json",
+  "recorded": "2026-12-14",
+  "status": 200,
+  "body": {"primaryAccession": "P04637", "entryType": "UniProtKB reviewed (Swiss-Prot)", "organism": {"taxonId": 9606}}
+}

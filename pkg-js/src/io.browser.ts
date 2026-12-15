@@ -30,9 +30,29 @@ export function existsSync(_path: string): boolean {
   return false;
 }
 
+/** No directories without a filesystem. */
+export function isDirectory(_path: string): boolean {
+  return false;
+}
+
 /** No directories to list without a filesystem. */
 export function readdir(_path: string): string[] {
   return [];
+}
+
+/** No files, so no stamps. */
+export function fileStamp(_path: string): string | null {
+  return null;
+}
+
+/** Only the disk cache uses the hash, and the browser build has no disk cache. */
+export function sha256Hex(_text: string): string {
+  throw new Error("hashing for the disk cache is not available in the browser");
+}
+
+/** Show a warning on the console, when there is one. */
+export function emitWarning(message: string): void {
+  globalThis.console?.warn?.(message);
 }
 
 /** Reachable only after existsSync, which is always false here, so this never runs. */

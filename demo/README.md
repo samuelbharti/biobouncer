@@ -70,7 +70,7 @@ reaches it only when no snapshot answers.
 `.github/workflows/demo.yml` runs all three against the current checkout on
 every pull request that touches the packages, the shared spec, or the demo
 itself. The install cell is skipped there so CI exercises the code in the
-repository rather than the last release. If a change breaks the demo, the pull
+repository, not the last release. If a change breaks the demo, the pull
 request fails.
 
 To run the same checks yourself, from the repository root:

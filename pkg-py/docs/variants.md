@@ -8,7 +8,7 @@ databases that record variants.
 The running example is `rs7412`, a C to T change in the APOE gene on
 chromosome 19.
 
-## One variant, five written forms
+## Five ways to write one variant
 
 | Form | `source_db` | Identifier | Genome build |
 |---|---|---|---|
@@ -28,7 +28,7 @@ check them is a lookup.
 |---|---|---|
 | The id is well formed | any variant source, `pattern` | no |
 | The change fits the reference sequence | `hgvs`, `remote` | yes |
-| The rsID is in dbSNP and not merged into another | `dbsnp`, `remote` | yes |
+| The rsID is current in dbSNP, not merged or withdrawn | `dbsnp`, `remote` | yes |
 | The accession exists in ClinVar | `clinvar`, `remote` | yes |
 
 Each check is covered below, in this order.
@@ -195,8 +195,9 @@ for r in bg.check_id(rsids, source_db="dbsnp", how="remote"):
 ```
 
 dbSNP merged `rs3200542` into `rs7412`. The old id is reported as not valid,
-and the current id is suggested. An rsID that dbSNP never issued gets no
-suggestion.
+and the current id is suggested. A withdrawn rsID is also not valid, and it gets
+no suggestion because it has no successor. An rsID that dbSNP never issued gets
+no suggestion either.
 
 For a ClinVar accession the lookup is an existence check only. A pass means
 that ClinVar holds a record under that accession. A superseded accession is
@@ -209,6 +210,7 @@ bg.is_valid_id(
 # [True, False]
 ```
 
-A lookup raises `bg.RemoteError` when the service cannot be reached, or when
-it answers with a rate limit or a server error. The result in those cases is
-never `False`.
+A lookup raises `bg.RemoteError` when the service cannot be reached, when it
+answers with a rate limit or a server error, or when its answer lacks the field
+the verdict reads, such as an outage page. The result in those cases is never
+`False`.

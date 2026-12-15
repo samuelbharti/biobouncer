@@ -77,3 +77,15 @@ def test_report_threads_pattern_mode_and_species():
     rep = bg.report(["MONDO:0005148", "mondo:5148"], "mondo")
     assert [r.valid for r in rep.results] == [True, False]
     assert rep.repair() == ["MONDO:0005148", "MONDO:0005148"]
+
+
+def test_repair_keeps_a_pandas_index():
+    pd = pytest.importorskip("pandas")
+    pytest.importorskip("narwhals")
+    df = pd.DataFrame({"gene": ["MLL", "TP53", "ZZZZZZZZZZ"]}, index=["S1", "S2", "S3"])
+    df["gene"] = bg.report(df["gene"], "hgnc", how="cache").repair()
+    assert df["gene"].tolist() == ["KMT2A", "TP53", "ZZZZZZZZZZ"]
+    shuffled = pd.Series(["TP53", "MLL"], index=[7, 3], name="gene")
+    repaired = bg.report(shuffled, "hgnc", how="cache").repair()
+    assert list(repaired.index) == [7, 3]
+    assert repaired.name == "gene"

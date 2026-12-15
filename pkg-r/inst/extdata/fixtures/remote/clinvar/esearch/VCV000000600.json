@@ -1,0 +1,7 @@
+{
+  "resolver": "clinvar",
+  "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=clinvar&term=VCV000000600&retmode=json",
+  "recorded": "synthetic",
+  "status": 200,
+  "body": {"esearchresult": {}}
+}

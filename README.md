@@ -70,10 +70,10 @@ targets and the async entry points.
 ## Motivation
 
 If you build analyses or Shiny/Dash apps in computational biology, you keep
-rewriting the same guards: *is this a real gene symbol? a well-formed MONDO id?
+rewriting the same checks: *is this a real gene symbol? a well-formed MONDO id?
 a valid HGVS string? a UniProt accession that actually exists?* Those checks end
 up scattered across projects as ad-hoc regexes and utility functions, and the R
-version and the Python version quietly disagree on edge cases.
+version and the Python version silently disagree on edge cases.
 
 `biobouncer` puts those checks in one place, behind one small API, and guarantees
 that R, Python, and JavaScript give the **same verdict** for the same input by
@@ -89,12 +89,13 @@ reach those tools.
 - **Checking modes.** Choose how strict and how online you want to be:
   `pattern` (offline regex/grammar), `cache` (offline existence against a pinned
   snapshot), `remote` (live existence against the source's API), or `existence`
-  (the snapshot if one answers, else remote, else pattern).
-- **Species-, source-, and version-aware.** Ask not just *"is this valid?"* but
-  *"was this valid for this species, in this source, at this version?"*
-- **Rich, vectorized results.** Get a per-element table of `valid` /
-  `normalized` / `suggestion`, not just a single boolean, so you can filter or
-  repair a column, not just reject one field.
+  (the snapshot that `version` names, else remote, else pattern).
+- **Species-, source-, and version-aware.** A check can name the species and the
+  snapshot version, so it answers *"was this valid for this species, in this
+  source, at this version?"*
+- **One result per input.** A check returns a table of `valid`, `normalized`,
+  and `suggestion` with one row per input, so you can filter or repair a whole
+  column.
 - **Plugs into the tools you already use.** Adapters for `pandera`, `pydantic`,
   `great_expectations`, and `narwhals` in Python, and `shinyvalidate`,
   `checkmate`, and `assertr`/`validate`/`pointblank` in R.
@@ -160,12 +161,12 @@ check_id(
   how       = "cache",
   version   = "sample"
 )
-#> # A tibble: 3 x 9
+#> # A tibble: 3 × 9
 #>   input         valid normalized    suggestion    source_db version species how   error
 #>   <chr>         <lgl> <chr>         <chr>         <chr>     <chr>   <chr>   <chr> <chr>
-#> 1 MONDO:0005148 TRUE  MONDO:0005148 NA            mondo     sample  NA      cache NA
-#> 2 MONDO:9999999 FALSE NA            NA            mondo     sample  NA      cache NA
-#> 3 mondo:5148    FALSE NA            MONDO:0005148 mondo     sample  NA      cache NA
+#> 1 MONDO:0005148 TRUE  MONDO:0005148 <NA>          mondo     sample  <NA>    cache <NA>
+#> 2 MONDO:9999999 FALSE <NA>          <NA>          mondo     sample  <NA>    cache <NA>
+#> 3 mondo:5148    FALSE <NA>          MONDO:0005148 mondo     sample  <NA>    cache <NA>
 ```
 
 **Python**
@@ -217,8 +218,8 @@ checkId(["MONDO:0005148", "MONDO:9999999", "mondo:5148"], "mondo", {
 
 The everyday job is a whole column: which values are wrong, and can you fix the
 ones you can. `report_id()` / `report()` validate the column and print a summary;
-`repair_id()` / `Report.repair()` substitute the fixable values (a withdrawn gene
-symbol becomes its successor) and leave valid, unmappable, and missing values
+`repair_id()` / `Report.repair()` substitute the fixable values (a previous gene
+symbol becomes its approved symbol) and leave valid, unmappable, and missing values
 untouched. In cache mode the snapshot version defaults to the latest installed,
 so you do not have to name one.
 
@@ -229,13 +230,13 @@ genes <- c("TP53", "MLL", "notagene", NA)
 
 report_id(genes, "hgnc", how = "cache")
 #> # biobouncer report on hgnc (cache mode): 1 valid, 1 repairable, 1 invalid, 1 missing of 4
-#> # A tibble: 4 x 9
+#> # A tibble: 4 × 9
 #>   input    valid normalized suggestion source_db version    species how   error
 #>   <chr>    <lgl> <chr>      <chr>      <chr>     <chr>      <chr>   <chr> <chr>
-#> 1 TP53     TRUE  TP53       NA         hgnc      2026-07-07 NA      cache NA
-#> 2 MLL      FALSE NA         KMT2A      hgnc      2026-07-07 NA      cache NA
-#> 3 notagene FALSE NA         NA         hgnc      2026-07-07 NA      cache NA
-#> 4 NA       NA    NA         NA         hgnc      2026-07-07 NA      cache NA
+#> 1 TP53     TRUE  TP53       <NA>       hgnc      2026-07-07 <NA>    cache <NA>
+#> 2 MLL      FALSE <NA>       KMT2A      hgnc      2026-07-07 <NA>    cache <NA>
+#> 3 notagene FALSE <NA>       <NA>       hgnc      2026-07-07 <NA>    cache <NA>
+#> 4 <NA>     NA    <NA>       <NA>       hgnc      2026-07-07 <NA>    cache <NA>
 
 repair_id(genes, "hgnc", how = "cache")
 #> [1] "TP53"     "KMT2A"    "notagene" NA
@@ -263,7 +264,7 @@ const genes = ["TP53", "MLL", "notagene", null];
 
 const rep = report(genes, "hgnc", { how: "cache" });
 rep.summary;
-// { total: 4, valid: 1, invalid: 1, repairable: 1, missing: 1, indeterminate: 0 }
+// { total: 4, valid: 1, invalid: 2, repairable: 1, missing: 1, indeterminate: 0 }
 
 rep.repair();
 // ["TP53", "KMT2A", "notagene", null]
@@ -274,14 +275,15 @@ a framework (pandera, Great Expectations, pydantic, shiny) use the adapters.
 
 ## Modes
 
-| Mode      | What it answers                                   | Network | Reproducible | Speed |
+| Mode      | Checks                                            | Network | Reproducible | Speed |
 |-----------|---------------------------------------------------|:-------:|:------------:|:-----:|
 | `pattern` | Is the string **well-formed** for this source?    |   no    |     yes      | fast  |
 | `cache`   | Does the id **exist** in a pinned local snapshot? |   no    |     yes      | fast  |
 | `remote`  | Does the id **exist right now** in the source?    |  yes    |      no      | slow  |
 
-`how = "existence"` is a convenience that tries `cache` first and falls back to
-`remote` if no local snapshot is available.
+`how = "existence"` is a convenience that answers from the `cache` snapshot
+when `version` names an installed one. Otherwise it checks `remote`, and for a
+source with no remote resolver it falls back to `pattern`.
 
 The split matters for reproducibility: `pattern` and `cache` are pure functions
 of code and pinned data, so the same call always returns the same answer.
@@ -301,17 +303,21 @@ check_id("ENSMUSG00000059552", source_db = "ensembl",
 check_id("ENSMUSG00000059552", source_db = "ensembl",
          species = "homo_sapiens", how = "remote")    # not a human id
 
-# Retired symbols map to their approved successor
+# A previous symbol maps to its approved symbol (MLL was renamed KMT2A)
 check_id("MLL", source_db = "hgnc", how = "cache", version = "sample")
-#> valid = FALSE, suggestion = "KMT2A"  (MLL was renamed KMT2A)
+#> # A tibble: 1 × 9
+#>   input valid normalized suggestion source_db version species how   error
+#>   <chr> <lgl> <chr>      <chr>      <chr>     <chr>   <chr>   <chr> <chr>
+#> 1 MLL   FALSE <NA>       KMT2A      hgnc      sample  <NA>    cache <NA>
 ```
 
 - `species` accepts a name (`"homo_sapiens"`) or an NCBI Taxonomy id (`9606`). It
   is enforced by the sources for which it applies (such as Ensembl and UniProt)
   and ignored by the rest.
-- `version` selects the snapshot for `cache` mode. The packages ship a small
-  `sample` snapshot; `biobouncer_pull()` fetches full, dated snapshots for the OBO
-  ontologies.
+- `version` selects the snapshot for `cache` mode and defaults to the newest one
+  installed. The packages ship a `sample` snapshot for each of the 13 cache
+  sources and a full, dated snapshot for `hgnc`; `biobouncer_pull()` fetches a
+  fresh, dated snapshot.
 
 ## Result schema
 
@@ -423,7 +429,10 @@ biobouncer_pull("mondo")        # fetch the current MONDO snapshot
 biobouncer_cache_dir()          # where snapshots live
 ```
 
-`remote` mode caches responses locally and respects each source's rate limits.
+`remote` mode caches responses locally, and retries a request that hits a rate
+limit or a server error, doubling the pause between tries. The Python and
+JavaScript packages also space NCBI requests to three a second, or ten with an
+`NCBI_API_KEY`.
 
 ## Contributing
 

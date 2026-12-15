@@ -1,0 +1,7 @@
+{
+  "resolver": "ols",
+  "url": "https://www.ebi.ac.uk/ols4/api/ontologies/mondo/terms?obo_id=MONDO:0000600",
+  "recorded": "synthetic",
+  "status": 200,
+  "body": null
+}

@@ -1,3 +1,45 @@
+# biobouncer (development version)
+
+* Remote mode marks more ids as not current, matching what cache mode already
+  says. A mis-cased HGNC symbol is `FALSE` with the approved symbol as the
+  suggestion (genenames.org matches without case, so `tp53` used to pass). A
+  UniProt secondary accession is `FALSE` with the primary accession as the
+  suggestion. A withdrawn dbSNP rsID is `FALSE`.
+* A 200 response that lacks the field a verdict reads, such as an outage page,
+  now raises `biobouncer_error_remote`, or gives `NA` with the reason in `error`
+  under `on_error = "indeterminate"`. It is never cached. It used to count as
+  absent, and that answer stayed in the cache.
+* Remote cache file names carry a hash of the exact id, so two ids that differ
+  only in punctuation or case no longer share one answer. Answers cached by an
+  earlier version are fetched again once. `cli (>= 3.6.0)` is now required.
+* Cache-mode suggestions: a lowercase or unpadded retired id reaches its
+  successor (`go:0006917` suggests `GO:0006915`), an HGNC previous symbol matches
+  without case (`mll` suggests `KMT2A`), and a retired id with no successor gets
+  no edit-distance guess.
+* `biobouncer_pull()` leaves obsolete terms out of an OBO snapshot and writes a
+  retired map from `replaced_by` and `alt_id`. A failed download, or one that
+  holds no identifiers, raises `biobouncer_error_remote` and writes nothing.
+* `synthesize_ids()` checks its counts (`biobouncer_error_invalid_argument`),
+  returns exactly the counts asked for, and accepts only `"pattern"` and
+  `"cache"` (`biobouncer_error_invalid_mode`), so it never reaches the network.
+* A whole-number double is checked as plain digits (`100000`, not `1e+05`), and
+  `NaN` counts as missing. `TRUE` and `FALSE` raise
+  `biobouncer_error_invalid_argument`; an all-`NA` logical is still missing.
+* The default snapshot version compares versions in natural order, so `3.10.0`
+  is newer than `3.9.0`.
+* Cache mode on a source with no snapshot builder says that cache mode is not
+  available for it and lists the modes it supports. The `biobouncer_pull()` hint
+  quotes the source key.
+* A `BIOBOUNCER_REMOTE_TTL` that is not a number of seconds warns once per
+  session (`biobouncer_warning_ttl`) and is treated as no expiry.
+* An `on_error` that is not a single string raises
+  `biobouncer_error_invalid_on_error`, and a failed cache write raises
+  `biobouncer_error_write`.
+* Cache mode and fuzzy matching work on the whole column at once, and each
+  distinct input is checked once: 4,000 HGNC symbols take 0.02 s instead of 3 s,
+  and 400 misspelled symbols take 0.9 s instead of 49 s. Pattern mode with
+  `species` no longer loops over each element.
+
 # biobouncer 0.2.0
 
 * A gnomAD id with a `chr` prefix now gets a suggestion when an allele or the
@@ -27,7 +69,7 @@
   gnomAD-style `chrom-pos-ref-alt` string, such as `1-55516888-G-A`, with an
   optional `chr` prefix. `spdi` validates NCBI SPDI notation, such as
   `NC_000001.11:55516887:G:A`. Both check the coordinate shape offline in
-  `pattern` mode, so an empty allele or a malformed field is rejected rather than
+  `pattern` mode, so an empty allele or a malformed field is rejected, not
   passed through as valid.
 
 * Documentation changes requested by CRAN on the first submission. The
@@ -49,12 +91,12 @@
   suggests `BRCA1`. Case previously spent the edit budget, which left a symbol
   either with no suggestion (`brca1` is four edits from `BRCA1`) or with the wrong
   one (`tp53` is two edits from both `TP53` and `CD53`, and the tie-break chose
-  `CD53`). A lowercase typo resolves too: `tp52` suggests `TP53` rather than
+  `CD53`). A lowercase typo resolves too: `tp52` suggests `TP53`, not
   `CD52`.
 * A case-wrong symbol stays invalid and carries the approved spelling as a
   suggestion, so `report_id()` and `repair_id()` clean it while an adapter still
   flags the cell. Suggestions use the snapshot's own spelling, so `C9ORF72` and
-  `c9orf72` both suggest `C9orf72` rather than an uppercased form.
+  `c9orf72` both suggest `C9orf72`, not an uppercased form.
 
 # biobouncer 0.1.1
 
@@ -82,12 +124,12 @@
   `ensembl` and `uniprot` sources, with pattern and remote corpus cases and
   recorded fixtures for the rat Tp53 gene and protein.
 * Eight more sources now ship a bundled cache snapshot, so their `cache` mode
-  works offline out of the box: `bto`, `cl`, `doid`, `hp`, `mp`, `pato`, `so`,
+  works offline with no download: `bto`, `cl`, `doid`, `hp`, `mp`, `pato`, `so`,
   and `uberon`. Each snapshot is a small set of real, current terms; a fuller
   snapshot is still available through `biobouncer_pull()`.
 * New `opentargets` source. It checks whether a human Ensembl gene id is a target
   the Open Targets Platform covers, through the platform's GraphQL API. This is
-  the first resolver that queries over a POST body rather than a URL.
+  the first resolver that queries over a POST body instead of a URL.
 * `check_id()` gains an `on_error` argument for remote and existence checks. With
   the default `"raise"` a network failure still unwinds the call; with
   `"indeterminate"` just that id is left `NA` with the reason in a new `error`
@@ -115,7 +157,7 @@
   never dropped by a filter or flagged by a data-frame rule.
 * `hgnc` gene-symbol validation is now real in every mode. Cache mode ships a
   pinned approved-symbol snapshot of about 45,000 symbols, so it validates real
-  gene symbols offline out of the box; a withdrawn or previous symbol still maps
+  gene symbols offline with no download; a withdrawn or previous symbol still maps
   to its approved successor.
 * `biobouncer_pull("hgnc")` now works. It refreshes the snapshot from a dated HGNC
   "complete set" archive through a new non-OBO builder, and the version label is
@@ -297,8 +339,8 @@
   is available for the requested `version` and otherwise falls back to `remote`.
 * `check_id()` gains live `remote` mode: existence checks against a source API.
   The Ontology Lookup Service resolver covers mondo, efo, go, and chebi.
-  Responses are cached on disk, and a network failure raises an error rather
-  than returning a silent `FALSE`.
+  Responses are cached on disk, and a network failure raises an error instead
+  of returning a silent `FALSE`.
 * `remote` mode adds Ensembl and UniProt resolvers, so `ensembl` and `uniprot`
   ids can be checked live. A retired (deleted) UniProt accession is reported as
   not valid.

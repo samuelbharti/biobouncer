@@ -63,13 +63,13 @@ but it is mappable, so `suggestion` holds the canonical form. `GO:0006915` is a
 well-formed identifier from a different source, so it is invalid here with no
 suggestion.
 
-## What can be checked
+## Sources
 
 `sources()` lists the source keys biobouncer knows about.
 
 ```python
 bg.sources()
-# ['bto', 'chebi', 'chembl', 'cl', 'clinvar', 'complexportal', ...]
+# ['bto', 'cdd', 'chebi', 'chembl', 'cl', 'clinvar', ...]
 ```
 
 Read on in the [guide](guide.md) for the checking modes, species and version

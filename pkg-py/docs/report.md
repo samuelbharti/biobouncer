@@ -20,8 +20,8 @@ rep
 # <biobouncer report on 'hgnc' (cache mode): 1 valid, 1 repairable, 1 invalid, 1 missing of 4>
 ```
 
-`MLL` is a withdrawn symbol, so it is invalid but repairable: its successor is
-`KMT2A`. `notagene` is invalid with no fix. `None` is missing, not a failure.
+`MLL` is a previous symbol, so it is invalid but repairable: the approved
+symbol is `KMT2A`. `notagene` is invalid with no fix. `None` is missing, not a failure.
 
 ## The verdict table
 
@@ -68,8 +68,8 @@ rep.summary
 `to_frame` and repairing a native series use narwhals; install it with
 `pip install "biobouncer[narwhals]"`.
 
-## Report or enforce?
+## Reports and adapters
 
 `report` is for inspecting and cleaning. To *enforce* validity inside a
 framework (pandera, Great Expectations, pydantic, shiny), use the
-[adapters](guide.md) instead: they raise or flag rather than hand you a table.
+[adapters](guide.md) instead: they raise an error or flag the value, and return no table.

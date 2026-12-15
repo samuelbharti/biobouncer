@@ -36,7 +36,7 @@ res[c("input", "valid", "fixed")]
 
 `banana` has no repair, so its `fixed` value is `NA`.
 
-## Existence, not just shape
+## Check that an id exists
 
 `pattern` mode only checks the shape. To check that an id actually exists, use a
 pinned snapshot (`cache`) or the live source (`remote`).
@@ -53,8 +53,10 @@ snapshot. The live check needs a network, so it is shown but not run here:
 is_valid_id("ENSG00000139618", source_db = "ensembl", how = "remote")
 ```
 
-A failed `remote` lookup raises an error. It never returns a silent `FALSE`, so
-a network problem cannot be mistaken for an absent id.
+A failed `remote` lookup raises an error, as does a reply that lacks the field
+the verdict reads. It never returns a silent `FALSE`, so a network problem
+cannot be mistaken for an absent id. Pass `on_error = "indeterminate"` to
+`check_id()` to get `NA` for that id, with the reason in the `error` column.
 
 ## Species context
 
@@ -67,7 +69,7 @@ is_valid_id("ENSMUSG00000059552", source_db = "ensembl", species = "mus_musculus
 is_valid_id("ENSMUSG00000059552", source_db = "ensembl", species = "homo_sapiens")
 ```
 
-## Guard a pipeline with checkmate
+## Check pipeline inputs with checkmate
 
 The checkmate-style adapters check, assert, or test a vector against a source.
 

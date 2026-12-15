@@ -4,13 +4,16 @@ name: release-js
 #
 # Authentication is npm Trusted Publishing (OIDC), so there is no token in
 # repository secrets, and the build is published with provenance. The trusted
-# publisher on npm must name this repository and this workflow file, so neither
-# can be renamed without updating it to match.
+# publisher on npm names this repository and this workflow file, so neither can
+# be renamed without updating it to match.
 #
 # The first publish used a short-lived NPM_TOKEN, because Trusted Publishing
-# has nothing to attach to until the package exists on the registry. That is
-# done: biobouncer has been on npm since 0.2.0, so the token is gone and the
-# secret should be deleted from repository settings.
+# has nothing to attach to until the package exists on the registry. biobouncer
+# has been on npm since 0.2.0, and the secret is deleted.
+#
+# The publish job runs in the npm environment, so protection rules set on that
+# environment in the repository settings, such as a required reviewer, gate
+# every publish.
 #
 # workflow_dispatch is here because a release can only be published once. If the
 # build or upload fails, a manual run against the tag retries it.
@@ -34,6 +37,9 @@ jobs:
     permissions:
       id-token: write # npm provenance / trusted publishing
       contents: read
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/biobouncer
     defaults:
       run:
         working-directory: pkg-js
@@ -61,9 +67,13 @@ jobs:
       # The R, Python, and JS packages share one version. Check it before
       # building, while a mismatch is still free to fix: npm refuses to replace a
       # version once published.
+      # The tag reaches the script through an environment variable, so a tag
+      # name is never pasted into the shell command itself.
       - name: Check the versions agree with the tag
-        run: python tools/check_versions.py ${{ github.event.release.tag_name || inputs.tag }}
+        run: python tools/check_versions.py "$RELEASE_TAG"
         working-directory: ${{ github.workspace }}
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
 
       - name: Install dependencies
         run: npm ci
@@ -71,8 +81,9 @@ jobs:
       - name: Build
         run: npm run build
 
-      # The package is useless without its snapshots, and must not leak the corpus
-      # or fixtures. This cannot be undone after publish, so it is a check of its own.
+      # The package is useless without its snapshots, and it cannot ship the
+      # corpus or fixtures. A publish cannot be undone, so this is a check of its
+      # own.
       - name: Check the tarball contents
         run: npm run check:pack
 

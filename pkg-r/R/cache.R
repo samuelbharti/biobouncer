@@ -8,14 +8,31 @@
 # Write lines to a path atomically: write a temporary file in the same directory,
 # then rename it over the target in one step. A crash or a concurrent reader never
 # sees a half-written file, so a truncated snapshot or cache cannot silently
-# report valid ids as invalid. On Windows a rename cannot overwrite an existing
-# file, so fall back to an overwriting copy there.
-.atomic_write_lines <- function(lines, path) {
+# report valid ids as invalid. When the rename fails (on Windows a rename can fail
+# over an existing file), fall back to an overwriting copy. When that fails too,
+# raise, so a failed write is never silent. rename and copy are parameters only
+# so a test can simulate a failure.
+.atomic_write_lines <- function(
+  lines,
+  path,
+  rename = file.rename,
+  copy = file.copy
+) {
   tmp <- paste0(path, ".", Sys.getpid(), ".tmp")
   writeLines(lines, tmp)
-  if (!isTRUE(file.rename(tmp, path))) {
-    file.copy(tmp, path, overwrite = TRUE)
-    unlink(tmp)
+  if (isTRUE(suppressWarnings(rename(tmp, path)))) {
+    return(invisible(path))
+  }
+  copied <- isTRUE(suppressWarnings(copy(tmp, path, overwrite = TRUE)))
+  unlink(tmp)
+  if (!copied) {
+    cli::cli_abort(
+      c(
+        "Could not write {.file {path}}.",
+        i = "Both the rename and the copy of the temporary file failed."
+      ),
+      class = "biobouncer_error_write"
+    )
   }
   invisible(path)
 }
@@ -73,12 +90,83 @@
   sort(unique(versions), method = "radix")
 }
 
+# Split a version into alternating text and digit runs, always starting and
+# ending with a text run that may be empty: "3.10.0" gives "", "3", ".", "10",
+# ".", "0", "". The same split as Python's re.split(r"(\d+)", version), so the
+# odd positions are always text and the even positions always digits.
+.version_runs <- function(v) {
+  m <- gregexpr("[0-9]+", v)[[1]]
+  if (m[1] == -1L) {
+    return(v)
+  }
+  starts <- as.integer(m)
+  ends <- starts + attr(m, "match.length") - 1L
+  text <- substring(v, c(1L, ends + 1L), c(starts - 1L, nchar(v)))
+  digits <- substring(v, starts, ends)
+  runs <- character(2L * length(digits) + 1L)
+  runs[c(TRUE, FALSE)] <- text
+  runs[c(FALSE, TRUE)] <- digits
+  runs
+}
+
+# Compare two strings by code point: -1, 0, or 1.
+.cp_compare <- function(a, b) {
+  if (identical(a, b)) {
+    return(0L)
+  }
+  if (identical(sort(c(a, b), method = "radix")[1], a)) -1L else 1L
+}
+
+# Compare two digit runs as whole numbers, of any length: -1, 0, or 1.
+.digits_compare <- function(a, b) {
+  a <- sub("^0+(?=.)", "", a, perl = TRUE)
+  b <- sub("^0+(?=.)", "", b, perl = TRUE)
+  if (nchar(a) != nchar(b)) {
+    return(if (nchar(a) < nchar(b)) -1L else 1L)
+  }
+  .cp_compare(a, b)
+}
+
+# Natural order of two version strings: -1, 0, or 1. Digit runs compare as
+# numbers, so "3.10.0" is newer than "3.9.0"; text runs compare by code point. A
+# version that runs out first is older when the runs so far are equal, and a
+# full tie (such as "07" and "7") falls back to plain code-point order.
+.version_compare <- function(a, b) {
+  ra <- .version_runs(a)
+  rb <- .version_runs(b)
+  for (i in seq_len(min(length(ra), length(rb)))) {
+    cmp <- if (i %% 2L == 0L) {
+      .digits_compare(ra[i], rb[i])
+    } else {
+      .cp_compare(ra[i], rb[i])
+    }
+    if (cmp != 0L) {
+      return(cmp)
+    }
+  }
+  if (length(ra) != length(rb)) {
+    return(if (length(ra) < length(rb)) -1L else 1L)
+  }
+  .cp_compare(a, b)
+}
+
+# The newest of several versions in natural order.
+.newest_version <- function(versions) {
+  best <- versions[1]
+  for (v in versions[-1]) {
+    if (.version_compare(v, best) > 0L) {
+      best <- v
+    }
+  }
+  best
+}
+
 # The snapshot version cache mode uses when the caller gives none. Prefers the
 # source's pinned default_version when a snapshot for it is installed, then the
 # newest installed non-sample version, then a bundled sample. Returns NULL when
-# nothing is installed. Newest is by sort order, which is chronological for the
-# dated (ISO-8601) versions snapshots use. Mirrors default_cache_version() in the
-# Python package.
+# nothing is installed. Newest is by natural order, so "3.10.0" is newer than
+# "3.9.0" and "2026-07-07" is newer than "2026-01-01". Mirrors
+# default_cache_version() in the Python package.
 .default_cache_version <- function(source_db, source) {
   installed <- .snapshot_versions(source_db)
   if (!length(installed)) {
@@ -90,15 +178,40 @@
   }
   non_sample <- installed[installed != "sample"]
   if (length(non_sample)) {
-    return(non_sample[length(non_sample)])
+    return(.newest_version(non_sample))
   }
   installed[length(installed)]
+}
+
+# Whether a source can build a snapshot with biobouncer_pull().
+.has_builder <- function(source) {
+  builder <- source$cache$builder
+  !is.null(builder) && builder %in% names(.builders)
+}
+
+# Raise when cache mode is asked of a source that has no snapshot builder and no
+# installed snapshot. Names the modes the source does support, since
+# biobouncer_pull() cannot help.
+.abort_no_cache_mode <- function(source_db, class) {
+  modes <- .source_mode_list(.get_source(source_db))
+  cli::cli_abort(
+    c(
+      "Cache mode is not available for {.val {source_db}}.",
+      i = "This source has no snapshot to check against.",
+      i = "Modes it supports: {.val {modes}}."
+    ),
+    class = class
+  )
 }
 
 .snapshot_set <- function(source_db, version) {
   path <- .snapshot_file(source_db, version)
   if (is.na(path)) {
     available <- .snapshot_versions(source_db)
+    has_builder <- .has_builder(.get_source(source_db))
+    if (!length(available) && !has_builder) {
+      .abort_no_cache_mode(source_db, "biobouncer_error_missing_snapshot")
+    }
     cli::cli_abort(
       c(
         "No snapshot for {.val {source_db}} version {.val {version}}.",
@@ -107,7 +220,9 @@
         } else {
           "No snapshots are installed for this source."
         },
-        i = "Run {.code biobouncer_pull()} to download one."
+        i = if (has_builder) {
+          "Run {.code biobouncer_pull(\"{source_db}\")} to download one."
+        }
       ),
       class = "biobouncer_error_missing_snapshot"
     )
@@ -121,68 +236,132 @@
 # retired id to successor, empty when the source has no sidecar.
 .snapshot_retired <- function(source_db, version) {
   path <- .retired_file(source_db, version)
-  empty <- character(0)
-  names(empty) <- character(0)
   if (is.na(path)) {
-    return(empty)
+    return(.empty_retired())
   }
   lines <- trimws(readLines(path, warn = FALSE, encoding = "UTF-8"))
   lines <- lines[nzchar(lines)]
   if (!length(lines)) {
-    return(empty)
+    return(.empty_retired())
   }
-  keys <- character(length(lines))
-  successors <- character(length(lines))
-  for (i in seq_along(lines)) {
-    fields <- strsplit(lines[i], "\t", fixed = TRUE)[[1]]
-    keys[i] <- fields[1]
-    successors[i] <- if (length(fields) >= 2L) fields[2] else ""
-  }
+  tab <- regexpr("\t", lines, fixed = TRUE)
+  has_tab <- tab > 0L
+  keys <- lines
+  keys[has_tab] <- substr(lines[has_tab], 1L, tab[has_tab] - 1L)
+  successors <- rep("", length(lines))
+  successors[has_tab] <- sub(
+    "\t.*$",
+    "",
+    substring(lines[has_tab], tab[has_tab] + 1L)
+  )
   names(successors) <- keys
   successors
 }
 
+# Cache-mode verdicts for a whole vector at once. Each distinct input is checked
+# once and its verdict fanned back out in input order: a well-formed input in the
+# id set is valid, anything else is invalid with the suggestion from
+# .cache_suggestions().
 .cache_verdicts <- function(source, x, is_na, ids, retired = character(0)) {
   n <- length(x)
   valid <- rep(NA, n)
   normalized <- rep(NA_character_, n)
   suggestion <- rep(NA_character_, n)
-  wellformed <- rep(NA, n)
-  wellformed[!is_na] <- .matches(source$pattern, x[!is_na])
-  probe <- ifelse(wellformed %in% FALSE, x, NA_character_)
-  sugg_all <- .suggest_many(source, probe)
-  for (i in seq_len(n)) {
-    if (is_na[i]) {
-      next
-    }
-    if (isTRUE(wellformed[i])) {
-      if (x[i] %in% ids) {
-        valid[i] <- TRUE
-        normalized[i] <- x[i]
-      } else {
-        valid[i] <- FALSE
-        if (x[i] %in% names(retired)) {
-          succ <- retired[[x[i]]]
-          if (nzchar(succ)) {
-            suggestion[i] <- succ
-          }
-        }
-      }
-    } else {
-      valid[i] <- FALSE
-      sugg <- sugg_all[i]
-      if (!is.na(sugg) && sugg %in% ids) {
-        suggestion[i] <- sugg
-      }
-    }
-    if (isFALSE(valid[i]) && is.na(suggestion[i])) {
-      fz <- .fuzzy_suggest(source, x[i], ids)
-      if (!is.na(fz)) {
-        suggestion[i] <- fz
-      }
+  pos <- which(!is_na)
+  if (!length(pos)) {
+    return(list(
+      valid = valid,
+      normalized = normalized,
+      suggestion = suggestion
+    ))
+  }
+  uniq <- unique(x[pos])
+  slot <- match(x[pos], uniq)
+  wellformed <- .matches(source$pattern, uniq)
+  ok <- wellformed & (uniq %in% ids)
+  uniq_sugg <- rep(NA_character_, length(uniq))
+  if (!all(ok)) {
+    uniq_sugg[!ok] <- .cache_suggestions(
+      source,
+      uniq[!ok],
+      wellformed[!ok],
+      ids,
+      retired
+    )
+  }
+  valid[pos] <- ok[slot]
+  hit <- pos[ok[slot]]
+  normalized[hit] <- x[hit]
+  suggestion[pos] <- uniq_sugg[slot]
+  list(valid = valid, normalized = normalized, suggestion = suggestion)
+}
+
+# A retired-map successor as a suggestion: NA for an empty successor.
+.successor_or_na <- function(successor) {
+  successor <- unname(successor)
+  successor[!nzchar(successor)] <- NA_character_
+  successor
+}
+
+# Suggestions for distinct inputs that are not in the id set. For each input x
+# the suggestion is the first of these that applies:
+#   1. x is in the retired map: its successor (none when it has none).
+#   2. x has a pattern fix f (the case or padding repair pattern mode gives):
+#      f when it is in the id set, else f's successor when f is retired.
+#   3. The source sets suggest.case_insensitive: the successor of the retired
+#      keys equal to x ignoring case, when they all point to one successor.
+#   4. The nearest id by edit distance, when the source has a fuzzy config.
+# Mirrors cache_check() in the Python package.
+.cache_suggestions <- function(source, x, wellformed, ids, retired) {
+  out <- rep(NA_character_, length(x))
+  done <- rep(FALSE, length(x))
+  keys <- names(retired)
+  if (is.null(keys)) {
+    keys <- character(0)
+  }
+
+  at <- match(x, keys)
+  hit <- !is.na(at)
+  out[hit] <- .successor_or_na(retired[at[hit]])
+  done[hit] <- TRUE
+
+  fix <- .suggest_many(source, ifelse(done | wellformed, NA_character_, x))
+  current <- !is.na(fix) & fix %in% ids
+  out[current] <- fix[current]
+  done[current] <- TRUE
+  at <- ifelse(done | is.na(fix), NA_integer_, match(fix, keys))
+  hit <- !is.na(at)
+  out[hit] <- .successor_or_na(retired[at[hit]])
+  done[hit] <- TRUE
+
+  if (
+    isTRUE(source[["suggest"]]$case_insensitive) && length(keys) && !all(done)
+  ) {
+    open <- which(!done)
+    lower_x <- tolower(x[open])
+    lower_keys <- tolower(keys)
+    near <- lower_keys %in% lower_x
+    if (any(near)) {
+      groups <- split(unname(retired[near]), lower_keys[near])
+      single <- vapply(
+        groups,
+        function(g) {
+          g <- unique(g)
+          if (length(g) == 1L && nzchar(g)) g else NA_character_
+        },
+        character(1)
+      )
+      succ <- unname(single[match(lower_x, names(single))])
+      found <- !is.na(succ)
+      out[open[found]] <- succ[found]
+      done[open[found]] <- TRUE
     }
   }
-  list(valid = valid, normalized = normalized, suggestion = suggestion)
+
+  if (!all(done)) {
+    out[!done] <- .fuzzy_suggest_many(source, x[!done], ids)
+  }
+  out
 }
 
 #' Snapshot cache directory
@@ -257,8 +436,8 @@ biobouncer_snapshots <- function() {
 
 # Reject a caller-supplied version that could traverse the filesystem. The
 # version is interpolated into a snapshot filename, so a value with a path
-# separator or a ".." component must not be able to read or write outside the
-# per-source snapshot folder. Legitimate versions ("sample", a dated
+# separator or a ".." component is refused, so it cannot read or write
+# outside the per-source snapshot folder. Legitimate versions ("sample", a dated
 # "2026-07-07") pass through unchanged. Mirrors _validate_version() in Python.
 .validate_version <- function(version) {
   if (
@@ -277,18 +456,74 @@ biobouncer_snapshots <- function() {
   version
 }
 
-# Extract (version, ids) from OBO lines, keeping ids that match the pattern.
+# The first value of `tag` in each [Term] stanza, aligned with `stanzas`, or NA
+# for a stanza without it.
+.obo_first <- function(tag, tags, values, stanza, stanzas) {
+  w <- which(tags == tag)
+  first <- w[!duplicated(stanza[w])]
+  values[first][match(stanzas, stanza[first])]
+}
+
+# Extract (version, ids, retired) from OBO lines. Only [Term] stanzas are read;
+# [Typedef] and other stanzas are ignored. A term whose id matches the pattern is
+# current unless it has "is_obsolete: true". An obsolete term goes to the
+# retired map with its first replaced_by as the successor, or with an empty
+# successor when it has none. Each alt_id of a current term maps to that term,
+# and each alt_id of an obsolete term maps to the term's successor when it has
+# one. Retired keys match the pattern and are never current ids. Mirrors
+# parse_obo() in the Python package.
 .parse_obo <- function(lines, pattern) {
   version <- NA_character_
   dv <- grep("^data-version:", lines, value = TRUE)
   if (length(dv)) {
     version <- .sanitize_version(sub("^data-version:", "", dv[1]))
   }
-  id_values <- sub("^id:\\s*", "", grep("^id:\\s", lines, value = TRUE))
-  ids <- sort(unique(id_values[.matches(pattern, id_values)]), method = "radix")
+  header <- grepl("^\\s*\\[[^]]*\\]\\s*$", lines)
+  stanza <- cumsum(header)
+  kind <- c(NA_character_, trimws(lines[header]))[stanza + 1L]
+  in_term <- !header & kind %in% "[Term]" & grepl(":", lines, fixed = TRUE)
+  stanza <- stanza[in_term]
+  tags <- trimws(sub(":.*$", "", lines[in_term]))
+  # A value ends at a " !" comment, as in "is_a: GO:0008150 ! biological_process".
+  values <- trimws(sub("\\s+!.*$", "", sub("^[^:]*:", "", lines[in_term])))
+
+  stanzas <- unique(stanza)
+  term_id <- .obo_first("id", tags, values, stanza, stanzas)
+  successor <- .obo_first("replaced_by", tags, values, stanza, stanzas)
+  successor[is.na(successor)] <- ""
+  obsolete <- stanzas %in% stanza[tags == "is_obsolete" & values == "true"]
+  keep <- !is.na(term_id) & .matches(pattern, term_id)
+
+  ids <- sort(unique(term_id[keep & !obsolete]), method = "radix")
+
+  alt <- which(tags == "alt_id")
+  owner <- match(stanza[alt], stanzas)
+  alt_id <- values[alt]
+  alt_ok <- keep[owner] & .matches(pattern, alt_id)
+  alt_current <- alt_ok & !obsolete[owner]
+  alt_moved <- alt_ok & obsolete[owner] & nzchar(successor[owner])
+
+  old <- c(
+    term_id[keep & obsolete],
+    alt_id[alt_current],
+    alt_id[alt_moved]
+  )
+  new <- c(
+    successor[keep & obsolete],
+    term_id[owner[alt_current]],
+    successor[owner[alt_moved]]
+  )
+  first <- !duplicated(old) & !(old %in% ids)
+  old <- old[first]
+  new <- new[first]
+  ord <- sort.list(old, method = "radix")
+  retired <- new[ord]
+  names(retired) <- old[ord]
+
   list(
     version = if (is.na(version) || !nzchar(version)) NULL else version,
-    ids = ids
+    ids = ids,
+    retired = if (length(retired)) retired else .empty_retired()
   )
 }
 
@@ -392,14 +627,7 @@ biobouncer_snapshots <- function() {
 .builders <- list(
   obo = list(
     url = function(source, version) source$cache$obo_url,
-    build = function(lines, source) {
-      parsed <- .parse_obo(lines, source$pattern)
-      list(
-        version = parsed$version,
-        ids = parsed$ids,
-        retired = .empty_retired()
-      )
-    }
+    build = function(lines, source) .parse_obo(lines, source$pattern)
   ),
   hgnc_tsv = list(
     url = function(source, version) {
@@ -415,6 +643,19 @@ biobouncer_snapshots <- function() {
   )
 )
 
+# Raise for a snapshot download that failed or held no identifiers. Nothing is
+# written to the cache directory in either case.
+.abort_download <- function(url, reason) {
+  cli::cli_abort(
+    c(
+      "Snapshot download failed for {.url {url}}.",
+      i = "{reason}",
+      i = "No snapshot was written."
+    ),
+    class = "biobouncer_error_remote"
+  )
+}
+
 #' Download a snapshot for cache mode
 #'
 #' Dispatches on the source's `cache$builder`: `obo` fetches the ontology
@@ -423,6 +664,13 @@ biobouncer_snapshots <- function() {
 #' retired-id map, when the builder produces one, to the matching
 #' `<version>.retired.tsv` sidecar. An OBO version defaults to the ontology's own
 #' data-version; an HGNC version defaults to the source's `default_version`.
+#'
+#' An OBO snapshot leaves out obsolete terms. The retired map sends an obsolete
+#' term to its `replaced_by` successor (or to no successor when it has none), and
+#' each `alt_id` to its primary term.
+#'
+#' A download that fails, or that holds no identifiers (such as an HTML error
+#' page), raises an error of class `biobouncer_error_remote` and writes nothing.
 #'
 #' @param source_db Source key, for example `"mondo"`.
 #' @param version Snapshot version label. Defaults to the builder's own version.
@@ -458,19 +706,30 @@ biobouncer_pull <- function(source_db, version = NULL, quiet = FALSE) {
   if (!quiet) {
     cli::cli_inform("Downloading {.url {url}} ...")
   }
-  utils::download.file(
-    url,
-    tmp,
-    quiet = quiet,
-    mode = "wb",
-    headers = c(
-      "User-Agent" = "biobouncer/0.1 (+https://github.com/samuelbharti/biobouncer)"
-    )
+  tryCatch(
+    utils::download.file(
+      url,
+      tmp,
+      quiet = quiet,
+      mode = "wb",
+      headers = c(
+        "User-Agent" = "biobouncer/0.1 (+https://github.com/samuelbharti/biobouncer)"
+      )
+    ),
+    error = function(e) {
+      .abort_download(url, conditionMessage(e))
+    }
   )
   built <- builder$build(
     readLines(tmp, warn = FALSE, encoding = "UTF-8"),
     source
   )
+  # A page that is not the expected file (an HTML error page, an empty reply)
+  # builds no ids. Writing it would make an empty snapshot the default version,
+  # so it fails like a failed download and nothing is written.
+  if (!length(built$ids)) {
+    .abort_download(url, "The download held no identifiers.")
+  }
   version <- if (!is.null(version)) {
     as.character(version)
   } else if (!is.null(built$version)) {

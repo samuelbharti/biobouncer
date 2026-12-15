@@ -20,10 +20,11 @@ FAIL  GO:0006915
 ```
 
 The exit code is `0` when every input is valid, `1` when any input is invalid,
-`2` on a usage error such as an unknown source, and `3` when a remote check
-cannot reach the source API. A remote id that cannot be checked does not sink the
-whole run: it prints as `ERR` with the reason, the ids that could be checked
-still print their verdicts, and the run exits `3`. That makes it usable as a gate:
+`2` on a usage error such as an unknown source or an input file that cannot be
+read, and `3` when a remote check cannot reach the source API or cannot read its
+answer. A remote id that cannot be checked does not sink the whole run: it
+prints as `ERR` with the reason, the ids that could be checked still print their
+verdicts, and the run exits `3`. That makes it usable as a gate:
 
 ```bash
 biobouncer check --source mondo --file ids.txt || echo "some ids are invalid"
@@ -48,8 +49,10 @@ id up live again.
 ## Output formats
 
 `--format text` (the default) is human-readable. `--format tsv` and
-`--format json` are for scripts. Add `--quiet` to drop the summary line, and
-`--invalid-only` to print only the failures.
+`--format json` are for scripts. When an input fails, every format also writes a
+summary line such as `2 of 3 invalid for mondo (pattern mode)` to standard
+error, so the verdicts on standard output stay clean. Add `--quiet` to drop it,
+and `--invalid-only` to print only the failures.
 
 ```console
 $ biobouncer check --source uniprot --format tsv -q P04637 p04637
@@ -86,14 +89,28 @@ See the [sources cookbook](sources.md) for the full list.
 ## Cache snapshots
 
 Cache mode checks an id against a pinned local snapshot. `biobouncer snapshots`
-lists the snapshots you have, both the small bundled samples and any you have
-downloaded, and prints the cache directory they live in.
+lists the snapshots you have, both the ones bundled with the package (a small
+sample per ontology and the full HGNC set) and any you have downloaded, and
+prints the cache directory where downloads go.
 
 ```console
 $ biobouncer snapshots
 cache dir: /home/you/.cache/biobouncer
-source  version  n_ids  location
-mondo   sample   6      bundled
+source  version     n_ids  location
+bto     sample      7      bundled
+chebi   sample      5      bundled
+cl      sample      7      bundled
+doid    sample      7      bundled
+efo     sample      5      bundled
+go      sample      6      bundled
+hgnc    2026-07-07  45019  bundled
+hgnc    sample      7      bundled
+hp      sample      7      bundled
+mondo   sample      6      bundled
+mp      sample      7      bundled
+pato    sample      7      bundled
+so      sample      7      bundled
+uberon  sample      7      bundled
 ```
 
 `biobouncer pull --source mondo` downloads a full snapshot for a source that has a

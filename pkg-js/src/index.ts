@@ -20,7 +20,7 @@ export { idSchema } from "./adapters/standard-schema";
 
 export type { SnapshotRow } from "./cache";
 export { cacheDir, snapshots } from "./cache";
-export type { CheckOptions } from "./core";
+export type { CheckOptions, IdInput, IdValue } from "./core";
 export { checkId, checkIdAsync, isValidId, isValidIdAsync } from "./core";
 export * from "./errors";
 export type { SourceInfo, SourceSpec, SpeciesEntry } from "./registry";
@@ -29,7 +29,13 @@ export type { RemoteResponse, RemoteTransport } from "./remote";
 export { resetRemoteTransport, setRemoteTransport } from "./remote";
 export type { ReportRow, ReportSummary } from "./report";
 export { Report, report, reportAsync } from "./report";
-export type { Mode, Result, Summary } from "./schema";
-export { SCHEMA_VERSION } from "./schema";
+export type { Mode, Payload, Result, ResultDict, Summary } from "./schema";
+export {
+  payload,
+  RESULT_FIELDS,
+  resultDict,
+  SCHEMA_VERSION,
+  SUMMARY_FIELDS,
+} from "./schema";
 export type { SynthCategory, SynthOptions, SynthRow } from "./synthesize";
 export { synthesize } from "./synthesize";

@@ -5,9 +5,12 @@
 import {
   buildFuzzy,
   cacheCheck,
+  cacheUnavailableMessage,
   defaultCacheVersion,
   type FuzzyConfig,
+  hasBuilder,
   hasSnapshot,
+  requireFilesystem,
   snapshotRetired,
   snapshotSet,
 } from "./cache";
@@ -15,12 +18,19 @@ import {
   BiobouncerError,
   InvalidModeError,
   InvalidOnError,
+  MissingSnapshotError,
   MissingVersionError,
 } from "./errors";
 import { checkOne } from "./pattern";
 import { getSource, type SourceSpec } from "./registry";
-import { remoteVerdicts, utcStamp } from "./remote";
+import { remoteVerdicts, requireResolver, utcStamp } from "./remote";
 import type { Mode, Result } from "./schema";
+
+/** One value to check: a string, a finite number, or a missing value (null, undefined, NaN). */
+export type IdValue = string | number | bigint | null | undefined;
+
+/** What the check functions take: one value, or an array of values. */
+export type IdInput = IdValue | readonly IdValue[];
 
 const KNOWN_MODES = new Set<string>(["pattern", "cache", "remote", "existence"]);
 const ON_ERROR = new Set<string>(["raise", "indeterminate"]);
@@ -58,32 +68,73 @@ function isMissing(v: unknown): boolean {
   return v === null || v === undefined || (typeof v === "number" && Number.isNaN(v));
 }
 
-function isIterable(x: unknown): x is Iterable<unknown> {
-  return (
-    x !== null &&
-    x !== undefined &&
-    typeof (x as { [Symbol.iterator]?: unknown })[Symbol.iterator] === "function"
+function describe(v: unknown): string {
+  if (Array.isArray(v)) return "an array";
+  if (typeof v === "object" && v !== null) {
+    const name = (v as { constructor?: { name?: unknown } }).constructor?.name;
+    return typeof name === "string" && name !== "" && name !== "Object"
+      ? `a ${name}`
+      : "an object";
+  }
+  if (typeof v === "number") return String(v);
+  return `a ${typeof v}`;
+}
+
+/**
+ * A finite number as the decimal string Python's str() gives: an integral value
+ * with no decimal point or exponent (97490, 1e21 in full), any other value in its
+ * shortest round-trip form, with Python's two-digit exponent below 1e-4.
+ */
+function numberText(n: number): string {
+  if (Number.isInteger(n)) return BigInt(n).toString();
+  if (Math.abs(n) < 1e-4) {
+    return n.toExponential().replace(/e([+-])(\d)$/, (_m, sign, d) => `e${sign}0${d}`);
+  }
+  return String(n);
+}
+
+/** One input value as the string to check, or null when it is missing. */
+function coerceItem(v: unknown): string | null {
+  if (isMissing(v)) return null;
+  if (typeof v === "string") return v;
+  if (v instanceof String) return v.valueOf();
+  if (typeof v === "number") {
+    if (!Number.isFinite(v)) {
+      throw new TypeError(
+        `cannot check ${String(v)}: expected a string or a finite number`,
+      );
+    }
+    return numberText(v);
+  }
+  if (typeof v === "bigint") return v.toString();
+  throw new TypeError(
+    `cannot check ${describe(v)}: each value has to be a string, a finite number, null, or undefined`,
   );
 }
 
-/** A string is scalar; a non-iterable is scalar; everything else is a batch. */
+/** A string (or String object) or a single value is scalar; only an array is a batch. */
 function isScalarInput(x: unknown): boolean {
-  return typeof x === "string" || !isIterable(x);
+  return !Array.isArray(x);
 }
 
 function toItems(x: unknown): Array<string | null> {
-  if (typeof x === "string") return [x];
-  if (isIterable(x)) {
-    const out: Array<string | null> = [];
-    for (const it of x) out.push(isMissing(it) ? null : String(it));
-    return out;
+  if (Array.isArray(x)) return Array.from(x, coerceItem);
+  if (
+    x !== null &&
+    typeof x === "object" &&
+    !(x instanceof String) &&
+    typeof (x as { [Symbol.iterator]?: unknown })[Symbol.iterator] === "function"
+  ) {
+    throw new TypeError(
+      `cannot check ${describe(x)}: pass a single value or an array (convert with Array.from)`,
+    );
   }
-  return [isMissing(x) ? null : String(x)];
+  return [coerceItem(x)];
 }
 
 function prepare(sourceDb: string, opts: CheckOptions): Prepared {
   if (typeof sourceDb !== "string") {
-    throw new TypeError("sourceDb must be a string");
+    throw new TypeError("sourceDb has to be a string");
   }
   const how = opts.how ?? "pattern";
   if (typeof how !== "string" || !KNOWN_MODES.has(how)) {
@@ -105,10 +156,16 @@ function planDispatch(
   if (how === "pattern") return { mode: "pattern" };
 
   if (how === "cache") {
+    requireFilesystem();
     const version =
       opts.version != null ? String(opts.version) : defaultCacheVersion(sourceDb, spec);
     if (version === null) {
+      if (!hasBuilder(spec))
+        throw new MissingVersionError(cacheUnavailableMessage(spec));
       throw new MissingVersionError(`no snapshot version available for ${sourceDb}`);
+    }
+    if (!hasBuilder(spec) && !hasSnapshot(sourceDb, version)) {
+      throw new MissingSnapshotError(cacheUnavailableMessage(spec));
     }
     const ids = snapshotSet(sourceDb, version);
     return {
@@ -152,15 +209,24 @@ function assembleOffline(
   sourceDb: string,
 ): Result[] {
   const version = plan.mode === "cache" ? plan.version : null;
+  // Each distinct input is checked once; repeats reuse its verdict.
+  const seen = new Map<
+    string,
+    { valid: boolean; normalized: string | null; suggestion: string | null }
+  >();
   return items.map((s): Result => {
     let valid: boolean | null = null;
     let normalized: string | null = null;
     let suggestion: string | null = null;
     if (s !== null) {
-      const v =
-        plan.mode === "cache"
-          ? cacheCheck(spec, s, plan.ids, plan.retired, plan.fuzzy)
-          : checkOne(spec, s, species);
+      let v = seen.get(s);
+      if (v === undefined) {
+        v =
+          plan.mode === "cache"
+            ? cacheCheck(spec, s, plan.ids, plan.retired, plan.fuzzy)
+            : checkOne(spec, s, species);
+        seen.set(s, v);
+      }
       valid = v.valid;
       normalized = v.normalized;
       suggestion = v.suggestion;
@@ -179,15 +245,21 @@ function assembleOffline(
   });
 }
 
-/** Validate a scalar or batch offline (pattern, cache, or existence-with-snapshot). */
+/**
+ * Validate a scalar or batch offline (pattern, cache, or existence-with-snapshot).
+ * A finite number or a bigint is checked as its decimal string, and NaN counts
+ * as missing, like null and undefined. Any other value throws a TypeError, as
+ * does an iterable that is not an array (a Set, a Map, a generator).
+ */
 export function checkId(
-  x: string | Iterable<string | null | undefined>,
+  x: IdInput,
   sourceDb: string,
   opts: CheckOptions = {},
 ): Result[] {
   const { how, species, spec } = prepare(sourceDb, opts);
   const plan = planDispatch(how, sourceDb, spec, opts);
   if (plan.mode === "remote") {
+    requireResolver(spec);
     throw new BiobouncerError(
       `${how} mode needs the network; use checkIdAsync`,
       "needs_async",
@@ -196,9 +268,9 @@ export function checkId(
   return assembleOffline(toItems(x), plan, spec, species, how, sourceDb);
 }
 
-/** Validate a scalar or batch in any mode, including remote. */
+/** Validate a scalar or batch in any mode, including remote. Input rules as in checkId. */
 export async function checkIdAsync(
-  x: string | Iterable<string | null | undefined>,
+  x: IdInput,
   sourceDb: string,
   opts: CheckOptions = {},
 ): Promise<Result[]> {
@@ -248,7 +320,7 @@ function scalarize(
 
 /** Convenience over checkId: a bare verdict for a scalar, a list for a batch. */
 export function isValidId(
-  x: string | Iterable<string | null | undefined>,
+  x: IdInput,
   sourceDb: string,
   opts: Omit<CheckOptions, "onError"> = {},
 ): boolean | null | Array<boolean | null> {
@@ -257,7 +329,7 @@ export function isValidId(
 
 /** Async isValidId supporting every mode, including remote. */
 export async function isValidIdAsync(
-  x: string | Iterable<string | null | undefined>,
+  x: IdInput,
   sourceDb: string,
   opts: Omit<CheckOptions, "onError"> = {},
 ): Promise<boolean | null | Array<boolean | null>> {

@@ -15,9 +15,10 @@ offline: the same arguments always produce the same column, in both languages.
 
 from __future__ import annotations
 
+import numbers
 import re
 
-from ._cache import _snapshot_retired, snapshot_set
+from ._cache import require_snapshot
 from ._registry import Source, get_source
 from .core import check_id
 
@@ -127,19 +128,31 @@ def _row(source_db: str, value, how: str, version: str | None) -> dict:
 def _rows_for(
     source_db: str, values, target: str, limit: int, how: str, version: str | None
 ) -> list[dict]:
-    """Label ``values`` and keep up to ``limit`` that land in ``target``."""
-    rows = []
+    """Label ``values`` and keep up to ``limit`` that land in ``target``.
+
+    The loop stops before labeling once ``limit`` rows are kept, so a limit of
+    zero gives no rows.
+    """
+    rows: list[dict] = []
     seen = set()
     for value in values:
+        if len(rows) >= limit:
+            break
         if value in seen:
             continue
         seen.add(value)
         row = _row(source_db, value, how, version)
         if row["category"] == target:
             rows.append(row)
-        if len(rows) >= limit:
-            break
     return rows
+
+
+def _missing_rows(source_db: str, count: int, how: str, version: str | None):
+    """Exactly ``count`` missing rows. They are all alike, so none is deduplicated."""
+    if count == 0:
+        return []
+    row = _row(source_db, None, how, version)
+    return [dict(row) for _ in range(count)]
 
 
 def _interleave(buckets: dict[str, list[dict]]) -> list[dict]:
@@ -152,6 +165,16 @@ def _interleave(buckets: dict[str, list[dict]]) -> list[dict]:
             if i < len(bucket):
                 out.append(bucket[i])
     return out
+
+
+_SYNTH_MODES = ("pattern", "cache")
+
+
+def _check_count(name: str, value) -> int:
+    """Return ``value`` when it is a non-negative integer, else raise ``ValueError``."""
+    if isinstance(value, bool) or not isinstance(value, numbers.Integral) or value < 0:
+        raise ValueError(f"{name} has to be a non-negative integer, got {value!r}.")
+    return int(value)
 
 
 def synthesize(
@@ -169,14 +192,19 @@ def synthesize(
     Args:
         source_db: Source key, for example ``"mondo"``. See ``sources()``.
         how: Checking mode to label against. ``"pattern"`` (the shape, any source)
-            or ``"cache"`` (the snapshot; the source must ship one).
+            or ``"cache"`` (the snapshot; only for a source that ships one). Any
+            other mode raises ``ValueError``, so generation never uses the
+            network.
         version: In cache mode, the snapshot version. Defaults to ``"sample"``.
         n_valid: How many well-formed / in-snapshot ids to include.
         n_repairable: How many repairable ids (a wrong-case or unpadded form that
             suggests a valid id, or in cache mode a retired id that maps to a
             successor). Sources with no such form yield none.
         n_invalid: How many hard-invalid ids.
-        missing: How many missing cells (``None``).
+        missing: How many missing cells (``None``). Each count is a
+            non-negative integer; anything else raises ``ValueError``. A
+            category never holds more rows than its count, and ``missing=k``
+            gives exactly ``k`` missing rows.
         seed: Shifts the numeric variants, for a different but still deterministic
             column (pattern mode).
 
@@ -187,11 +215,20 @@ def synthesize(
         checker returned for that input. Categories a source cannot produce are
         simply absent.
     """
+    if how not in _SYNTH_MODES:
+        raise ValueError(
+            f"synthesize() labels with how='pattern' or how='cache', got {how!r}."
+        )
+    n_valid = _check_count("n_valid", n_valid)
+    n_repairable = _check_count("n_repairable", n_repairable)
+    n_invalid = _check_count("n_invalid", n_invalid)
+    missing = _check_count("missing", missing)
     source = get_source(source_db)
     if how == "cache":
         version = version or "sample"
-        ids = sorted(snapshot_set(source_db, version))
-        retired = _snapshot_retired(source_db, version)
+        snapshot = require_snapshot(source_db, version)
+        ids = sorted(snapshot.ids)
+        retired = snapshot.retired
         valid_values = ids[:n_valid]
         repairable_values = sorted(retired) + _repairable_values(source)
         absent = _wellformed_absent(source)
@@ -209,8 +246,6 @@ def synthesize(
         "invalid": _rows_for(
             source_db, invalid_values, "invalid", n_invalid, how, version
         ),
-        "missing": _rows_for(
-            source_db, [None] * missing, "missing", missing, how, version
-        ),
+        "missing": _missing_rows(source_db, missing, how, version),
     }
     return _interleave(buckets)

@@ -19,7 +19,7 @@ synthesize_ids(
 \item{source_db}{Source key, for example \code{"mondo"}. See \code{\link[=sources]{sources()}}.}
 
 \item{how}{Checking mode to label against: \code{"pattern"} (the shape, any source)
-or \code{"cache"} (the snapshot; the source must ship one).}
+or \code{"cache"} (the snapshot; only for a source that ships one).}
 
 \item{version}{In cache mode, the snapshot version. Defaults to \code{"sample"}.}
 
@@ -33,7 +33,9 @@ none there.}
 
 \item{n_invalid}{How many hard-invalid ids (neither valid nor suggestible).}
 
-\item{missing}{How many missing cells (\code{NA}).}
+\item{missing}{How many missing cells (\code{NA}). Each count is a single
+non-negative whole number, and a category never exceeds its count, so all
+counts at zero give an empty column.}
 
 \item{seed}{Shifts the numeric variants, for a different but still deterministic
 column (pattern mode).}

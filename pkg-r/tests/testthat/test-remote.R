@@ -87,7 +87,7 @@ test_that("an unexpected remote status raises a remote error", {
     check_id("MONDO:0005148", source_db = "mondo", how = "remote"),
     class = "biobouncer_error_remote"
   )
-  # An indeterminate status must not be cached.
+  # An indeterminate status is never cached.
   expect_false(file.exists(.remote_cache_path("ols", "mondo", "MONDO:0005148")))
 })
 
@@ -251,7 +251,7 @@ test_that("ensembl and uniprot verdicts round-trip through the cache", {
   expect_true(check_id("P01308", source_db = "uniprot", how = "remote")$valid)
   expect_false(check_id("O99999", source_db = "uniprot", how = "remote")$valid)
 
-  # A second lookup must come from the cache and never touch the network.
+  # A second lookup comes from the cache and never touches the network.
   withr::local_options(
     biobouncer.remote_transport = function(url, timeout) {
       stop("network must not be used when a cached response exists")
@@ -355,12 +355,31 @@ test_that("a cached response older than the TTL is refetched", {
 test_that(".remote_ttl reads the environment", {
   withr::local_envvar(BIOBOUNCER_REMOTE_TTL = "")
   expect_null(.remote_ttl())
-  for (off in c("0", "-5", "not-a-number")) {
+  withr::local_envvar(BIOBOUNCER_REMOTE_TTL = "0")
+  expect_no_warning(expect_null(.remote_ttl()))
+  for (off in c("-5", "not-a-number")) {
+    .biobouncer_cache$ttl_warned <- NULL
     withr::local_envvar(BIOBOUNCER_REMOTE_TTL = off)
-    expect_null(.remote_ttl())
+    expect_warning(
+      expect_null(.remote_ttl()),
+      class = "biobouncer_warning_ttl"
+    )
   }
   withr::local_envvar(BIOBOUNCER_REMOTE_TTL = "3600")
   expect_identical(.remote_ttl(), 3600)
+})
+
+test_that("a bad BIOBOUNCER_REMOTE_TTL warns once, naming the value", {
+  .biobouncer_cache$ttl_warned <- NULL
+  withr::defer(.biobouncer_cache$ttl_warned <- NULL)
+  withr::local_envvar(BIOBOUNCER_REMOTE_TTL = "1h")
+  expect_warning(
+    expect_null(.remote_ttl()),
+    regexp = "1h",
+    class = "biobouncer_warning_ttl"
+  )
+  # The value still means no expiry, and the warning is not repeated.
+  expect_no_warning(expect_null(.remote_ttl()))
 })
 
 test_that(".is_stale applies the ttl rules", {
@@ -428,4 +447,115 @@ test_that(".redact_url masks credentials only", {
   expect_true(grepl("email=REDACTED", redacted, fixed = TRUE))
   expect_true(grepl("tool=biobouncer", redacted, fixed = TRUE))
   expect_true(grepl("id=NM_000546", redacted, fixed = TRUE))
+})
+
+test_that("the remote cache file name carries a hash of the exact id", {
+  vectors <- c(
+    "NM_004006.2:c.100+5del" = "NM_004006.2_c.100_5del-4f79262069da.json",
+    "NM_004006.2:c.100_5del" = "NM_004006.2_c.100_5del-2f6e901ca3aa.json",
+    "tp53" = "tp53-24b641060fac.json",
+    "TP53" = "TP53-ec0901093fd9.json",
+    "MONDO:0005148" = "MONDO_0005148-aeb19c0614d9.json"
+  )
+  for (id in names(vectors)) {
+    expect_identical(basename(.remote_cache_path("r", "s", id)), vectors[[id]])
+  }
+  # The safe form alone is unchanged, since fixture names use it.
+  expect_identical(
+    .safe_ident("NM_004006.2:c.100+5del"),
+    "NM_004006.2_c.100_5del"
+  )
+})
+
+test_that("two ids with the same safe form get separate lookups", {
+  withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
+  calls <- character(0)
+  withr::local_options(
+    biobouncer.remote_transport = function(url, timeout) {
+      calls <<- c(calls, url)
+      if (grepl("%2B5del$", url)) {
+        list(status = 200, body = NULL)
+      } else {
+        list(status = 422, body = NULL)
+      }
+    }
+  )
+  ids <- c("NM_004006.2:c.100+5del", "NM_004006.2:c.100_5del")
+  expect_identical(check_id(ids, "hgvs", how = "remote")$valid, c(TRUE, FALSE))
+  expect_length(calls, 2L)
+  # Each verdict has its own cache entry, so a second run agrees offline.
+  withr::local_options(
+    biobouncer.remote_transport = function(url, timeout) {
+      stop("the network was reached on a cache hit")
+    }
+  )
+  expect_identical(
+    check_id(rev(ids), "hgvs", how = "remote")$valid,
+    c(FALSE, TRUE)
+  )
+})
+
+# genenames matches a symbol without case: any spelling of BRCA1 returns the
+# approved record, whose symbol is BRCA1.
+.stub_genenames_brca1 <- function(url, timeout) {
+  if (toupper(sub(".*/symbol/", "", url)) == "BRCA1") {
+    doc <- list(symbol = "BRCA1", status = "Approved")
+    list(
+      status = 200,
+      body = list(response = list(numFound = 1, docs = list(doc)))
+    )
+  } else {
+    list(
+      status = 200,
+      body = list(response = list(numFound = 0, docs = list()))
+    )
+  }
+}
+
+test_that("genenames suggests the approved spelling for a mis-cased symbol", {
+  withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
+  withr::local_options(biobouncer.remote_transport = .stub_genenames_brca1)
+  res <- check_id(c("brca1", "BRCA1", "Brca1"), "hgnc", how = "remote")
+  expect_identical(res$valid, c(FALSE, TRUE, FALSE))
+  expect_identical(res$normalized, c(NA, "BRCA1", NA))
+  expect_identical(res$suggestion, c("BRCA1", NA, "BRCA1"))
+  # The cached body keeps the symbol, so the cache gives the same verdicts.
+  withr::local_options(
+    biobouncer.remote_transport = function(url, timeout) {
+      stop("the network was reached on a cache hit")
+    }
+  )
+  again <- check_id(c("brca1", "BRCA1", "Brca1"), "hgnc", how = "remote")
+  expect_identical(again$valid, res$valid)
+  expect_identical(again$suggestion, res$suggestion)
+})
+
+test_that("a uniprot secondary accession suggests its primary accession", {
+  withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
+  reviewed <- "UniProtKB reviewed (Swiss-Prot)"
+  bodies <- list(
+    Q15086 = list(primaryAccession = "P04637", entryType = reviewed),
+    P04637 = list(primaryAccession = "P04637", entryType = reviewed),
+    # A body with no primaryAccession keeps the plain existence verdict.
+    P01308 = list(entryType = reviewed)
+  )
+  withr::local_options(
+    biobouncer.remote_transport = function(url, timeout) {
+      acc <- sub(".*uniprotkb/([^.?/]+).*", "\\1", url)
+      list(status = 200, body = bodies[[acc]])
+    }
+  )
+  ids <- c("Q15086", "P04637", "P01308")
+  res <- check_id(ids, "uniprot", how = "remote")
+  expect_identical(res$valid, c(FALSE, TRUE, TRUE))
+  expect_identical(res$suggestion, c("P04637", NA, NA))
+  # The cached body keeps primaryAccession, so the cache agrees.
+  withr::local_options(
+    biobouncer.remote_transport = function(url, timeout) {
+      stop("the network was reached on a cache hit")
+    }
+  )
+  again <- check_id(ids, "uniprot", how = "remote")
+  expect_identical(again$valid, res$valid)
+  expect_identical(again$suggestion, res$suggestion)
 })

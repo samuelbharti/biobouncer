@@ -8,7 +8,7 @@ site, a TypeDoc site, and several READMEs. The llms.txt convention
 that gap: a short curated index, and a full file an agent can paste as context.
 
 llms-full.txt is the Python documentation pages concatenated behind a generated
-header, so it is regenerated from the docs rather than hand-written. A
+header, so it is regenerated from the docs, not hand-written. A
 hand-written copy would drift the first time a page or the API changed. Run
 
     python tools/gen_llms.py
@@ -47,10 +47,17 @@ PAGES = [
     "guide.md",
     "report.md",
     "examples.md",
+    "sample-sheet.md",
+    "pipelines.md",
+    "api-input.md",
     "variants.md",
     "cli.md",
     "sources.md",
 ]
+
+# Docs pages left out of llms-full.txt on purpose. Every other page in
+# pkg-py/docs has to be listed in PAGES, so a new page cannot be forgotten.
+SKIPPED = {"reference.md"}
 
 
 def package_version() -> str:
@@ -144,14 +151,14 @@ npm install biobouncer
 
 Cache mode uses the newest snapshot already installed for the source, so no
 `version` argument is needed. `hgnc` and several ontologies ship one, so
-`how="cache"` works offline out of the box. `pull()` downloads a fresh snapshot
+`how="cache"` works offline with no download. `pull()` downloads a fresh snapshot
 for a source that has no bundled one, or to update an existing one.
 
 ## The result
 
 Every check returns one record per input, in order, with these fields:
 `input`, `valid`, `normalized`, `suggestion`, `source_db`, `version`, `species`,
-`how`, `error`. A missing input keeps `valid` empty rather than turning into a
+`how`, `error`. A missing input keeps `valid` empty and never turns into a
 silent `False`. `suggestion` holds the repaired form of a wrong but fixable id.
 
 ## Python, R, and JavaScript
@@ -227,7 +234,7 @@ def build_index(version: str, sources: int) -> str:
 - [Overview]({SITE}/): what biobouncer is, with install and a first example.
 - [Python documentation]({SITE}/py/): guide, column cleaning, examples, CLI, and API reference.
 - [R documentation]({SITE}/r/): reference and vignettes.
-- [JavaScript documentation]({SITE}/js/): API reference from the TypeScript types, with the README as the guide.
+- [JavaScript documentation]({SITE}/js/): API reference from the TypeScript types, the README, and guides for checking a CSV file and validating input.
 
 ## Use it
 
@@ -263,6 +270,16 @@ def main(argv: list[str]) -> int:
     checking = argv == ["--check"]
     if argv and not checking:
         sys.exit(f"usage: {Path(__file__).name} [--check]")
+
+    on_disk = {path.name for path in DOCS.glob("*.md")}
+    unlisted = sorted(on_disk - set(PAGES) - SKIPPED)
+    missing = sorted(set(PAGES) - on_disk)
+    if unlisted or missing:
+        for name in unlisted:
+            print(f"  pkg-py/docs/{name} is in neither PAGES nor SKIPPED")
+        for name in missing:
+            print(f"  PAGES lists {name}, which is not in pkg-py/docs")
+        sys.exit("update PAGES or SKIPPED in tools/gen_llms.py")
 
     version, sources = package_version(), source_count()
     files = {

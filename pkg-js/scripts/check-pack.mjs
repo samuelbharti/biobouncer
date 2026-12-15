@@ -1,6 +1,6 @@
 // Verify the published tarball carries what the package needs and nothing it
-// should not: the compiled entry points and the snapshots must be present, and
-// the corpus, fixtures, and sources must never leak. The npm analog of
+// should not: the compiled entry points and the snapshots are present, and
+// the corpus, fixtures, and sources never leak. The npm analog of
 // tools/check_dist.py.
 
 import { execSync } from "node:child_process";

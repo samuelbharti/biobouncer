@@ -3,7 +3,7 @@
 Remote mode mirrors cache mode, with membership in a pinned snapshot replaced by
 live existence via a resolver. A resolver names one API and knows how to build a
 lookup URL, read a status and body into an existence verdict, and reduce a
-response to the minimal body worth caching. The resolvers cover OLS (EBI
+response to the minimal body to cache. The resolvers cover OLS (EBI
 Ontology Lookup Service) for the ontology sources, Ensembl for stable ids,
 UniProt for protein accessions, Mutalyzer for HGVS variant descriptions, dbSNP
 for reference SNP ids, RCSB PDB for structure ids, ChEMBL for compound and other
@@ -16,7 +16,10 @@ E-utilities for RefSeq and ClinVar accessions.
 from __future__ import annotations
 
 import concurrent.futures
+import hashlib
+import http.client
 import json
+import math
 import os
 import re
 import sys
@@ -25,6 +28,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -102,7 +106,9 @@ _rate_last_call: dict[str, float] = {}
 
 
 def _min_interval_for(host: str) -> float:
-    if host.endswith("ncbi.nlm.nih.gov"):
+    # Match the NCBI domain and its subdomains only, so a host such as
+    # "notncbi.nlm.nih.gov" is not throttled as NCBI.
+    if host == "ncbi.nlm.nih.gov" or host.endswith(".ncbi.nlm.nih.gov"):
         return 0.1 if os.environ.get("NCBI_API_KEY") else 1.0 / 3.0
     return 0.0
 
@@ -144,8 +150,8 @@ def _http_get_once(url: str, timeout: int = 30) -> tuple[int, dict | None]:
 def _http_post_once(url: str, data: str, timeout: int = 30) -> tuple[int, dict | None]:
     """One POST request with a JSON body: return ``(status, parsed_json)``.
 
-    Used by GraphQL resolvers (Open Targets), where the query travels in the body
-    rather than the URL. Failure handling matches ``_http_get_once``.
+    Used by GraphQL resolvers (Open Targets), where the query travels in the body,
+    not the URL. Failure handling matches ``_http_get_once``.
     """
     request = urllib.request.Request(
         url,
@@ -160,7 +166,7 @@ def _http_post_once(url: str, data: str, timeout: int = 30) -> tuple[int, dict |
     return _read_response(request, url, timeout)
 
 
-# Query parameters that carry a credential and must never be persisted or logged.
+# Query parameters that carry a credential, never persisted or logged.
 _REDACTED_PARAMS = ("api_key", "email")
 
 
@@ -168,9 +174,9 @@ def _redact_url(url: str) -> str:
     """Mask secret query parameters (the NCBI key, contact email) in a URL.
 
     The request URL is stored in the remote cache and shown in error messages, so
-    any credential in its query string must not leak to disk or a bug report. A
-    URL with no secret parameter is returned unchanged, so offline fixtures and
-    cached files stay byte-identical.
+    any credential in its query string is masked so it never leaks to disk or a
+    bug report. A URL with no secret parameter is returned unchanged, so offline
+    fixtures and cached files stay byte-identical.
     """
     split = urllib.parse.urlsplit(url)
     if not split.query:
@@ -189,16 +195,33 @@ def _redact_url(url: str) -> str:
 def _read_response(
     request: urllib.request.Request, url: str, timeout: int
 ) -> tuple[int, dict | None]:
+    """Send ``request`` and return ``(status, parsed_body)``.
+
+    An HTTP error status flows through as a status. A transport failure raises
+    ``RemoteError``: a network or timeout error (``URLError``, ``TimeoutError``,
+    ``ConnectionError`` and any other ``OSError``) and a broken HTTP exchange
+    (``http.client.HTTPException``, such as ``IncompleteRead`` for a truncated
+    body or ``BadStatusLine`` for a reply that is not HTTP). ``_retry_request``
+    retries it, so ``on_error="indeterminate"`` sees it as one indeterminate id.
+    """
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
             return response.status, _parse_body(
                 response.read().decode("utf-8", errors="replace")
             )
     except urllib.error.HTTPError as error:
-        return error.code, _parse_body(error.read().decode("utf-8", errors="replace"))
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        try:
+            text = error.read().decode("utf-8", errors="replace")
+        except (http.client.HTTPException, OSError):
+            text = ""  # The status decides; an unreadable error body is dropped.
+        return error.code, _parse_body(text)
+    except (http.client.HTTPException, OSError) as error:
+        detail = str(error).strip()
+        name = type(error).__name__
+        if isinstance(error, http.client.HTTPException) and not detail.startswith(name):
+            detail = f"{name}: {detail}"
         raise RemoteError(
-            f"Remote request failed for {_redact_url(url)!r}: {error}"
+            f"Remote request failed for {_redact_url(url)!r}: {detail}"
         ) from error
 
 
@@ -254,12 +277,31 @@ def _utc_stamp() -> str:
     return _utc_now().strftime(_STAMP_FORMAT)
 
 
+_ttl_warned = False
+
+
+def _warn_bad_ttl(raw: str) -> None:
+    """Warn once per process that ``BIOBOUNCER_REMOTE_TTL`` was not usable."""
+    global _ttl_warned
+    if _ttl_warned:
+        return
+    _ttl_warned = True
+    warnings.warn(
+        f"BIOBOUNCER_REMOTE_TTL={raw!r} is not a non-negative number of seconds, "
+        "so it is ignored and cached remote responses do not expire.",
+        UserWarning,
+        stacklevel=2,
+    )
+
+
 def _remote_ttl() -> float | None:
     """Cache time-to-live in seconds from ``BIOBOUNCER_REMOTE_TTL``, or None.
 
-    Unset, non-numeric, or non-positive means no expiry: a cached response is
-    served regardless of age. A positive value makes a cached response older
-    than that many seconds stale, so it is refetched.
+    Unset, empty, or zero means no expiry: a cached response is served
+    regardless of age. A positive value makes a cached response older than that
+    many seconds stale, so it is refetched. Any other value (``1h``, ``-5``,
+    ``nan``) also means no expiry, and the first one seen in a process gives a
+    ``UserWarning`` that names it.
     """
     raw = os.environ.get("BIOBOUNCER_REMOTE_TTL")
     if not raw:
@@ -267,6 +309,9 @@ def _remote_ttl() -> float | None:
     try:
         ttl = float(raw)
     except ValueError:
+        ttl = math.nan
+    if math.isnan(ttl) or ttl < 0:
+        _warn_bad_ttl(raw)
         return None
     return ttl if ttl > 0 else None
 
@@ -286,19 +331,66 @@ def _is_stale(fetched_at: str | None, ttl: float | None) -> bool:
     return (_utc_now() - stamped).total_seconds() > ttl
 
 
-def _ols_count(body: dict | None) -> int:
-    """The matching-term count in an OLS response, 0 when absent or malformed."""
-    page = (body or {}).get("page") or {}
-    total = page.get("totalElements") or 0
-    try:
-        return int(total)
-    except (TypeError, ValueError):
-        return 0
+_DIGITS = re.compile("[0-9]+")
+
+
+def _unreadable(api: str, field: str) -> RemoteError:
+    """The error for a 200 response that does not carry the field a verdict reads.
+
+    An outage or proxy page, an empty body, or a reply in another shape answers
+    200 without the answer. Reading it as absent would cache a wrong verdict, so
+    it is indeterminate: raised, never cached, and ``valid=None`` under
+    ``on_error="indeterminate"``.
+    """
+    return RemoteError(f"{api} returned a 200 response with no readable {field}.")
+
+
+def _field(body: object, *path: str) -> object:
+    """Follow ``path`` through nested JSON objects; None when any step is missing."""
+    for key in path:
+        if not isinstance(body, dict):
+            return None
+        body = body.get(key)
+    return body
+
+
+def _count(value: object, allow_string: bool) -> float | None:
+    """A count from a JSON field, or None when it is not one.
+
+    A count is a finite JSON number (not a boolean). With ``allow_string``, a
+    string of ASCII digits (``"12"``) is a count too, as E-utilities and Solr
+    send them.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value) if math.isfinite(value) else None
+    if allow_string and isinstance(value, str) and _DIGITS.fullmatch(value):
+        return float(value)
+    return None
+
+
+def _ols_count(body: dict | None) -> float:
+    """The matching-term count (``page.totalElements``) of an OLS response."""
+    count = _count(_field(body, "page", "totalElements"), allow_string=False)
+    if count is None:
+        raise _unreadable("OLS", "page.totalElements")
+    return count
+
+
+def _ols_term(body: dict | None) -> dict:
+    """The first term of an OLS response, or an empty dict when there is none."""
+    terms = _field(body, "_embedded", "terms")
+    term = terms[0] if isinstance(terms, list) and terms else None
+    return term if isinstance(term, dict) else {}
 
 
 def _uniprot_active(body: dict | None) -> bool:
     """Whether a UniProt entry is an active (non-deleted) UniProtKB record."""
-    return str((body or {}).get("entryType", "")).startswith("UniProtKB")
+    entry_type = _field(body, "entryType")
+    if not isinstance(entry_type, str):
+        raise _unreadable("UniProt", "entryType")
+    return entry_type.startswith("UniProtKB")
 
 
 def _normalize_obo(s: str | None) -> str | None:
@@ -336,7 +428,7 @@ def _uniprot_species_ok(source: Source, body: dict | None, species) -> bool:
 
     Lenient: a missing species, a source without the organism scheme, a species
     outside the map, or a body with no organism taxon id all pass. Otherwise the
-    entry's organism taxon id must equal the requested taxon.
+    entry's organism taxon id has to equal the requested taxon.
     """
     if species is None:
         return True
@@ -364,12 +456,16 @@ class Resolver:
     ``subkey`` names the cache and fixture subdirectory for a source (the
     ontology for OLS, a fixed endpoint name otherwise). ``url`` builds the
     lookup URL. ``exists`` turns ``(status, body)`` into a verdict and raises
-    ``RemoteError`` for an indeterminate status. ``cache_body`` reduces a
-    response to the minimal body worth persisting. ``species_ok`` decides, for
-    an id that exists, whether it belongs to the requested species; it reads the
-    id prefix, the response body, or neither depending on the source. ``retired``
-    decides, for an id that exists, whether it is obsolete and returns
-    ``(is_retired, successor)`` with the successor as a colon obo_id or None.
+    ``RemoteError`` for an indeterminate status, or for a 200 response whose
+    body lacks the field the verdict reads. ``cache_body`` reduces a response to
+    the minimal body to persist, and keeps every field ``exists`` and
+    ``retired`` read, so a cached entry gives the same verdict. ``species_ok``
+    decides, for an id that exists, whether it belongs to the requested species;
+    it reads the id prefix, the response body, or neither depending on the
+    source. ``retired(source, ident, body)`` decides, for an id that exists,
+    whether it is not current and returns ``(is_retired, successor)``. It gets
+    the requested id, so a resolver can compare it with the record it got back
+    (an approved symbol of another case, a primary accession).
     """
 
     name: str
@@ -378,7 +474,7 @@ class Resolver:
     exists: Callable[[int, dict | None], bool]
     cache_body: Callable[[int, dict | None], dict | None]
     species_ok: Callable[[Source, str, dict | None, object], bool]
-    retired: Callable[[Source, dict | None], tuple[bool, str | None]]
+    retired: Callable[[Source, str, dict | None], tuple[bool, str | None]]
     # A GraphQL/POST resolver sets ``body`` to build the request body for an id;
     # when it is None (the default) the request is a GET with the query in the URL.
     body: Callable[[Source, str], str] | None = None
@@ -416,10 +512,9 @@ def _ols_exists(status: int, body: dict | None) -> bool:
 
 def _ols_cache_body(status: int, body: dict | None) -> dict | None:
     if status == 200:
-        terms = ((body or {}).get("_embedded") or {}).get("terms")
-        term = (terms[0] if terms else None) or {}
+        term = _ols_term(body)
         return {
-            "page": {"totalElements": _ols_count(body)},
+            "page": {"totalElements": _field(body, "page", "totalElements")},
             "_embedded": {
                 "terms": [
                     {
@@ -437,11 +532,10 @@ def _ols_species_ok(source: Source, ident: str, body: dict | None, species) -> b
     return True
 
 
-def _ols_retired(source: Source, body: dict | None) -> tuple[bool, str | None]:
-    terms = ((body or {}).get("_embedded") or {}).get("terms")
-    if not terms:
-        return False, None
-    term = terms[0] or {}
+def _ols_retired(
+    source: Source, ident: str, body: dict | None
+) -> tuple[bool, str | None]:
+    term = _ols_term(body)
     if term.get("is_obsolete"):
         return True, _normalize_obo(term.get("term_replaced_by"))
     return False, None
@@ -474,7 +568,9 @@ def _ensembl_species_ok(source: Source, ident: str, body: dict | None, species) 
     return _species_ok(source, ident, species)
 
 
-def _ensembl_retired(source: Source, body: dict | None) -> tuple[bool, str | None]:
+def _ensembl_retired(
+    source: Source, ident: str, body: dict | None
+) -> tuple[bool, str | None]:
     # Ensembl existence has no obsolete-with-successor concept here.
     return False, None
 
@@ -496,11 +592,13 @@ def _uniprot_exists(status: int, body: dict | None) -> bool:
 
 
 def _uniprot_cache_body(status: int, body: dict | None) -> dict | None:
+    # Keep the primary accession (a secondary accession answers with its primary
+    # entry), the entry type, and the organism taxon.
     if status == 200:
-        taxon = ((body or {}).get("organism") or {}).get("taxonId")
         return {
-            "entryType": (body or {}).get("entryType"),
-            "organism": {"taxonId": taxon},
+            "primaryAccession": _field(body, "primaryAccession"),
+            "entryType": _field(body, "entryType"),
+            "organism": {"taxonId": _field(body, "organism", "taxonId")},
         }
     return None
 
@@ -512,8 +610,16 @@ def _uniprot_species_ok_id(
     return _uniprot_species_ok(source, body, species)
 
 
-def _uniprot_retired(source: Source, body: dict | None) -> tuple[bool, str | None]:
-    # UniProt retirement is modeled as inactive existence, not a successor here.
+def _uniprot_retired(
+    source: Source, ident: str, body: dict | None
+) -> tuple[bool, str | None]:
+    # A secondary accession resolves to its primary entry. It is not the current
+    # accession, so it is invalid and the primary accession is suggested. A body
+    # with no primaryAccession is read as current. A deleted entry is handled by
+    # exists (an inactive entryType), not here.
+    primary = _field(body, "primaryAccession")
+    if isinstance(primary, str) and primary and primary != ident:
+        return True, primary
     return False, None
 
 
@@ -537,7 +643,7 @@ def _mutalyzer_exists(status: int, body: dict | None) -> bool:
 
 
 def _mutalyzer_cache_body(status: int, body: dict | None) -> dict | None:
-    # The status carries the whole verdict, so no body is worth persisting.
+    # The status carries the whole verdict, so no body is persisted.
     return None
 
 
@@ -548,7 +654,9 @@ def _mutalyzer_species_ok(
     return True
 
 
-def _mutalyzer_retired(source: Source, body: dict | None) -> tuple[bool, str | None]:
+def _mutalyzer_retired(
+    source: Source, ident: str, body: dict | None
+) -> tuple[bool, str | None]:
     return False, None
 
 
@@ -561,15 +669,31 @@ def _dbsnp_url(source: Source, ident: str) -> str:
     return f"https://api.ncbi.nlm.nih.gov/variation/v0/refsnp/{number}"
 
 
+_DBSNP_PRIMARY = "primary_snapshot_data"
+_DBSNP_MERGED = "merged_snapshot_data"
+_DBSNP_WITHDRAWN = "withdrawn_snapshot_data"
+
+
+def _dbsnp_has(body: dict | None, block: str) -> bool:
+    """Whether a RefSNP body carries ``block`` as a JSON object."""
+    return isinstance(_field(body, block), dict)
+
+
 def _dbsnp_merged_into(body: dict | None) -> str | None:
     """The primary rsID number a merged record points to, or None for a primary."""
-    merged = (body or {}).get("merged_snapshot_data") or {}
-    ids = merged.get("merged_into") or []
-    return str(ids[0]) if ids else None
+    ids = _field(body, _DBSNP_MERGED, "merged_into")
+    return str(ids[0]) if isinstance(ids, list) and ids else None
 
 
 def _dbsnp_exists(status: int, body: dict | None) -> bool:
+    # A RefSNP record is one of three kinds, each with its own block. A 200 body
+    # with none of them does not answer the question.
     if status == 200:
+        if not any(
+            _dbsnp_has(body, block)
+            for block in (_DBSNP_PRIMARY, _DBSNP_MERGED, _DBSNP_WITHDRAWN)
+        ):
+            raise _unreadable("dbSNP", "primary, merged, or withdrawn snapshot data")
         return True
     if status == 404:
         return False
@@ -577,11 +701,16 @@ def _dbsnp_exists(status: int, body: dict | None) -> bool:
 
 
 def _dbsnp_cache_body(status: int, body: dict | None) -> dict | None:
-    # Persist only the merge pointer; a primary record needs no body.
-    if status == 200:
-        target = _dbsnp_merged_into(body)
-        if target:
-            return {"merged_snapshot_data": {"merged_into": [target]}}
+    # Persist a marker of the record kind: the merge pointer for a merged
+    # record, else an empty withdrawn, primary, or merged block.
+    if status != 200:
+        return None
+    target = _dbsnp_merged_into(body)
+    if target:
+        return {_DBSNP_MERGED: {"merged_into": [target]}}
+    for block in (_DBSNP_WITHDRAWN, _DBSNP_PRIMARY, _DBSNP_MERGED):
+        if _dbsnp_has(body, block):
+            return {block: {}}
     return None
 
 
@@ -589,11 +718,16 @@ def _dbsnp_species_ok(source: Source, ident: str, body: dict | None, species) ->
     return True
 
 
-def _dbsnp_retired(source: Source, body: dict | None) -> tuple[bool, str | None]:
-    # A merged rsID still resolves but is not current; suggest the primary id.
+def _dbsnp_retired(
+    source: Source, ident: str, body: dict | None
+) -> tuple[bool, str | None]:
+    # A merged rsID still resolves but is not current; suggest the primary id. A
+    # withdrawn rsID is not current either, and has no successor.
     target = _dbsnp_merged_into(body)
     if target:
         return True, f"rs{target}"
+    if _dbsnp_has(body, _DBSNP_WITHDRAWN):
+        return True, None
     return False, None
 
 
@@ -632,7 +766,7 @@ def _interpro_exists(status: int, body: dict | None) -> bool:
 
 
 def _interpro_cache_body(status: int, body: dict | None) -> dict | None:
-    # The status carries the whole verdict, so no body is worth persisting.
+    # The status carries the whole verdict, so no body is persisted.
     return None
 
 
@@ -643,7 +777,9 @@ def _interpro_species_ok(
     return True
 
 
-def _interpro_retired(source: Source, body: dict | None) -> tuple[bool, str | None]:
+def _interpro_retired(
+    source: Source, ident: str, body: dict | None
+) -> tuple[bool, str | None]:
     # Existence only; a deleted accession is reported as absent, not with a
     # successor.
     return False, None
@@ -668,7 +804,9 @@ def _species_agnostic(source: Source, ident: str, body: dict | None, species) ->
     return True
 
 
-def _never_retired(source: Source, body: dict | None) -> tuple[bool, str | None]:
+def _never_retired(
+    source: Source, ident: str, body: dict | None
+) -> tuple[bool, str | None]:
     return False, None
 
 
@@ -727,10 +865,17 @@ def _refseq_url(source: Source, ident: str) -> str:
     return f"{_ESUMMARY_BASE}?db={_refseq_db(ident)}&id={ident}&retmode=json{_ncbi_suffix()}"
 
 
-def _esummary_has_uid(body: dict | None) -> bool:
-    """Whether an E-utilities esummary response resolved the accession to a uid."""
-    uids = ((body or {}).get("result") or {}).get("uids") or []
-    return len(uids) >= 1
+def _esummary_uids(body: dict | None) -> list:
+    """The uid list of an E-utilities esummary response (``result.uids``).
+
+    The ``result`` object is required; a missing or non-list ``uids`` inside it
+    counts as no uid.
+    """
+    result = _field(body, "result")
+    if not isinstance(result, dict):
+        raise _unreadable("NCBI E-utilities", "result")
+    uids = result.get("uids")
+    return uids if isinstance(uids, list) else []
 
 
 def _refseq_exists(status: int, body: dict | None) -> bool:
@@ -738,14 +883,13 @@ def _refseq_exists(status: int, body: dict | None) -> bool:
     # unknown accession, so existence is decided from the body, not the status.
     if status != 200:
         raise RemoteError(f"NCBI E-utilities returned unexpected status {status}.")
-    return _esummary_has_uid(body)
+    return len(_esummary_uids(body)) >= 1
 
 
 def _refseq_cache_body(status: int, body: dict | None) -> dict | None:
     # Persist only the resolved uid list, which is all existence needs.
     if status == 200:
-        uids = ((body or {}).get("result") or {}).get("uids") or []
-        return {"result": {"uids": list(uids)}}
+        return {"result": {"uids": list(_esummary_uids(body))}}
     return None
 
 
@@ -755,13 +899,15 @@ def _clinvar_url(source: Source, ident: str) -> str:
     return f"{_ESEARCH_BASE}?db=clinvar&term={ident}&retmode=json{_ncbi_suffix()}"
 
 
-def _esearch_count(body: dict | None) -> int:
-    """The hit count from an E-utilities esearch response (it is a string)."""
-    result = (body or {}).get("esearchresult") or {}
-    try:
-        return int(result.get("count") or 0)
-    except (TypeError, ValueError):
-        return 0
+def _esearch_count(body: dict | None) -> float:
+    """The hit count of an E-utilities esearch response (``esearchresult.count``).
+
+    NCBI sends it as a string of digits; a number is accepted too.
+    """
+    count = _count(_field(body, "esearchresult", "count"), allow_string=True)
+    if count is None:
+        raise _unreadable("NCBI E-utilities", "esearchresult.count")
+    return count
 
 
 def _clinvar_exists(status: int, body: dict | None) -> bool:
@@ -771,19 +917,18 @@ def _clinvar_exists(status: int, body: dict | None) -> bool:
 
 
 def _clinvar_cache_body(status: int, body: dict | None) -> dict | None:
-    # Persist only the hit count, which is all existence needs.
+    # Persist only the hit count, as received, which is all existence needs.
     if status == 200:
-        return {"esearchresult": {"count": str(_esearch_count(body))}}
+        return {"esearchresult": {"count": _field(body, "esearchresult", "count")}}
     return None
 
 
-def _ebisearch_hitcount(body: dict | None) -> int:
-    """The hit count from an EBI Search response, 0 when absent or malformed."""
-    count = (body or {}).get("hitCount")
-    try:
-        return int(count)
-    except (TypeError, ValueError):
-        return 0
+def _ebisearch_hitcount(body: dict | None) -> float:
+    """The hit count (``hitCount``) of an EBI Search response."""
+    count = _count(_field(body, "hitCount"), allow_string=True)
+    if count is None:
+        raise _unreadable("EBI Search", "hitCount")
+    return count
 
 
 def _mirbase_url(source: Source, ident: str) -> str:
@@ -799,27 +944,37 @@ def _mirbase_exists(status: int, body: dict | None) -> bool:
 
 
 def _mirbase_cache_body(status: int, body: dict | None) -> dict | None:
-    # Persist only the hit count, which is all existence needs.
+    # Persist only the hit count, as received, which is all existence needs.
     if status == 200:
-        return {"hitCount": _ebisearch_hitcount(body)}
+        return {"hitCount": _field(body, "hitCount")}
     return None
 
 
-def _genenames_response(body: dict | None) -> dict:
-    return (body or {}).get("response") or {}
+def _genenames_doc(body: dict | None) -> dict:
+    """The first doc of a genenames response, or an empty dict when there is none."""
+    docs = _field(body, "response", "docs")
+    doc = docs[0] if isinstance(docs, list) and docs else None
+    return doc if isinstance(doc, dict) else {}
 
 
 def _genenames_approved(body: dict | None) -> bool:
-    """Whether a genenames fetch resolved to an approved symbol."""
-    resp = _genenames_response(body)
-    try:
-        found = int(resp.get("numFound") or 0)
-    except (TypeError, ValueError):
-        found = 0
+    """Whether a genenames fetch resolved to an approved symbol.
+
+    ``response.numFound`` is required (a number or a string of digits). An
+    approved doc has to carry its ``symbol``, which the case check reads.
+    """
+    found = _count(_field(body, "response", "numFound"), allow_string=True)
+    if found is None:
+        raise _unreadable("genenames.org", "response.numFound")
     if found < 1:
         return False
-    docs = resp.get("docs") or []
-    return bool(docs) and str(docs[0].get("status")) == "Approved"
+    doc = _genenames_doc(body)
+    if str(doc.get("status")) != "Approved":
+        return False
+    symbol = doc.get("symbol")
+    if not isinstance(symbol, str) or not symbol:
+        raise _unreadable("genenames.org", "symbol for the approved record")
+    return True
 
 
 def _genenames_url(source: Source, ident: str) -> str:
@@ -831,7 +986,7 @@ def _genenames_url(source: Source, ident: str) -> str:
 
 def _genenames_exists(status: int, body: dict | None) -> bool:
     # genenames answers 200 with numFound 0 for a symbol it does not know, so
-    # existence is decided from the body rather than the status.
+    # existence is decided from the body, not the status.
     if status == 200:
         return _genenames_approved(body)
     if status == 404:
@@ -840,14 +995,30 @@ def _genenames_exists(status: int, body: dict | None) -> bool:
 
 
 def _genenames_cache_body(status: int, body: dict | None) -> dict | None:
-    # Persist only the count and the first doc's status, which is all existence
-    # needs.
+    # Persist only the count and the first doc's status and symbol, which is all
+    # existence and the case check need.
     if status == 200:
-        resp = _genenames_response(body)
-        docs = resp.get("docs") or []
-        kept = [{"status": docs[0].get("status")}] if docs else []
-        return {"response": {"numFound": resp.get("numFound"), "docs": kept}}
+        doc = _genenames_doc(body)
+        kept = [{"status": doc.get("status"), "symbol": doc.get("symbol")}]
+        return {
+            "response": {
+                "numFound": _field(body, "response", "numFound"),
+                "docs": kept if doc else [],
+            }
+        }
     return None
+
+
+def _genenames_retired(
+    source: Source, ident: str, body: dict | None
+) -> tuple[bool, str | None]:
+    # genenames matches a symbol without case, so brca1 finds BRCA1. The input
+    # is not the approved spelling, so it is invalid and the approved symbol is
+    # suggested, as cache mode does.
+    symbol = _genenames_doc(body).get("symbol")
+    if isinstance(symbol, str) and symbol and symbol != ident:
+        return True, symbol
+    return False, None
 
 
 _OPENTARGETS_URL = "https://api.platform.opentargets.org/api/v4/graphql"
@@ -866,8 +1037,19 @@ def _opentargets_body(source: Source, ident: str) -> str:
     return json.dumps({"query": _OPENTARGETS_QUERY, "variables": {"ensemblId": ident}})
 
 
-def _opentargets_target(body: dict | None) -> dict | None:
-    return ((body or {}).get("data") or {}).get("target")
+def _opentargets_target(body: dict | None) -> object:
+    """The ``data.target`` of a GraphQL reply, None for a gene not covered.
+
+    A reply with a non-empty ``errors`` list, or whose ``data`` is not an
+    object, does not answer the query.
+    """
+    errors = _field(body, "errors")
+    if isinstance(errors, list) and errors:
+        raise RemoteError("Open Targets returned a 200 response with GraphQL errors.")
+    data = _field(body, "data")
+    if not isinstance(data, dict):
+        raise _unreadable("Open Targets", "data")
+    return data.get("target")
 
 
 def _opentargets_exists(status: int, body: dict | None) -> bool:
@@ -882,7 +1064,7 @@ def _opentargets_cache_body(status: int, body: dict | None) -> dict | None:
     # Persist only whether the target resolved, which is all existence needs.
     if status == 200:
         target = _opentargets_target(body)
-        keep = {"id": target.get("id")} if target else None
+        keep = None if target is None else {"id": _field(target, "id")}
         return {"data": {"target": keep}}
     return None
 
@@ -1062,7 +1244,7 @@ _GENENAMES = Resolver(
     exists=_genenames_exists,
     cache_body=_genenames_cache_body,
     species_ok=_species_agnostic,
-    retired=_never_retired,
+    retired=_genenames_retired,
 )
 
 _OPENTARGETS = Resolver(
@@ -1099,11 +1281,21 @@ _RESOLVERS = {
 }
 
 
+def _remote_cache_name(ident: str) -> str:
+    """The cache file name for ``ident``: ``<safe_ident>-<hash>.json``.
+
+    ``_safe_ident`` alone maps different ids to one name (``c.100+5del`` and
+    ``c.100_5del``; ``tp53`` and ``TP53`` on a case-insensitive file system), so
+    the name ends with the first 12 hex characters of the SHA-256 of the exact
+    id, UTF-8 encoded. R and JavaScript build the same name.
+    """
+    digest = hashlib.sha256(ident.encode("utf-8")).hexdigest()[:12]
+    return f"{_safe_ident(ident)}-{digest}.json"
+
+
 def _remote_cache_path(resolver_name: str, subkey: str, ident: str) -> Path:
     """On-disk path for a cached remote response."""
-    return (
-        cache_dir() / "remote" / resolver_name / subkey / f"{_safe_ident(ident)}.json"
-    )
+    return cache_dir() / "remote" / resolver_name / subkey / _remote_cache_name(ident)
 
 
 def _post_existence(
@@ -1112,10 +1304,24 @@ def _post_existence(
     """Verdict for an id already confirmed to exist: species then retirement."""
     if not resolver.species_ok(source, ident, body, species):
         return False, None
-    is_retired, successor = resolver.retired(source, body)
+    is_retired, successor = resolver.retired(source, ident, body)
     if is_retired:
         return False, successor
     return True, None
+
+
+def _verdict(
+    resolver: Resolver,
+    source: Source,
+    ident: str,
+    status: int,
+    body: dict | None,
+    species,
+) -> tuple[bool, str | None]:
+    """``(valid, successor)`` from one response; raises ``RemoteError`` if undecided."""
+    if not resolver.exists(status, body):
+        return False, None
+    return _post_existence(resolver, source, ident, body, species)
 
 
 def _remote_lookup(
@@ -1138,12 +1344,13 @@ def _remote_lookup(
     The cache is keyed by id only; species is compared at read time against the
     cached body, so one cached response answers any species. ``refresh`` skips
     the cache and refetches; a cached response older than ``BIOBOUNCER_REMOTE_TTL``
-    seconds is refetched too. An indeterminate status or an exhausted-retry
-    network failure raises before the cache is written, so a response that gives
-    no definite answer is never persisted. When ``on_error`` is
-    ``"indeterminate"`` that failure is caught and returned as
-    ``(None, None, <stamp>, <message>)`` instead, so one unreachable id does not
-    unwind the whole batch.
+    seconds is refetched too, and so is a cached entry the current verdict
+    cannot read (one an older version wrote). An indeterminate status, a 200
+    response without the field the verdict reads, or an exhausted-retry network
+    failure raises before the cache is written, so a response that gives no
+    definite answer is never persisted. When ``on_error`` is ``"indeterminate"``
+    that failure is caught and returned as ``(None, None, <stamp>, <message>)``
+    instead, so one unreachable id does not unwind the whole batch.
     """
     path = _remote_cache_path(resolver.name, resolver.subkey(source), ident)
     if not refresh and path.is_file():
@@ -1151,23 +1358,25 @@ def _remote_lookup(
             cached = json.loads(path.read_text(encoding="utf-8"))
             status, body = cached["status"], cached.get("body")
             fetched_at = cached.get("fetched_at")
-        except (json.JSONDecodeError, KeyError, OSError):
+        except (json.JSONDecodeError, KeyError, TypeError, AttributeError, OSError):
             pass  # A corrupt or partial cache file is ignored and refetched.
         else:
             if not _is_stale(fetched_at, _remote_ttl()):
-                if not resolver.exists(status, body):
-                    return False, None, fetched_at, None
-                valid, successor = _post_existence(
-                    resolver, source, ident, body, species
-                )
-                return valid, successor, fetched_at, None
+                try:
+                    valid, successor = _verdict(
+                        resolver, source, ident, status, body, species
+                    )
+                except RemoteError:
+                    pass  # An entry the verdict cannot read is refetched.
+                else:
+                    return valid, successor, fetched_at, None
     url = resolver.url(source, ident)
     try:
         if resolver.body is not None:
             status, body = _http_post(url, resolver.body(source, ident))
         else:
             status, body = _http_get(url)
-        result = resolver.exists(status, body)
+        valid, successor = _verdict(resolver, source, ident, status, body, species)
     except RemoteError as error:
         if on_error != "indeterminate":
             raise
@@ -1185,9 +1394,6 @@ def _remote_lookup(
             }
         ),
     )
-    if not result:
-        return False, None, fetched_at, None
-    valid, successor = _post_existence(resolver, source, ident, body, species)
     return valid, successor, fetched_at, None
 
 
@@ -1323,6 +1529,7 @@ def remote_verdicts(
     failure message in ``error``; a malformed input stays invalid regardless.
     """
     resolver = _get_resolver(source)
+    _remote_ttl()  # Warn about a bad BIOBOUNCER_REMOTE_TTL even before any cache hit.
     plans: list[tuple[bool | None, str | None]] = []
     need: set[str] = set()
     for item in items:
