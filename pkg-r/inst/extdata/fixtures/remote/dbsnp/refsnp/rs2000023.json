@@ -1,0 +1,7 @@
+{
+  "resolver": "dbsnp",
+  "url": "https://api.ncbi.nlm.nih.gov/variation/v0/refsnp/2000023",
+  "recorded": "2026-12-14",
+  "status": 200,
+  "body": {"withdrawn_snapshot_data": {"withdrawn_time": "2016-06-17T16:22Z"}}
+}

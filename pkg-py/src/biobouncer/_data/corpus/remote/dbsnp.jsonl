@@ -4,3 +4,5 @@
 {"input": "rs3200542", "source_db": "dbsnp", "how": "remote", "expect": {"valid": false, "suggestion": "rs7412"}, "note": "merged into rs7412; the primary id is suggested"}
 {"input": "RS7412", "source_db": "dbsnp", "how": "remote", "expect": {"valid": false, "suggestion": "rs7412"}, "note": "uppercase prefix; the lowercase form exists remotely"}
 {"input": "ss12345", "source_db": "dbsnp", "how": "remote", "expect": {"valid": false}, "note": "a submitted-SNP id fails the grammar before any lookup"}
+{"input": "rs2000023", "source_db": "dbsnp", "how": "remote", "expect": {"valid": false}, "note": "a withdrawn reference SNP still answers 200, but it is not current and has no successor"}
+{"input": "rs999000600", "source_db": "dbsnp", "how": "remote", "on_error": "indeterminate", "offline_only": true, "expect": {"valid": null, "error": true}, "note": "a 200 response with none of the primary, merged, or withdrawn blocks is indeterminate (offline only)"}

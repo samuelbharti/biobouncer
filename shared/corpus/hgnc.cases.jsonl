@@ -20,3 +20,5 @@
 {"input": "tp52", "source_db": "hgnc", "how": "cache", "version": "2026-07-07", "expect": {"valid": false, "suggestion": "TP53"}, "note": "a lowercase typo: case costs no edits, so the one real edit still resolves to TP53 rather than to CD52"}
 {"input": "TP52", "source_db": "hgnc", "how": "cache", "version": "sample", "expect": {"valid": false, "suggestion": "TP53"}, "note": "a one-edit typo suggests the nearest approved symbol"}
 {"input": "KMT2E", "source_db": "hgnc", "how": "cache", "version": "sample", "expect": {"valid": false, "suggestion": "KMT2A"}, "note": "a tie at the nearest distance breaks to the code-point-smallest, KMT2A over KMT2D"}
+{"input": "mll", "source_db": "hgnc", "how": "cache", "version": "sample", "expect": {"valid": false, "suggestion": "KMT2A"}, "note": "lowercase previous symbol; the retired map is matched without case, so the successor wins over an edit-distance guess"}
+{"input": "Mll2", "source_db": "hgnc", "how": "cache", "version": "sample", "expect": {"valid": false, "suggestion": "KMT2D"}, "note": "mixed-case previous symbol maps to its successor"}

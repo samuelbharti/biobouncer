@@ -28,7 +28,26 @@ Existence is decided per resolver:
 - `uniprot`: a present entry is `status` 200 with `body.entryType` starting with
   `UniProtKB`; a retired entry is `status` 200 with `entryType` `Inactive`. A
   `status` 404 is treated as absent. `body.organism.taxonId` is used for the
-  remote species check.
+  remote species check. When `body.primaryAccession` differs from the requested
+  accession, the request named a secondary accession: it is invalid and the
+  primary accession is its suggestion.
+- `genenames`: present is `status` 200 with `body.response.numFound` at least 1
+  and an `Approved` first doc. The service matches symbols without case, so when
+  the doc's `symbol` differs from the requested id, the id is invalid and the
+  approved `symbol` is its suggestion.
+- `dbsnp`: a `status` 200 body carries one of `primary_snapshot_data` (current),
+  `merged_snapshot_data` (merged; `merged_into` names the current rsID, which is
+  suggested), or `withdrawn_snapshot_data` (withdrawn, no successor). Absent is
+  `status` 404.
+
+A `status` 200 response that does not carry the field its resolver reads, such as
+an HTML outage page that parses to `null`, gives no answer. It raises the remote
+error, or leaves the id indeterminate under `on_error = "indeterminate"`, and it
+is never cached.
+
+Fixtures are distilled to the keys the verdict reads. A fixture whose `recorded`
+field is `synthetic` stands for a response a live API returns only during an
+outage; the corpus cases that use one are marked `offline_only`.
 
 When a `species` is requested, remote mode also checks it: Ensembl from the id
 prefix (offline), UniProt from the entry's organism taxon id.

@@ -3,5 +3,5 @@
   "url": "https://rest.genenames.org/fetch/symbol/TP53",
   "recorded": "2026-07-12",
   "status": 200,
-  "body": {"response": {"numFound": 1, "docs": [{"status": "Approved"}]}}
+  "body": {"response": {"numFound": 1, "docs": [{"symbol": "TP53", "status": "Approved"}]}}
 }

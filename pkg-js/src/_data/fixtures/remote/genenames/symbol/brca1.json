@@ -1,0 +1,7 @@
+{
+  "resolver": "genenames",
+  "url": "https://rest.genenames.org/fetch/symbol/brca1",
+  "recorded": "2026-12-14",
+  "status": 200,
+  "body": {"response": {"numFound": 1, "docs": [{"symbol": "BRCA1", "status": "Approved"}]}}
+}
