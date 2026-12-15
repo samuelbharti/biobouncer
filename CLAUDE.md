@@ -32,6 +32,11 @@ enforced by the conformance corpus in `shared/corpus/`.
 - Commit messages and PR titles follow Conventional Commits, for example
   `feat: add mondo source`. Commit in small, focused batches.
 - Do not attribute an AI as author or co-author on commits.
+- After a release, the first change on `main` sets a development version in
+  every manifest: the last release plus `.9000` in `pkg-r/DESCRIPTION`, a
+  `.dev0` of the next version in `pkg-py/pyproject.toml`, and a `-dev.0`
+  prerelease of the next version in `pkg-js/package.json`. Run
+  `python tools/check_versions.py` to confirm the set agrees.
 
 ## Documentation style
 

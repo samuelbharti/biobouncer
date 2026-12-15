@@ -1,6 +1,6 @@
 {
   "name": "biobouncer",
-  "version": "0.2.0",
+  "version": "0.2.1-dev.0",
   "description": "Validate biological identifiers and inputs, the same way and with the same verdict as the R and Python packages.",
   "keywords": [
     "bioinformatics",

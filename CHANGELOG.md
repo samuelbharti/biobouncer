@@ -1,7 +1,10 @@
 # Changelog
 
-All notable changes to the Python package are recorded here. The R package keeps
-a matching changelog in `pkg-r/NEWS.md`; the two packages share one version.
+All notable changes to biobouncer are recorded here. The R, Python, and
+JavaScript packages share one version, so one changelog covers all three.
+`pkg-r/NEWS.md` repeats the entries for CRAN.
+
+## Unreleased
 
 ## 0.2.0
 

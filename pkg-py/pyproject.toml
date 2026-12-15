@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "biobouncer"
-version = "0.2.0"
+version = "0.2.1.dev0"
 description = "A gate for biological inputs: validate identifiers and inputs the same way in R, Python, and JavaScript."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -43,9 +43,9 @@ biobouncer = "biobouncer.cli:main"
 [project.urls]
 Homepage = "https://github.com/samuelbharti/biobouncer"
 Documentation = "https://www.samuelbharti.com/biobouncer/py/"
-Source = "https://github.com/samuelbharti/biobouncer"
+Source = "https://github.com/samuelbharti/biobouncer/tree/main/pkg-py"
 Issues = "https://github.com/samuelbharti/biobouncer/issues"
-Changelog = "https://github.com/samuelbharti/biobouncer/blob/main/pkg-py/CHANGELOG.md"
+Changelog = "https://github.com/samuelbharti/biobouncer/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = [
@@ -76,7 +76,6 @@ include = [
     "src/biobouncer",
     "tests",
     "README.md",
-    "CHANGELOG.md",
     "LICENSE",
     "pyproject.toml",
 ]
