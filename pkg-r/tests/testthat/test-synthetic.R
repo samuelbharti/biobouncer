@@ -145,7 +145,14 @@ test_that("synthesize_ids never exceeds a count", {
   expect_identical(nrow(none), 0L)
   expect_identical(
     names(none),
-    c("input", "category", "valid", "normalized", "suggestion")
+    c(
+      "input",
+      "category",
+      "valid",
+      "normalized",
+      "suggestion",
+      "suggestion_kind"
+    )
   )
   one <- synthesize_ids(
     "mondo",

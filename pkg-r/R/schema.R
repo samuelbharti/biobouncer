@@ -36,14 +36,28 @@
   as.character(.result_schema()$summary_fields)
 }
 
+# Whether repair_id() replaces each row's input: an invalid row with a
+# suggestion, except that a "nearest" (edit-distance) suggestion needs fuzzy =
+# TRUE. Mirrors is_repairable() in the Python package.
+.is_repairable <- function(tbl, fuzzy = FALSE) {
+  kind <- tbl[["suggestion_kind"]]
+  if (is.null(kind)) {
+    kind <- rep(NA_character_, nrow(tbl))
+  }
+  tbl$valid %in%
+    FALSE &
+    !is.na(tbl$suggestion) &
+    (fuzzy | !(kind %in% "nearest"))
+}
+
 # Count a check_id tibble into the shared summary fields. total is
 # valid + invalid + missing + indeterminate. repairable is the subset of invalid
-# that carries a suggestion, so it is not added on top of the other counts. A
-# valid-is-NA row is indeterminate when it carries an error (a value that could
-# not be checked) and missing otherwise (an absent input).
+# whose suggestion repair_id() applies by default (one whose kind is not
+# "nearest"), so it is not added on top of the other counts. A valid-is-NA row
+# is indeterminate when it carries an error (a value that could not be checked)
+# and missing otherwise (an absent input).
 .summarize_results <- function(tbl) {
   valid <- tbl$valid
-  suggestion <- tbl$suggestion
   error <- tbl$error
   if (is.null(error)) {
     error <- rep(NA_character_, nrow(tbl))
@@ -53,7 +67,7 @@
     total = nrow(tbl),
     valid = sum(valid, na.rm = TRUE),
     invalid = sum(!valid, na.rm = TRUE),
-    repairable = sum(!valid & !is.na(suggestion), na.rm = TRUE),
+    repairable = sum(.is_repairable(tbl)),
     missing = sum(na_valid & is.na(error)),
     indeterminate = sum(na_valid & !is.na(error))
   )

@@ -7,7 +7,11 @@
 #'
 #' `report_id()` runs [check_id()] over a column and returns its result table
 #' with the extra class `biobouncer_report`, so it prints with a one-line summary of
-#' how many values are valid, repairable, invalid, or missing. Use [repair_id()]
+#' how many values are valid, repairable, invalid, or missing. A value is
+#' repairable when [repair_id()] fixes it by default: an invalid value whose
+#' suggestion is not an edit-distance guess (`suggestion_kind` other than
+#' `"nearest"`). The summary names the mode that answered, so a report run in
+#' `existence` mode says `cache`, `remote`, or `pattern`. Use [repair_id()]
 #' inside `dplyr::mutate()` to substitute the fixable values. For enforcing
 #' validity inside a framework, reach for the adapters such as [id_predicate()].
 #'
@@ -45,17 +49,30 @@ report_id <- function(
 
 #' Repair a column of identifiers
 #'
-#' Returns `x` with every fixable value substituted by its suggestion: an invalid
-#' value that maps to a successor or a well-formed alternative. Valid values,
+#' Returns `x` with every fixable value substituted by its suggestion. An invalid
+#' value is replaced when its `suggestion_kind` is `"format"` (the same id
+#' written differently), `"replaced"` (the successor of a retired id), or
+#' `"alias"` (the approved symbol of an alias). A `"nearest"` suggestion is an
+#' edit-distance guess, so it is applied only with `fuzzy = TRUE`. Valid values,
 #' invalid values with no suggestion, and missing values are returned unchanged,
 #' so the result is the same length and order as `x`. It works inside
 #' `dplyr::mutate()`.
 #'
 #' @inheritParams check_id
+#' @param fuzzy Also apply `"nearest"` suggestions. Off by default, so a guess
+#'   such as `BRCA3` to `BRCA1` never changes data unless asked for.
 #' @return A character vector the same length as `x`.
 #' @seealso [report_id()], [check_id()].
 #' @examples
 #' repair_id(c("MONDO:0005148", "mondo:5148"), "mondo")
+#' repair_id(c("MLL", "TP52"), "hgnc", how = "cache", version = "sample")
+#' repair_id(
+#'   c("MLL", "TP52"),
+#'   "hgnc",
+#'   how = "cache",
+#'   version = "sample",
+#'   fuzzy = TRUE
+#' )
 #' @export
 repair_id <- function(
   x,
@@ -64,7 +81,8 @@ repair_id <- function(
   species = NULL,
   version = NULL,
   refresh = FALSE,
-  on_error = "raise"
+  on_error = "raise",
+  fuzzy = FALSE
 ) {
   res <- check_id(
     x,
@@ -75,14 +93,16 @@ repair_id <- function(
     refresh = refresh,
     on_error = on_error
   )
+  checkmate::assert_flag(fuzzy, .var.name = "fuzzy")
   repaired <- res$input
-  fixable <- !is.na(res$valid) & !res$valid & !is.na(res$suggestion)
+  fixable <- .is_repairable(res, fuzzy)
   repaired[fixable] <- res$suggestion[fixable]
   repaired
 }
 
 # Disjoint display buckets that sum to the total: valid, repairable (an invalid
-# value with a suggestion), invalid (no suggestion), missing, and indeterminate.
+# value whose suggestion repair_id() applies by default), invalid (the rest of
+# the invalid values), missing, and indeterminate.
 .report_counts <- function(x) {
   counts <- .summarize_results(x)
   list(
@@ -101,7 +121,8 @@ repair_id <- function(
 #' @export
 summary.biobouncer_report <- function(object, ...) {
   # Shared schema semantics, matching the Python Report.summary: invalid counts
-  # every failed value, and repairable is the subset of those with a suggestion.
+  # every failed value, and repairable is the subset of those that repair_id()
+  # fixes by default.
   counts <- .summarize_results(object)
   tibble::tibble(
     total = counts$total,

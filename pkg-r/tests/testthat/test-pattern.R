@@ -31,7 +31,7 @@ test_that("species is echoed and version is NA in pattern mode", {
   expect_true(is.na(res$version))
 })
 
-test_that("a numeric species (taxon id) is echoed as a string", {
+test_that("a numeric species (taxon id) is reported by its canonical name", {
   res <- check_id("ENSG00000139618", source_db = "ensembl", species = 9606)
-  expect_identical(res$species, "9606")
+  expect_identical(res$species, "homo_sapiens")
 })

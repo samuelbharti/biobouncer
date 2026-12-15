@@ -1,5 +1,5 @@
 test_that("the schema version is read from the shared file", {
-  expect_identical(.schema_version(), "2")
+  expect_identical(.schema_version(), "3")
 })
 
 test_that("result fields match the check_id column order", {

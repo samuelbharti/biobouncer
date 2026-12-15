@@ -89,14 +89,17 @@
   .increment_last_digit_run(spec$example, 9000000)
 }
 
-.synth_category <- function(valid, suggestion) {
-  if (isTRUE(valid)) {
+# The category of one check_id row. Repairable matches repair_id(): an
+# edit-distance guess (kind "nearest") is not applied by default, so its input
+# counts as invalid.
+.synth_category <- function(res) {
+  if (isTRUE(res$valid)) {
     return("valid")
   }
-  if (is.na(valid)) {
+  if (is.na(res$valid)) {
     return("missing")
   }
-  if (!is.na(suggestion)) {
+  if (.is_repairable(res)) {
     return("repairable")
   }
   "invalid"
@@ -106,10 +109,11 @@
   res <- check_id(value, source_db = source_db, how = how, version = version)
   list(
     input = res$input[1],
-    category = .synth_category(res$valid[1], res$suggestion[1]),
+    category = .synth_category(res[1, ]),
     valid = res$valid[1],
     normalized = res$normalized[1],
-    suggestion = res$suggestion[1]
+    suggestion = res$suggestion[1],
+    suggestion_kind = res$suggestion_kind[1]
   )
 }
 
@@ -218,8 +222,10 @@
 #'   column (pattern mode).
 #' @return A [tibble][tibble::tibble] with the columns `input`, `category`
 #'   (`"valid"`, `"repairable"`, `"invalid"`, or `"missing"`), and the `valid`,
-#'   `normalized`, and `suggestion` the checker returned for that input. Categories
-#'   a source cannot produce are absent.
+#'   `normalized`, `suggestion`, and `suggestion_kind` the checker returned for
+#'   that input. A `"repairable"` row is one [repair_id()] fixes by default, so an
+#'   input whose only suggestion is an edit-distance guess is `"invalid"`.
+#'   Categories a source cannot produce are absent.
 #' @seealso [report_id()], [check_id()].
 #' @examples
 #' synthesize_ids("mondo")
@@ -312,6 +318,7 @@ synthesize_ids <- function(
       logical(1)
     ),
     normalized = chr("normalized"),
-    suggestion = chr("suggestion")
+    suggestion = chr("suggestion"),
+    suggestion_kind = chr("suggestion_kind")
   )
 }

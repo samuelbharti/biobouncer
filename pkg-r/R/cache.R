@@ -161,14 +161,16 @@
   best
 }
 
-# The snapshot version cache mode uses when the caller gives none. Prefers the
-# source's pinned default_version when a snapshot for it is installed, then the
-# newest installed non-sample version, then a bundled sample. Returns NULL when
-# nothing is installed. Newest is by natural order, so "3.10.0" is newer than
-# "3.9.0" and "2026-07-07" is newer than "2026-01-01". Mirrors
-# default_cache_version() in the Python package.
+# The snapshot version cache and existence modes use when the caller gives none.
+# Prefers the source's pinned default_version when a snapshot for it is
+# installed, then the newest installed version that is not "sample". The
+# bundled sample is never picked here; a caller names it with version =
+# "sample". Returns NULL when no other snapshot is installed. Newest is by
+# natural order, so "3.10.0" is newer than "3.9.0" and "2026-07-07" is newer
+# than "2026-01-01". Mirrors default_cache_version() in the Python package.
 .default_cache_version <- function(source_db, source) {
   installed <- .snapshot_versions(source_db)
+  installed <- installed[installed != "sample"]
   if (!length(installed)) {
     return(NULL)
   }
@@ -176,11 +178,7 @@
   if (!is.null(dv) && dv %in% installed) {
     return(dv)
   }
-  non_sample <- installed[installed != "sample"]
-  if (length(non_sample)) {
-    return(.newest_version(non_sample))
-  }
-  installed[length(installed)]
+  .newest_version(installed)
 }
 
 # Whether a source can build a snapshot with biobouncer_pull().
@@ -201,6 +199,31 @@
       i = "Modes it supports: {.val {modes}}."
     ),
     class = class
+  )
+}
+
+# Raise when cache mode has no version and no snapshot to default to. A source
+# with no snapshot builder and nothing installed says cache mode is not
+# available. Any other source names biobouncer_pull(), and when the bundled
+# sample is installed it names version = "sample" too, since the sample is never
+# used without asking.
+.abort_no_default_snapshot <- function(source_db, source) {
+  installed <- .snapshot_versions(source_db)
+  if (!.has_builder(source) && !length(installed)) {
+    .abort_no_cache_mode(source_db, "biobouncer_error_missing_version")
+  }
+  pull <- "Run {.code biobouncer_pull(\"{source_db}\")} to download one"
+  hint <- if ("sample" %in% installed) {
+    paste0(
+      pull,
+      ", or pass {.code version = \"sample\"} to use the small bundled sample."
+    )
+  } else {
+    paste0(pull, ".")
+  }
+  cli::cli_abort(
+    c("No snapshot of {.val {source_db}} is installed.", i = hint),
+    class = "biobouncer_error_missing_snapshot"
   )
 }
 
@@ -231,9 +254,11 @@
 }
 
 # Retired-id map for a snapshot version, read from the "<version>.retired.tsv"
-# sidecar. Each non-blank line is "retired<TAB>successor"; the successor is the
-# second tab field, or "" when absent. Returns a named character vector mapping
-# retired id to successor, empty when the source has no sidecar.
+# sidecar. Each non-blank line is "retired<TAB>successor", with an optional third
+# field "alias"; the successor is the second tab field, or "" when absent.
+# Returns a named character vector mapping retired id to successor, empty when
+# the source has no sidecar. When any line names an alias, the "aliases"
+# attribute lists those retired ids; every other retired id was replaced.
 .snapshot_retired <- function(source_db, version) {
   path <- .retired_file(source_db, version)
   if (is.na(path)) {
@@ -248,52 +273,65 @@
   has_tab <- tab > 0L
   keys <- lines
   keys[has_tab] <- substr(lines[has_tab], 1L, tab[has_tab] - 1L)
-  successors <- rep("", length(lines))
-  successors[has_tab] <- sub(
-    "\t.*$",
-    "",
-    substring(lines[has_tab], tab[has_tab] + 1L)
+  after <- rep("", length(lines))
+  after[has_tab] <- substring(lines[has_tab], tab[has_tab] + 1L)
+  successors <- sub("\t.*$", "", after)
+  third <- ifelse(
+    grepl("\t", after, fixed = TRUE),
+    sub("\t.*$", "", sub("^[^\t]*\t", "", after)),
+    ""
   )
   names(successors) <- keys
+  aliases <- keys[trimws(third) == "alias"]
+  if (length(aliases)) {
+    attr(successors, "aliases") <- aliases
+  }
   successors
 }
 
 # Cache-mode verdicts for a whole vector at once. Each distinct input is checked
-# once and its verdict fanned back out in input order: a well-formed input in the
-# id set is valid, anything else is invalid with the suggestion from
-# .cache_suggestions().
-.cache_verdicts <- function(source, x, is_na, ids, retired = character(0)) {
-  n <- length(x)
-  valid <- rep(NA, n)
-  normalized <- rep(NA_character_, n)
-  suggestion <- rep(NA_character_, n)
-  pos <- which(!is_na)
-  if (!length(pos)) {
-    return(list(
-      valid = valid,
-      normalized = normalized,
-      suggestion = suggestion
-    ))
-  }
-  uniq <- unique(x[pos])
-  slot <- match(x[pos], uniq)
-  wellformed <- .matches(source$pattern, uniq)
-  ok <- wellformed & (uniq %in% ids)
-  uniq_sugg <- rep(NA_character_, length(uniq))
-  if (!all(ok)) {
-    uniq_sugg[!ok] <- .cache_suggestions(
+# once and its verdict fanned back out in input order. An input with leading or
+# trailing whitespace is invalid; its suggestion follows the trimmed value (see
+# .trim_verdicts()). Returns list(valid, normalized, suggestion, kind).
+.cache_verdicts <- function(source, x, is_na, ids, retired = .empty_retired()) {
+  uniq <- unique(x[!is_na])
+  v <- .trim_verdicts(uniq, function(s) .cache_core(source, s, ids, retired))
+  .fan_out(x, is_na, uniq, v)
+}
+
+# Cache-mode verdicts for distinct values with no surrounding whitespace. A
+# well-formed id (one-letter HGVS included) whose base id is in the id set is
+# valid, and its normalized form is the form given. Any other value is invalid
+# with the suggestion from .cache_suggestions(), which reads the base id of a
+# well-formed value and the value itself otherwise.
+.cache_core <- function(source, s, ids, retired) {
+  canonical <- .canonical_form(source, s)
+  wellformed <- !is.na(canonical)
+  key <- s
+  key[wellformed] <- .base_id(source, canonical[wellformed])
+  valid <- wellformed & key %in% ids
+  normalized <- rep(NA_character_, length(s))
+  normalized[valid] <- canonical[valid]
+  suggestion <- rep(NA_character_, length(s))
+  kind <- rep(NA_character_, length(s))
+  open <- !valid
+  if (any(open)) {
+    sg <- .cache_suggestions(
       source,
-      uniq[!ok],
-      wellformed[!ok],
+      key[open],
+      wellformed[open],
       ids,
       retired
     )
+    suggestion[open] <- sg$suggestion
+    kind[open] <- sg$kind
   }
-  valid[pos] <- ok[slot]
-  hit <- pos[ok[slot]]
-  normalized[hit] <- x[hit]
-  suggestion[pos] <- uniq_sugg[slot]
-  list(valid = valid, normalized = normalized, suggestion = suggestion)
+  list(
+    valid = valid,
+    normalized = normalized,
+    suggestion = suggestion,
+    kind = kind
+  )
 }
 
 # A retired-map successor as a suggestion: NA for an empty successor.
@@ -303,35 +341,54 @@
   successor
 }
 
-# Suggestions for distinct inputs that are not in the id set. For each input x
-# the suggestion is the first of these that applies:
-#   1. x is in the retired map: its successor (none when it has none).
-#   2. x has a pattern fix f (the case or padding repair pattern mode gives):
-#      f when it is in the id set, else f's successor when f is retired.
+# The kind of each retired-map suggestion: "alias" for a retired id the sidecar
+# names an alias, else "replaced", and NA where there is no suggestion.
+.retired_kind <- function(old, suggestion, aliases) {
+  kind <- ifelse(old %in% aliases, "alias", "replaced")
+  kind[is.na(suggestion)] <- NA_character_
+  kind
+}
+
+# Suggestions and their kinds for distinct values that are not valid. x is the
+# value itself, or its base id when it is well-formed. For each x the suggestion
+# is the first of these that applies:
+#   1. x is in the retired map: its successor, kind "replaced" or "alias" (none
+#      when it has no successor).
+#   2. x is malformed and has a format repair f (the case, padding, or CURIE fix
+#      pattern mode gives): f when its base id is in the id set, kind "format";
+#      else the successor and kind of f's base id when that is retired.
 #   3. The source sets suggest.case_insensitive: the successor of the retired
-#      keys equal to x ignoring case, when they all point to one successor.
-#   4. The nearest id by edit distance, when the source has a fuzzy config.
-# Mirrors cache_check() in the Python package.
+#      keys equal to x ignoring case, when they all point to one successor. The
+#      kind is "alias" when every such key is an alias, else "replaced".
+#   4. The nearest id by edit distance, when the source has a fuzzy config. A
+#      guess equal to x ignoring case is kind "format", any other "nearest".
+# Returns list(suggestion, kind). Mirrors cache_check() in the Python package.
 .cache_suggestions <- function(source, x, wellformed, ids, retired) {
   out <- rep(NA_character_, length(x))
+  kind <- rep(NA_character_, length(x))
   done <- rep(FALSE, length(x))
   keys <- names(retired)
   if (is.null(keys)) {
     keys <- character(0)
   }
+  aliases <- attr(retired, "aliases")
 
   at <- match(x, keys)
   hit <- !is.na(at)
   out[hit] <- .successor_or_na(retired[at[hit]])
+  kind[hit] <- .retired_kind(x[hit], out[hit], aliases)
   done[hit] <- TRUE
 
   fix <- .suggest_many(source, ifelse(done | wellformed, NA_character_, x))
-  current <- !is.na(fix) & fix %in% ids
+  fix_key <- .base_id(source, fix)
+  current <- !is.na(fix) & fix_key %in% ids
   out[current] <- fix[current]
+  kind[current] <- "format"
   done[current] <- TRUE
-  at <- ifelse(done | is.na(fix), NA_integer_, match(fix, keys))
+  at <- ifelse(done | is.na(fix), NA_integer_, match(fix_key, keys))
   hit <- !is.na(at)
   out[hit] <- .successor_or_na(retired[at[hit]])
+  kind[hit] <- .retired_kind(fix_key[hit], out[hit], aliases)
   done[hit] <- TRUE
 
   if (
@@ -351,17 +408,35 @@
         },
         character(1)
       )
-      succ <- unname(single[match(lower_x, names(single))])
+      all_alias <- vapply(
+        split(keys[near] %in% aliases, lower_keys[near]),
+        all,
+        logical(1)
+      )
+      slot <- match(lower_x, names(single))
+      succ <- unname(single[slot])
       found <- !is.na(succ)
       out[open[found]] <- succ[found]
+      kind[open[found]] <- ifelse(
+        all_alias[names(single)[slot[found]]],
+        "alias",
+        "replaced"
+      )
       done[open[found]] <- TRUE
     }
   }
 
   if (!all(done)) {
-    out[!done] <- .fuzzy_suggest_many(source, x[!done], ids)
+    rest <- which(!done)
+    guess <- .fuzzy_suggest_many(source, x[rest], ids)
+    out[rest] <- guess
+    kind[rest] <- ifelse(
+      is.na(guess),
+      NA_character_,
+      ifelse(tolower(guess) == tolower(x[rest]), "format", "nearest")
+    )
   }
-  out
+  list(suggestion = out, kind = kind)
 }
 
 #' Snapshot cache directory
@@ -544,16 +619,23 @@ biobouncer_snapshots <- function() {
   toks[nzchar(toks)]
 }
 
-# Extract (version, approved ids, retired map) from an HGNC complete-set TSV.
-# Mirrors parse_hgnc_tsv() in the Python package exactly: the approved set is
-# every "symbol" with status "Approved" that matches the pattern; the retired
-# map sends a previous or alias symbol to its approved successor, a previous
-# symbol wins over an alias, an approved symbol is never retired, and an
-# ambiguous mapping is dropped. Everything is sorted by code point (radix) so
+# Extract (version, approved ids, retired map, aliases) from an HGNC
+# complete-set TSV. Mirrors parse_hgnc_tsv() in the Python package exactly: the
+# approved set is every "symbol" with status "Approved" that matches the
+# pattern; the retired map sends a previous or alias symbol to its approved
+# successor, a previous symbol wins over an alias, an approved symbol is never
+# retired, and an ambiguous mapping is dropped. aliases lists the retired keys
+# that came from alias_symbol and are not a previous symbol, so their
+# suggestions get kind "alias". Everything is sorted by code point (radix) so
 # the two languages write byte-identical snapshots.
 .parse_hgnc_tsv <- function(lines, pattern) {
   if (!length(lines)) {
-    return(list(version = NULL, ids = character(0), retired = .empty_retired()))
+    return(list(
+      version = NULL,
+      ids = character(0),
+      retired = .empty_retired(),
+      aliases = character(0)
+    ))
   }
   header <- strsplit(lines[1], "\t", fixed = TRUE)[[1]]
   c_symbol <- match("symbol", header)
@@ -606,6 +688,7 @@ biobouncer_snapshots <- function() {
   }
   retired_keys <- character(0)
   retired_vals <- character(0)
+  aliases <- character(0)
   for (old in keys) {
     targets <- if (!is.null(prev_map[[old]])) {
       prev_map[[old]]
@@ -615,15 +698,24 @@ biobouncer_snapshots <- function() {
     if (length(targets) == 1L) {
       retired_keys <- c(retired_keys, old)
       retired_vals <- c(retired_vals, targets)
+      if (is.null(prev_map[[old]])) {
+        aliases <- c(aliases, old)
+      }
     }
   }
   names(retired_vals) <- retired_keys
-  list(version = NULL, ids = approved, retired = retired_vals)
+  list(
+    version = NULL,
+    ids = approved,
+    retired = retired_vals,
+    aliases = aliases
+  )
 }
 
 # Snapshot builders, keyed by the source's cache$builder. Each has
-# url(source, version) and build(lines, source) -> list(version, ids, retired).
-# Mirrors the Python _BUILDERS registry.
+# url(source, version) and build(lines, source) -> list(version, ids, retired),
+# plus aliases (the retired ids written with the alias kind) when the builder
+# finds any. Mirrors the Python _BUILDERS registry.
 .builders <- list(
   obo = list(
     url = function(source, version) source$cache$obo_url,
@@ -642,6 +734,17 @@ biobouncer_snapshots <- function() {
     build = function(lines, source) .parse_hgnc_tsv(lines, source$pattern)
   )
 )
+
+# The sidecar lines for a retired map, sorted by retired id. Each line is
+# "retired<TAB>successor"; an alias gets a third field, "alias". A replaced id
+# has no third field. Mirrors retired_lines() in the Python package.
+.retired_lines <- function(retired, aliases = character(0)) {
+  keys <- sort(names(retired), method = "radix")
+  lines <- paste(keys, unname(retired[keys]), sep = "\t")
+  alias <- keys %in% aliases
+  lines[alias] <- paste0(lines[alias], "\talias")
+  lines
+}
 
 # Raise for a snapshot download that failed or held no identifiers. Nothing is
 # written to the cache directory in either case.
@@ -668,6 +771,11 @@ biobouncer_snapshots <- function() {
 #' An OBO snapshot leaves out obsolete terms. The retired map sends an obsolete
 #' term to its `replaced_by` successor (or to no successor when it has none), and
 #' each `alt_id` to its primary term.
+#'
+#' An HGNC retired map sends a previous symbol or an alias symbol to the one
+#' approved symbol it belongs to, and leaves out a symbol that belongs to more
+#' than one. An alias line carries a third field, `alias`, so a check against the
+#' snapshot gives its suggestion the kind `"alias"`.
 #'
 #' A download that fails, or that holds no identifiers (such as an HTML error
 #' page), raises an error of class `biobouncer_error_remote` and writes nothing.
@@ -747,9 +855,8 @@ biobouncer_pull <- function(source_db, version = NULL, quiet = FALSE) {
   .atomic_write_lines(built$ids, dest)
   retired <- built$retired
   if (length(retired)) {
-    keys <- sort(names(retired), method = "radix")
     .atomic_write_lines(
-      paste(keys, retired[keys], sep = "\t"),
+      .retired_lines(retired, built$aliases),
       file.path(dest_dir, paste0(version, ".retired.tsv"))
     )
   }

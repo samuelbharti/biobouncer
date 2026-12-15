@@ -39,6 +39,73 @@
   distinct input is checked once: 4,000 HGNC symbols take 0.02 s instead of 3 s,
   and 400 misspelled symbols take 0.9 s instead of 49 s. Pattern mode with
   `species` no longer loops over each element.
+* Every suggestion carries a `suggestion_kind`: `"format"` (the same id in its
+  canonical form), `"replaced"` (the successor of a retired, merged, obsolete,
+  or secondary id, or of a previous HGNC symbol), `"alias"` (the approved symbol
+  for an HGNC alias), or `"nearest"` (an edit-distance guess). `check_id()`
+  returns it after `suggestion`, and the result schema is version 3. A
+  suggestion that takes more than one step has the kind of its last step that
+  is not `"format"`.
+* `repair_id()` applies `"format"`, `"replaced"`, and `"alias"` suggestions and
+  leaves a `"nearest"` guess alone, since the nearest gene symbol to a typo can
+  be a different gene. `fuzzy = TRUE` applies it as well. The repairable count
+  of `report_id()` leaves out `"nearest"` suggestions, and `synthesize_ids()`
+  sorts a value whose only suggestion is `"nearest"` as invalid and returns a
+  `suggestion_kind` column.
+* Cache mode with no `version` reads the source's pinned snapshot, else the
+  newest one `biobouncer_pull()` downloaded. It no longer falls back to the
+  bundled `"sample"`: with nothing else installed it raises
+  `biobouncer_error_missing_snapshot`, and the message names
+  `biobouncer_pull()` and `version = "sample"`.
+* Existence mode picks its snapshot the same way. A named `version` that is not
+  installed raises `biobouncer_error_missing_snapshot` and never goes remote.
+  The `how` column names the mode that answered (`"cache"`, `"remote"`, or
+  `"pattern"`).
+* `species` accepts the species name, its common name (`"human"`, `"mouse"`),
+  or an NCBI taxon id as a whole number or a string of digits, in any case, and
+  the `species` column holds the canonical name. Any other value raises
+  `biobouncer_error_unknown_species` (also `biobouncer_error_invalid_argument`),
+  which lists what the source accepts. A species given for a source that does
+  not check species gives one `biobouncer_warning_species_ignored` per call and
+  is `NA` in the result.
+* An input with leading or trailing whitespace, including a no-break space or a
+  byte order mark, is invalid with the trimmed value (or its repair) as a
+  `"format"` suggestion.
+* A versioned Ensembl id (`ENSG00000139618.15`) and a UniProt isoform
+  (`P04637-2`) are valid. Cache and remote modes look up the base id, and the
+  species check reads it.
+* An HGVS protein change in one-letter codes (`NP_000537.3:p.R175H`) is valid,
+  and `normalized` gives the three-letter form (`NP_000537.3:p.Arg175His`).
+  Remote mode sends the three-letter form to Mutalyzer.
+* CURIE sources suggest their canonical id for the underscore form
+  (`MONDO_0005148`), for an IRI under a base the source lists (OBO PURLs,
+  identifiers.org, EFO and ORDO bases, in http or https), and for an
+  alternative prefix the source lists. Orphanet becomes a CURIE source, so
+  `Orphanet:558`, `Orphanet_558`, and `http://www.orpha.net/ORDO/Orphanet_558`
+  suggest `ORPHA:558`.
+* HGNC alias symbols get the kind `"alias"`. The retired map beside a snapshot
+  takes an optional third field, `alias`, and `biobouncer_pull()` writes it for
+  HGNC.
+* In remote mode, a malformed input whose repaired form is retired suggests the
+  successor, so `GO_0006917` suggests `GO:0006915`.
+* Adapter messages name each failing value and its suggestion: "'MLL' is not a
+  valid hgnc id; did you mean KMT2A?"
+* `is_valid_id()`, `check_valid_id()`, `assert_valid_id()`, `test_valid_id()`,
+  `sv_biobouncer()`, and `id_predicate()` take `on_error` and `refresh`. Under
+  `on_error = "indeterminate"`, an id whose remote check could not complete is
+  `NA` in `is_valid_id()` and fails an adapter check.
+* `sv_biobouncer()` returns `NULL` for an empty input (`NULL`, `character(0)`,
+  `NA`, or `""`), so `shinyvalidate::sv_required()` decides whether a value is
+  needed. In a longer vector it skips `NA` and `""` elements and reports the
+  first failing value. A value of only whitespace fails.
+* A Mutalyzer answer that it could not retrieve the reference sequence (error
+  code `ERETR`) raises `biobouncer_error_remote`, or gives `NA` under
+  `on_error = "indeterminate"`, and is never cached. It used to count as an
+  invalid variant.
+* Requests to NCBI and its subdomains are spaced to three a second. With
+  `NCBI_API_KEY` set, E-utilities requests carry the key and go at ten a
+  second; other NCBI services, such as the dbSNP API, stay at three a second.
+  The spacing also holds for the concurrent prefetch.
 
 # biobouncer 0.2.0
 

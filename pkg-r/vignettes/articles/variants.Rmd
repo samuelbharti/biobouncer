@@ -98,12 +98,14 @@ ids <- c(
   "19:44908822:C:T"
 )
 res <- check_id(ids, source_db = "gnomad")
-res[c("input", "valid", "suggestion")]
+res[c("input", "valid", "suggestion", "suggestion_kind")]
 ```
 
-A lowercase allele is repairable, so the second id gets a suggestion. An empty
-allele and the wrong separator have no repair. `repair_id()` applies every
-suggestion in one call and returns the other values unchanged.
+A lowercase allele is repairable, so the second id gets a suggestion of kind
+`format`. An empty allele and the wrong separator have no repair.
+`repair_id()` applies the suggestions in one call and returns the other values
+unchanged. It leaves a `nearest` suggestion, a guess by spelling, unless
+`fuzzy = TRUE`.
 
 ```{r}
 repair_id(ids, source_db = "gnomad")

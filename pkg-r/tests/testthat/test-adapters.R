@@ -47,8 +47,10 @@ test_that("a missing cell is not a failure across the adapters", {
 
 test_that("check_valid_id still flags a real failure alongside a missing cell", {
   msg <- check_valid_id(c("MONDO:0005148", NA, "mondo:5148"), "mondo")
-  expect_type(msg, "character")
-  expect_match(msg, "1 of 3 failed")
+  expect_identical(
+    msg,
+    "'mondo:5148' is not a valid mondo id; did you mean MONDO:0005148?"
+  )
 })
 
 test_that("adapters thread how and version to the core", {
