@@ -83,11 +83,14 @@
   NULL
 }
 
-# TRUE unless the source is species-aware, the id is an Ensembl stable id, the
-# requested species is in the map, and the id's species code does not match.
-.species_ok <- function(source, id, species) {
-  if (is.null(species) || is.na(id)) {
-    return(TRUE)
+# For each id, TRUE unless the source is species-aware, the id is an Ensembl
+# stable id, the requested species is in the map, and the id's species code does
+# not match. An NA id is TRUE. Vectorized, so a column is checked with one regex
+# pass, not one call per element.
+.species_ok_many <- function(source, ids, species) {
+  ok <- rep(TRUE, length(ids))
+  if (is.null(species)) {
+    return(ok)
   }
   # Use [[ ]] to avoid partial matching against a "species_aware" key.
   species_block <- source[["species"]]
@@ -95,17 +98,21 @@
     is.null(species_block) ||
       !identical(species_block$scheme, "ensembl_prefix")
   ) {
-    return(TRUE)
+    return(ok)
   }
   expected <- .ensembl_species_prefix(species_block, species)
   if (is.null(expected)) {
-    return(TRUE)
+    return(ok)
   }
-  id_prefix <- .ensembl_id_prefix(id)
-  if (is.na(id_prefix)) {
-    return(TRUE)
-  }
-  identical(id_prefix, expected)
+  shape <- "^ENS([A-Z]*)[EFGPT][0-9]{11}$"
+  stable <- !is.na(ids) & grepl(shape, ids, perl = TRUE)
+  ok[stable] <- sub(shape, "\\1", ids[stable], perl = TRUE) == expected
+  ok
+}
+
+# The single-id form of .species_ok_many().
+.species_ok <- function(source, id, species) {
+  .species_ok_many(source, id, species)
 }
 
 # Shape-only verdicts: valid when the string is well-formed for the source. When
@@ -114,23 +121,12 @@
   n <- length(x)
   base_match <- rep(NA, n)
   base_match[!is_na] <- .matches(source$pattern, x[!is_na])
-  species_ok <- rep(TRUE, n)
-  if (!is.null(species)) {
-    for (i in which(!is_na)) {
-      species_ok[i] <- .species_ok(source, x[i], species)
-    }
-  }
+  species_ok <- .species_ok_many(source, x, species)
   valid <- base_match & species_ok
   normalized <- rep(NA_character_, n)
   normalized[valid %in% TRUE] <- x[valid %in% TRUE]
   probe <- ifelse(base_match %in% FALSE, x, NA_character_)
   suggestion <- .suggest_many(source, probe)
-  if (!is.null(species)) {
-    for (i in which(!is.na(suggestion))) {
-      if (!.species_ok(source, suggestion[i], species)) {
-        suggestion[i] <- NA_character_
-      }
-    }
-  }
+  suggestion[!.species_ok_many(source, suggestion, species)] <- NA_character_
   list(valid = valid, normalized = normalized, suggestion = suggestion)
 }

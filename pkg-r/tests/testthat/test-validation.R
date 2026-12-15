@@ -79,3 +79,30 @@ test_that("every source example is valid in pattern mode", {
     )
   }
 })
+
+test_that("TRUE and FALSE are refused, and an all-NA logical is missing", {
+  # Python and JS refuse booleans too.
+  expect_error(
+    check_id(c(TRUE, NA), source_db = "mondo"),
+    class = "biobouncer_error_invalid_argument"
+  )
+  expect_identical(check_id(NA, source_db = "mondo")$valid, NA)
+})
+
+test_that("a whole-number double is checked in full and NaN is missing", {
+  res <- check_id(
+    c(9606, 100000, 1e6, 2.5, -0, NaN, NA),
+    source_db = "ncbitaxon"
+  )
+  expect_identical(
+    res$input,
+    c("9606", "100000", "1000000", "2.5", "0", NA, NA)
+  )
+  expect_identical(is.na(res$valid), c(rep(FALSE, 5), TRUE, TRUE))
+  # The written-out form gets the same suggestion as the string would.
+  expect_identical(
+    check_id(100000, source_db = "ncbitaxon")$suggestion,
+    check_id("100000", source_db = "ncbitaxon")$suggestion
+  )
+  expect_identical(check_id(100000L, source_db = "ncbitaxon")$input, "100000")
+})

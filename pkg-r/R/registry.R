@@ -28,7 +28,8 @@ sources <- function() {
   sort(names(.load_sources()))
 }
 
-.source_modes <- function(spec) {
+# The checking modes a source supports, as a character vector.
+.source_mode_list <- function(spec) {
   modes <- "pattern"
   if (!is.null(spec$cache)) {
     modes <- c(modes, "cache")
@@ -36,7 +37,11 @@ sources <- function() {
   if (!is.null(spec$remote)) {
     modes <- c(modes, "remote")
   }
-  paste(modes, collapse = ", ")
+  modes
+}
+
+.source_modes <- function(spec) {
+  paste(.source_mode_list(spec), collapse = ", ")
 }
 
 #' Describe the available sources

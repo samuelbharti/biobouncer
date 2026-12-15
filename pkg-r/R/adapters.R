@@ -42,7 +42,7 @@ check_valid_id <- function(
     how,
     length(bad),
     length(x),
-    as.character(x)[bad[1]]
+    .as_input_character(x)[bad[1]]
   )
 }
 

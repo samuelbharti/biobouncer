@@ -1,5 +1,11 @@
 .assert_check_args <- function(x, source_db, how, species, version, refresh) {
   checkmate::assert_atomic(x, .var.name = "x")
+  if (is.logical(x) && !all(is.na(x))) {
+    cli::cli_abort(
+      "{.arg x} is logical. Pass identifiers as character.",
+      class = "biobouncer_error_invalid_argument"
+    )
+  }
   checkmate::assert_string(source_db, .var.name = "source_db")
   checkmate::assert_string(how, .var.name = "how")
   checkmate::assert_flag(refresh, .var.name = "refresh")
@@ -26,6 +32,19 @@
 
 .assert_on_error <- function(on_error) {
   known <- c("raise", "indeterminate")
+  if (
+    !is.character(on_error) ||
+      length(on_error) != 1L ||
+      is.na(on_error)
+  ) {
+    cli::cli_abort(
+      c(
+        "{.arg on_error} has to be a single string.",
+        i = "Choose one of {.val {known}}."
+      ),
+      class = "biobouncer_error_invalid_on_error"
+    )
+  }
   if (!on_error %in% known) {
     cli::cli_abort(
       c(
@@ -37,6 +56,23 @@
   }
 }
 
+# Coerce the input to character. A plain double that holds a whole number is
+# written in full, with no exponent or decimal, so 100000 is "100000" and not
+# "1e+05". Missing values, NaN included, stay NA.
+.as_input_character <- function(x) {
+  is_na <- is.na(x)
+  if (typeof(x) == "double" && !is.object(x)) {
+    out <- as.character(x)
+    whole <- !is_na & is.finite(x) & x == trunc(x)
+    # Adding 0 turns a negative zero into 0, so it is written as "0".
+    out[whole] <- sprintf("%.0f", x[whole] + 0)
+  } else {
+    out <- as.character(x)
+  }
+  out[is_na] <- NA_character_
+  out
+}
+
 #' Check biological identifiers
 #'
 #' Validate a vector of identifiers against a source. `pattern` mode checks that
@@ -46,7 +82,9 @@
 #' available for `version`, otherwise falls back to `remote`, and for a source
 #' with no resolver falls back to `pattern`.
 #'
-#' @param x A vector of identifiers. Coerced to character.
+#' @param x A vector of identifiers. Coerced to character. A whole number is
+#'   written in full (`100000` becomes `"100000"`, not `"1e+05"`), and `NaN`
+#'   counts as missing.
 #' @param source_db Source key, for example `"mondo"`. See [sources()].
 #' @param how Checking mode: `"pattern"` (offline, shape only), `"cache"`
 #'   (offline existence against a snapshot), `"remote"` (live existence against
@@ -89,7 +127,7 @@ check_id <- function(
   .assert_on_error(on_error)
   source <- .get_source(source_db)
 
-  x <- as.character(x)
+  x <- .as_input_character(x)
   n <- length(x)
   is_na <- is.na(x)
 
@@ -99,10 +137,13 @@ check_id <- function(
       # to name a version. Only abort when nothing is installed.
       version <- .default_cache_version(source_db, source)
       if (is.null(version)) {
+        if (!.has_builder(source)) {
+          .abort_no_cache_mode(source_db, "biobouncer_error_missing_version")
+        }
         cli::cli_abort(
           c(
             "No snapshot is installed for {.val {source_db}} to default to.",
-            i = "Pass a {.arg version} or run {.code biobouncer_pull({source_db})}."
+            i = "Pass a {.arg version} or run {.code biobouncer_pull(\"{source_db}\")}."
           ),
           class = "biobouncer_error_missing_version"
         )

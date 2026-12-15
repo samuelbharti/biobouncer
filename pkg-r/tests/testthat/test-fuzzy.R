@@ -38,3 +38,51 @@ test_that(".fuzzy_suggest counts case when the source does not opt in", {
   expect_identical(.fuzzy_suggest(src, "tp53", c("TP53", "CD53")), "CD53")
   expect_true(is.na(.fuzzy_suggest(src, "brca1", c("BRCA1"))))
 })
+
+test_that(".fuzzy_suggest_many agrees with a plain edit-distance search", {
+  src <- .get_source("hgnc") # distance 2, case_insensitive
+  ids <- c(
+    "TP53",
+    "CD53",
+    "CD52",
+    "BRCA1",
+    "C9orf72",
+    "KMT2A",
+    "KMT2D",
+    "EGFR",
+    "TP53BP1",
+    "A1BG",
+    "AB",
+    "ZNF"
+  )
+  probes <- c(
+    "tp53",
+    "TP52",
+    "brca",
+    "C9ORF7",
+    "KMT2E",
+    "egfr",
+    "ZZZZZZ",
+    "",
+    "tp53bp",
+    "ab",
+    "zfn",
+    "TP53",
+    "a1b",
+    "tp52",
+    "TP52"
+  )
+  plain <- function(s) {
+    d <- drop(utils::adist(tolower(s), tolower(ids)))
+    if (!any(d <= 2)) {
+      return(NA_character_)
+    }
+    sort(ids[d == min(d)], method = "radix")[1]
+  }
+  expected <- vapply(probes, plain, character(1), USE.NAMES = FALSE)
+  expect_identical(.fuzzy_suggest_many(src, probes, ids), expected)
+  # The single-input form gives the same answers.
+  for (i in seq_along(probes)) {
+    expect_identical(.fuzzy_suggest(src, probes[i], ids), expected[i])
+  }
+})

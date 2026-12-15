@@ -15,7 +15,9 @@ check_id(
 )
 }
 \arguments{
-\item{x}{A vector of identifiers. Coerced to character.}
+\item{x}{A vector of identifiers. Coerced to character. A whole number is
+written in full (\code{100000} becomes \code{"100000"}, not \code{"1e+05"}), and \code{NaN}
+counts as missing.}
 
 \item{source_db}{Source key, for example \code{"mondo"}. See \code{\link[=sources]{sources()}}.}
 

@@ -133,3 +133,61 @@ test_that("synthesize_ids reproduces the committed cache fixtures", {
     }
   }
 })
+
+test_that("synthesize_ids never exceeds a count", {
+  none <- synthesize_ids(
+    "mondo",
+    n_valid = 0,
+    n_repairable = 0,
+    n_invalid = 0,
+    missing = 0
+  )
+  expect_identical(nrow(none), 0L)
+  expect_identical(
+    names(none),
+    c("input", "category", "valid", "normalized", "suggestion")
+  )
+  one <- synthesize_ids(
+    "mondo",
+    n_valid = 1,
+    n_repairable = 0,
+    n_invalid = 0,
+    missing = 0
+  )
+  expect_identical(one$category, "valid")
+  # Missing cells are not deduplicated, so missing = 3 gives three of them.
+  expect_identical(
+    sum(synthesize_ids("mondo", missing = 3)$category == "missing"),
+    3L
+  )
+})
+
+test_that("synthesize_ids rejects bad counts and online modes", {
+  withr::local_options(
+    biobouncer.remote_transport = function(url, timeout) {
+      stop("synthesize_ids has to stay offline")
+    }
+  )
+  for (bad in list(-1, 1.5, NA, c(1, 2), "2", Inf, TRUE, NULL)) {
+    expect_error(
+      synthesize_ids("mondo", n_valid = bad),
+      class = "biobouncer_error_invalid_argument"
+    )
+  }
+  expect_error(
+    synthesize_ids("mondo", missing = -1),
+    class = "biobouncer_error_invalid_argument"
+  )
+  for (how in list(
+    "remote",
+    "existence",
+    "bogus",
+    NA_character_,
+    c("pattern", "cache")
+  )) {
+    expect_error(
+      synthesize_ids("mondo", how = how),
+      class = "biobouncer_error_invalid_mode"
+    )
+  }
+})

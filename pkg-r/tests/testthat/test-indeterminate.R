@@ -58,3 +58,12 @@ test_that("an invalid on_error value is rejected", {
     class = "biobouncer_error_invalid_on_error"
   )
 })
+
+test_that("on_error has to be a single string", {
+  for (bad in list(NULL, c("raise", "indeterminate"), NA_character_, 1, TRUE)) {
+    expect_error(
+      check_id("MONDO:0005148", source_db = "mondo", on_error = bad),
+      class = "biobouncer_error_invalid_on_error"
+    )
+  }
+})
