@@ -10,8 +10,8 @@ Between releases, `main` carries a development version, written the way each
 ecosystem writes one. After 0.2.0 that is:
 
     pkg-r/DESCRIPTION                0.2.0.9000    (R: the last release plus .9000)
-    pkg-py/pyproject.toml, uv.lock   0.2.1.dev0    (PEP 440: a dev release of the next one)
-    pkg-js/package.json, lock        0.2.1-dev.0   (semver: a prerelease of the next one)
+    pkg-py/pyproject.toml, uv.lock   0.3.0.dev0    (PEP 440: a dev release of the next one)
+    pkg-js/package.json, lock        0.3.0-dev.0   (semver: a prerelease of the next one)
 
 CITATION.cff and the numbered changelog headings keep the last released
 version, since they describe what can be cited and installed today.
@@ -46,8 +46,8 @@ ROOT = Path(__file__).resolve().parent.parent
 #
 # The roles say which development form a file carries between releases:
 #   r          the R form, 0.2.0.9000
-#   py         the PEP 440 form, 0.2.1.dev0
-#   js         the semver form, 0.2.1-dev.0
+#   py         the PEP 440 form, 0.3.0.dev0
+#   js         the semver form, 0.3.0-dev.0
 #   released   always the last released version
 SOURCES = (
     ("pkg-py/pyproject.toml", r'^version\s*=\s*"([^"]+)"', "py"),
