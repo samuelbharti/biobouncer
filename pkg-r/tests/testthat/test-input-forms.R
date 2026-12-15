@@ -1,7 +1,7 @@
 # Input forms beyond the canonical id: surrounding whitespace, CURIE and IRI
 # spellings, versioned and isoform ids, and one-letter HGVS protein changes. The
-# shared corpus holds one case per form; these tests cover whole columns and the
-# R-only paths.
+# shared test cases check each form once; these tests cover whole columns and
+# the R-only paths.
 
 test_that("a column of mixed forms keeps its order and length", {
   x <- c(

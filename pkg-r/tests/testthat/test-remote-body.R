@@ -1,6 +1,6 @@
-# A 200 reply that does not carry the field a resolver's verdict reads (an HTML
-# outage page, a failed GraphQL query, a search reply with no count) is
-# indeterminate: it raises, it is never cached, and under on_error =
+# A 200 reply that does not carry the field that decides a resolver's answer
+# (an HTML outage page, a failed GraphQL query, a search reply with no
+# count) is indeterminate: it raises, it is never cached, and under on_error =
 # "indeterminate" the id is NA with the failure message in its error column.
 
 .unreadable_cases <- list(
@@ -81,7 +81,7 @@
   )
 }
 
-test_that("a 200 reply without the field the verdict reads raises", {
+test_that("a 200 reply without the field that decides the answer raises", {
   for (case in .unreadable_cases) {
     withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
     .with_reply(case$body)

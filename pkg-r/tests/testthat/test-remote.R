@@ -232,7 +232,7 @@ test_that("a cache file without a status is ignored and refetched", {
   expect_true(res$valid)
 })
 
-test_that("ensembl and uniprot verdicts round-trip through the cache", {
+test_that("ensembl and uniprot answers round-trip through the cache", {
   withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
 
   withr::local_options(
@@ -289,7 +289,7 @@ test_that("a fetch records its time and reports it as the version", {
   expect_identical(res$version, record$fetched_at) # and is the result version
 })
 
-test_that("a cached verdict reports its original fetch time", {
+test_that("a cached result reports its original fetch time", {
   withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
   path <- .remote_cache_path("ols", "mondo", "MONDO:0005148")
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
@@ -307,7 +307,7 @@ test_that("a cached verdict reports its original fetch time", {
   )
   res <- check_id("MONDO:0005148", source_db = "mondo", how = "remote")
   expect_true(res$valid)
-  # The verdict came from the cache, so its version is the original fetch time.
+  # The result came from the cache, so its version is the original fetch time.
   expect_identical(res$version, "2000-01-01T00:00:00Z")
 })
 
@@ -483,7 +483,7 @@ test_that("two ids with the same safe form get separate lookups", {
   ids <- c("NM_004006.2:c.100+5del", "NM_004006.2:c.100_5del")
   expect_identical(check_id(ids, "hgvs", how = "remote")$valid, c(TRUE, FALSE))
   expect_length(calls, 2L)
-  # Each verdict has its own cache entry, so a second run agrees offline.
+  # Each answer has its own cache entry, so a second run agrees offline.
   withr::local_options(
     biobouncer.remote_transport = function(url, timeout) {
       stop("the network was reached on a cache hit")
@@ -519,7 +519,7 @@ test_that("genenames suggests the approved spelling for a mis-cased symbol", {
   expect_identical(res$valid, c(FALSE, TRUE, FALSE))
   expect_identical(res$normalized, c(NA, "BRCA1", NA))
   expect_identical(res$suggestion, c("BRCA1", NA, "BRCA1"))
-  # The cached body keeps the symbol, so the cache gives the same verdicts.
+  # The cached body keeps the symbol, so the cache gives the same answers.
   withr::local_options(
     biobouncer.remote_transport = function(url, timeout) {
       stop("the network was reached on a cache hit")
@@ -536,7 +536,7 @@ test_that("a uniprot secondary accession suggests its primary accession", {
   bodies <- list(
     Q15086 = list(primaryAccession = "P04637", entryType = reviewed),
     P04637 = list(primaryAccession = "P04637", entryType = reviewed),
-    # A body with no primaryAccession keeps the plain existence verdict.
+    # A body with no primaryAccession keeps the plain existence answer.
     P01308 = list(entryType = reviewed)
   )
   withr::local_options(

@@ -19,7 +19,7 @@ test_that("a set transport keeps resolution sequential even with workers set", {
     BIOBOUNCER_REMOTE_WORKERS = "4"
   )
   # The test transport is synchronous, so concurrency is skipped; the
-  # verdicts are still correct and deterministic.
+  # answers are still correct and deterministic.
   withr::local_options(
     biobouncer.remote_transport = function(url, timeout) {
       if (grepl("obo_id=MONDO:0005148", url, fixed = TRUE)) {

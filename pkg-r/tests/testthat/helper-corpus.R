@@ -1,4 +1,4 @@
-# The shared check for one conformance case, used by the offline and remote
+# The check for one shared test case, used by both the offline and remote
 # runners. The case format is described in shared/corpus/README.md.
 
 # The language-neutral names a case uses for an expected error or warning, and
@@ -30,8 +30,8 @@
   if (is.null(x)) na else x
 }
 
-# Check one corpus case in its own empty cache directory, so it sees only the
-# snapshots bundled with the package. expect$raises names an error the call
+# Check one shared test case in its own empty cache directory, so it sees only
+# the snapshots bundled with the package. expect$raises names an error the call
 # raises in place of returning. expect$warning names a warning the call gives
 # exactly once; with none named, the call gives no species warning. how,
 # species, and version in expect are compared with the result when present.

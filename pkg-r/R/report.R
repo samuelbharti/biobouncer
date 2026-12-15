@@ -1,7 +1,7 @@
 # Validate and repair a whole column in one call. report_id() classes the
 # check_id() table so it prints with a summary; repair_id() returns a repaired
 # vector for dplyr::mutate(). Both are thin wrappers over check_id(), so the R,
-# Python, and JS packages stay in lockstep through the conformance corpus.
+# Python, and JS packages stay in lockstep through the shared test cases.
 
 #' Validate and report on a column of identifiers
 #'

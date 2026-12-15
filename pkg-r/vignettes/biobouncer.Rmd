@@ -11,10 +11,10 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 ```
 
-biobouncer validates biological identifiers and inputs, with the same verdict
-in R, Python, and JavaScript. This vignette covers the sources, the checking
-modes, and the validation adapters. Every chunk runs offline, except the
-remote-mode chunk, which is shown without running.
+biobouncer validates biological identifiers and inputs, and gives the same
+answer in R, Python, and JavaScript. This vignette covers the sources, the
+checking modes, and the validation adapters. Every chunk runs offline, except
+the remote-mode chunk, which is shown without running.
 
 ```{r setup}
 library(biobouncer)
@@ -70,7 +70,8 @@ res$suggestion
 res$suggestion_kind
 ```
 
-For just the verdict, use `is_valid_id()`, which returns a logical vector.
+For just the `valid` column, use `is_valid_id()`, which returns a logical
+vector of `TRUE`, `FALSE`, or `NA`.
 
 ```{r is-valid}
 is_valid_id(c("P04637", "p04637"), source_db = "uniprot")
@@ -122,11 +123,11 @@ check_id("MONDO:0005148", source_db = "mondo", how = "existence", version = "sam
 ```
 
 A network failure in `remote` mode raises an error, and so does a reply that
-lacks the field the verdict reads, such as an outage page sent with status 200.
-It never returns a silent `FALSE`, so a failed lookup cannot be mistaken for an
-absent identifier. With `on_error = "indeterminate"`, the failed id is `NA`
-with the failure message in the `error` column, and the rest of the batch is
-still checked.
+lacks the field that decides the answer, such as an outage page sent with
+status 200. It never returns a silent `FALSE`, so a failed lookup cannot be
+mistaken for an absent identifier. With `on_error = "indeterminate"`, the
+failed id is `NA` with the failure message in the `error` column, and the rest
+of the batch is still checked.
 
 ## Species and version awareness
 
@@ -245,8 +246,8 @@ mouse id written in lowercase and checked as human is `malformed`.
 
 ## Validation framework adapters
 
-The adapters call the same checks as `check_id()`, so they return the same
-verdicts. The checkmate-style adapters need no extra package:
+The adapters call the same checks as `check_id()`, so they give the same
+answers. The checkmate-style adapters need no extra package:
 
 ```{r checkmate}
 # TRUE when all are valid, otherwise a message.
@@ -282,7 +283,7 @@ rule("")
 `synthesize_ids()` builds a labeled "messy column" for any source, so you can
 exercise a validation pipeline without hand-writing test ids. Each row carries
 the input, its category (valid, repairable, invalid, or missing), and the
-verdict fields the checker returned for it.
+result fields the checker returned for it.
 
 ```{r synthesize}
 rows <- synthesize_ids("mondo")

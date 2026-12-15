@@ -1,5 +1,5 @@
-# Cross-language conformance for remote mode. The default run is backed by the
-# recorded fixtures; the live run is opt-in via BIOBOUNCER_REMOTE_TESTS.
+# Shared cross-language test cases for remote mode. The default run is backed by
+# the recorded fixtures; the live run is opt-in via BIOBOUNCER_REMOTE_TESTS.
 
 .check_remote_corpus <- function(label, live = FALSE) {
   cases <- .corpus_cases(
@@ -93,7 +93,7 @@
   .fixture_serve(url, id)
 }
 
-test_that("remote conformance corpus passes against recorded fixtures", {
+test_that("shared remote test cases pass against recorded fixtures", {
   withr::local_options(
     biobouncer.remote_transport = .fixture_transport,
     biobouncer.remote_transport_post = .fixture_transport_post
@@ -101,7 +101,7 @@ test_that("remote conformance corpus passes against recorded fixtures", {
   .check_remote_corpus("remote")
 })
 
-test_that("remote conformance corpus passes against the live API", {
+test_that("shared remote test cases pass against the live API", {
   skip_if(Sys.getenv("BIOBOUNCER_REMOTE_TESTS") == "")
   .check_remote_corpus("remote live", live = TRUE)
 })

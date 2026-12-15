@@ -52,7 +52,7 @@ by default, so an input whose only suggestion is an edit-distance guess is
 \code{synthesize_ids()} builds a small "messy column" for a source: a mix of
 well-formed ids, repairable ids (a wrong-case or unpadded form that suggests a
 valid one), hard-invalid ids, and missing cells. Each value is labeled with the
-verdict \code{\link[=check_id]{check_id()}} gives it, and the column matches what the Python and
+answer \code{\link[=check_id]{check_id()}} gives it, and the column matches what the Python and
 JavaScript \code{synthesize()} produce for the same source. It works in \code{pattern}
 mode (the shape) for any source and in \code{cache} mode (the snapshot) for a source
 that ships one. It is useful for exercising a validation pipeline (feed the

@@ -5,10 +5,10 @@
   suggestion (genenames.org matches without case, so `tp53` used to pass). A
   UniProt secondary accession is `FALSE` with the primary accession as the
   suggestion. A withdrawn dbSNP rsID is `FALSE`.
-* A 200 response that lacks the field a verdict reads, such as an outage page,
-  now raises `biobouncer_error_remote`, or gives `NA` with the failure message in
-  `error` under `on_error = "indeterminate"`. It is never cached. It used to
-  count as absent, and that answer stayed in the cache.
+* A 200 response that lacks the field that decides the answer, such as an
+  outage page, now raises `biobouncer_error_remote`, or gives `NA` with the
+  failure message in `error` under `on_error = "indeterminate"`. It is never
+  cached. It used to count as absent, and that answer stayed in the cache.
 * Remote cache file names carry a hash of the exact id, so two ids that differ
   only in punctuation or case no longer share one answer. Answers cached by an
   earlier version are fetched again once. `cli (>= 3.6.0)` is now required.
