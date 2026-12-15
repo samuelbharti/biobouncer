@@ -39,6 +39,8 @@
 {"input": "go:0006915", "source_db": "mondo", "how": "pattern", "expect": {"valid": false, "reason": "wrong_prefix"}, "note": "the prefix of another source is recognized in any case"}
 {"input": " GO:0006915 ", "source_db": "mondo", "how": "pattern", "expect": {"valid": false, "reason": "wrong_prefix"}, "note": "another source's CURIE with surrounding spaces: wrong_prefix comes before malformed"}
 {"input": "https://identifiers.org/go:0006915", "source_db": "mondo", "how": "pattern", "expect": {"valid": false, "reason": "wrong_prefix"}, "note": "an identifiers.org IRI whose tail has another source's prefix"}
+{"input": "obo:MONDO_0005148", "source_db": "mondo", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "a namespace in front of this source's own id does not make it another source"}
+{"input": "obo:GO_0006915", "source_db": "mondo", "how": "pattern", "expect": {"valid": false, "reason": "wrong_prefix"}, "note": "a namespace in front of another source's id"}
 {"input": "HP_0001250", "source_db": "mondo", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "outside a listed IRI only a colon makes a CURIE, so the underscore form of another prefix is malformed"}
 {"input": "http://purl.obolibrary.org/obo/MONDO_abc", "source_db": "mondo", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "an IRI with this source's prefix and a local id that does not fit"}
 {"input": "", "source_db": "mondo", "how": "pattern", "expect": {"valid": false, "reason": "malformed"}, "note": "an empty value is malformed"}

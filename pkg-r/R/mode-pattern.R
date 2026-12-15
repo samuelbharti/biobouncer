@@ -186,7 +186,10 @@
 # letter, then letters, digits, dots, or hyphens. The part after is not empty
 # and does not start with "/", so an unlisted IRI such as http://example.org/x
 # is not read as the prefix "http". The input is a foreign CURIE when that
-# prefix is neither prefix nor one of alt_prefixes, ignoring case.
+# prefix is neither prefix nor one of alt_prefixes, ignoring case, and the part
+# after it does not start with one of them and a ":" or "_". So a namespace in
+# front of this source's own id, as in obo:MONDO_0005148, is not read as
+# another source.
 .foreign_prefix_many <- function(source, s) {
   out <- rep(FALSE, length(s))
   curie <- source$curie
@@ -203,10 +206,13 @@
   open <- cut > 0L
   head <- substr(rest[open], 1L, cut[open] - 1L)
   local <- substring(rest[open], cut[open] + 1L)
+  inner <- as.integer(regexpr("[:_]", local, perl = TRUE))
+  own <- inner > 1L & tolower(substr(local, 1L, inner - 1L)) %in% heads
   out[open] <- nzchar(local) &
     !startsWith(local, "/") &
     .matches(.curie_head, head) &
-    !(tolower(head) %in% heads)
+    !(tolower(head) %in% heads) &
+    !own
   out
 }
 

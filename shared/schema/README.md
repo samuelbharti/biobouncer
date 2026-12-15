@@ -30,7 +30,10 @@ vendored copies, so all three serialize a result the same way.
     listed IRI base is removed; it is the text before the first `:` (or, inside
     such an IRI, the first `:` or `_`), starts with a letter, and holds only
     letters, digits, `.`, and `-`. The rest is not empty and does not start
-    with `/`.
+    with `/`. When the rest starts with the source's own `prefix` or one of its
+    `alt_prefixes`, followed by `:` or `_`, the value is this source's id in
+    another namespace and is `malformed`: `obo:MONDO_0005148` checked against
+    `mondo`.
   - `malformed`: not the source's shape. This includes surrounding whitespace,
     an empty value, and any value whose suggestion is `format`, such as `tp53`
     in HGNC cache mode.

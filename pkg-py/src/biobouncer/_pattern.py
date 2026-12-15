@@ -191,7 +191,9 @@ def _foreign_prefix(source: Source, s: str) -> bool:
     and does not start with ``/``, so an unlisted IRI such as
     ``http://example.org/x`` is not read as the prefix ``http``. The input is a
     foreign CURIE when that prefix is neither ``prefix`` nor one of
-    ``alt_prefixes``, ignoring case.
+    ``alt_prefixes``, ignoring case, and the part after it does not start with
+    one of them and a ``:`` or ``_``. So a namespace in front of this source's
+    own id, as in ``obo:MONDO_0005148``, is not read as another source.
     """
     curie = source.curie
     if not curie:
@@ -204,7 +206,10 @@ def _foreign_prefix(source: Source, s: str) -> bool:
     if not local or local.startswith("/") or not _CURIE_HEAD.fullmatch(head):
         return False
     heads = {p.lower() for p in [curie["prefix"], *(curie.get("alt_prefixes") or [])]}
-    return head.lower() not in heads
+    if head.lower() in heads:
+        return False
+    inner = _first_separator(local)
+    return not (inner > 0 and local[:inner].lower() in heads)
 
 
 def malformed_reason(source: Source, s: str) -> str:

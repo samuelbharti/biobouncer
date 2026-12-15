@@ -292,7 +292,9 @@ const CURIE_HEAD = /^[A-Za-z][A-Za-z0-9.-]*$/;
  * digits, dots, or hyphens. The part after is not empty and does not start with
  * `/`, so an unlisted IRI such as `http://example.org/x` is not read as the
  * prefix `http`. The input is a foreign CURIE when that prefix is neither
- * `prefix` nor one of `alt_prefixes`, ignoring case.
+ * `prefix` nor one of `alt_prefixes`, ignoring case, and the part after it does
+ * not start with one of them and a `:` or `_`. So a namespace in front of this
+ * source's own id, as in `obo:MONDO_0005148`, is not read as another source.
  */
 function foreignPrefix(spec: SourceSpec, s: string): boolean {
   const curie = spec.curie;
@@ -306,7 +308,11 @@ function foreignPrefix(spec: SourceSpec, s: string): boolean {
   const heads = new Set(
     [curie.prefix, ...(curie.alt_prefixes ?? [])].map((p) => p.toLowerCase()),
   );
-  return !heads.has(head.toLowerCase());
+  if (heads.has(head.toLowerCase())) return false;
+  // A namespace in front of this source's own id, as in obo:MONDO_0005148, does
+  // not name another source.
+  const inner = firstSeparator(local);
+  return !(inner > 0 && heads.has(local.slice(0, inner).toLowerCase()));
 }
 
 /**
