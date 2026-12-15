@@ -372,8 +372,11 @@
     keys <- character(0)
   }
   aliases <- attr(retired, "aliases")
+  # A blank value has nothing to repair. Fuzzy matching would otherwise offer
+  # any symbol within the edit distance of the empty string.
+  done[!nzchar(x)] <- TRUE
 
-  at <- match(x, keys)
+  at <- match(ifelse(done, NA_character_, x), keys)
   hit <- !is.na(at)
   out[hit] <- .successor_or_na(retired[at[hit]])
   kind[hit] <- .retired_kind(x[hit], out[hit], aliases)

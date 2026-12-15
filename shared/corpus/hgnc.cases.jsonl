@@ -29,5 +29,7 @@
 {"input": " TP53 ", "source_db": "hgnc", "how": "cache", "version": "sample", "expect": {"valid": false, "suggestion": "TP53", "suggestion_kind": "format"}, "note": "surrounding spaces around an approved symbol"}
 {"input": " TP52 ", "source_db": "hgnc", "how": "cache", "version": "sample", "expect": {"valid": false, "suggestion": "TP53", "suggestion_kind": "nearest"}, "note": "trimming then an edit-distance guess: the kind is the last step that is not format"}
 {"input": " MLL", "source_db": "hgnc", "how": "cache", "version": "sample", "expect": {"valid": false, "suggestion": "KMT2A", "suggestion_kind": "replaced"}, "note": "trimming then a previous symbol"}
+{"input": "", "source_db": "hgnc", "how": "cache", "version": "2026-07-07", "expect": {"valid": false}, "note": "an empty value gets no suggestion, though two-letter symbols are within the edit distance of the empty string"}
+{"input": "  ", "source_db": "hgnc", "how": "cache", "version": "2026-07-07", "expect": {"valid": false}, "note": "a value of only spaces gets no suggestion either"}
 {"input": "TP53", "source_db": "hgnc", "how": "cache", "expect": {"valid": true, "normalized": "TP53", "how": "cache", "version": "2026-07-07"}, "note": "with no version, cache mode uses the pinned default_version, never the sample"}
 {"input": "TP53", "source_db": "hgnc", "how": "existence", "expect": {"valid": true, "normalized": "TP53", "how": "cache", "version": "2026-07-07"}, "note": "existence mode with no version answers from the pinned snapshot"}

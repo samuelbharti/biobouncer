@@ -483,6 +483,10 @@ def cache_check(source: Source, s: str, snapshot: Snapshot) -> Verdict:
     adapter flagging the cell.
     """
     trimmed = trim(s)
+    if not trimmed:
+        # A blank value has nothing to repair. Fuzzy matching would otherwise
+        # offer any symbol within the edit distance of the empty string.
+        return False, None, None, None
     if trimmed != s:
         valid, normalized, suggestion, kind = cache_check(source, trimmed, snapshot)
         if valid:

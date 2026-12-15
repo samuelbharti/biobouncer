@@ -423,6 +423,9 @@ export function cacheCheck(
   fuzzy: FuzzyConfig | null,
 ): Verdict {
   const trimmed = trim(s);
+  // A blank value has nothing to repair. Fuzzy matching would otherwise offer
+  // any symbol within the edit distance of the empty string.
+  if (trimmed === "") return invalid();
   if (trimmed !== s) {
     const inner = cacheCheck(spec, trimmed, snapshot, fuzzy);
     if (inner.valid) return invalid(inner.normalized, FORMAT);
