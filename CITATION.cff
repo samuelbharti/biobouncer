@@ -7,9 +7,9 @@ abstract: >-
   returns the same answer in R, Python, and JavaScript, checked by shared test
   cases.
 type: software
-version: 0.2.0
+version: 0.3.0
 doi: 10.5281/zenodo.21346522
-date-released: "2026-09-04"
+date-released: "2026-12-15"
 identifiers:
   - type: doi
     value: 10.5281/zenodo.21346522

@@ -4,7 +4,7 @@ All notable changes to biobouncer are recorded here. The R, Python, and
 JavaScript packages share one version, so one changelog covers all three.
 `pkg-r/NEWS.md` repeats the entries for CRAN.
 
-## Unreleased
+## 0.3.0
 
 ### Changed
 
