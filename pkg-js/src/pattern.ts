@@ -2,13 +2,13 @@
 // pkg-py/src/biobouncer/_pattern.py. The regexes use ASCII classes so R
 // (PCRE), Python (re), and JavaScript (RegExp) agree element for element.
 //
-// Every check gives a verdict with a suggestion kind that says where the
+// Every check gives an answer with a suggestion kind that says where the
 // suggestion came from: "format" for the same id written differently,
 // "replaced" for a retired id and its successor, "alias" for an alias of one
 // approved symbol, and "nearest" for an edit-distance guess. Pattern mode only
 // makes "format" suggestions.
 //
-// An invalid verdict also has a reason, and a valid one has none. When several
+// An invalid answer also has a reason, and a valid one has none. When several
 // reasons apply, the first in REASONS wins. Pattern mode gives only the first
 // three: "wrong_prefix", "malformed", and "species_mismatch".
 
@@ -62,7 +62,7 @@ export const REASONS: readonly Reason[] = [
   NOT_FOUND,
 ];
 
-/** One verdict: the shape every mode returns for a single input. */
+/** One answer: the shape every mode returns for a single input. */
 export interface Verdict {
   valid: boolean;
   normalized: string | null;
@@ -71,7 +71,7 @@ export interface Verdict {
   reason: Reason | null;
 }
 
-/** An invalid verdict with its reason, and a suggestion and its kind or neither. */
+/** An invalid answer with its reason, and a suggestion and its kind or neither. */
 export function invalid(
   reason: Reason,
   suggestion: string | null = null,
@@ -89,7 +89,7 @@ export function invalid(
   return { valid: false, normalized: null, suggestion, suggestionKind: kind, reason };
 }
 
-/** A valid verdict for a well-formed id, with its normalized form. */
+/** A valid answer for a well-formed id, with its normalized form. */
 export function validVerdict(normalized: string): Verdict {
   return {
     valid: true,
@@ -398,7 +398,7 @@ export function speciesOk(
 }
 
 /**
- * The pattern-mode verdict for one input. An input with leading or trailing
+ * Check one input in pattern mode. An input with leading or trailing
  * whitespace is invalid. Its suggestion is the trimmed value's normalized form
  * when that is valid, or the trimmed value's own repair, and its kind is
  * "format". An input that does not match the pattern is "wrong_prefix" or

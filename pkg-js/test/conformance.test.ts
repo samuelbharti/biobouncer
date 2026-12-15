@@ -1,7 +1,7 @@
-// Run the shared cross-language conformance corpus against the JS package. This
-// is the parity check: R, Python, and JS produce the same verdict, suggestion,
-// suggestion kind, and reason for every case. The offline corpus holds pattern, cache,
-// and existence cases; the remote corpus runs in remote.test.ts.
+// Run the shared test cases against the JS package. This is the cross-language
+// check: R, Python, and JS give the same `valid` value, suggestion, suggestion
+// kind, and reason for every case. The offline set holds pattern, cache, and
+// existence cases; the remote set runs in remote.test.ts.
 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,8 +11,8 @@ import { assertCase, loadCases } from "./_corpus";
 const here = dirname(fileURLToPath(import.meta.url));
 const CASES = loadCases(join(here, "..", "src", "_data", "corpus"));
 
-describe("conformance (offline)", () => {
-  it("the corpus is not empty", () => {
+describe("shared test cases (offline)", () => {
+  it("loads at least one case", () => {
     expect(CASES.length).toBeGreaterThan(0);
   });
 

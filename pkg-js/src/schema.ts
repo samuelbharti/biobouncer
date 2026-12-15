@@ -23,8 +23,8 @@ export const RESULT_FIELDS: readonly string[] = schema.result_fields;
 export const SUMMARY_FIELDS: readonly string[] = schema.summary_fields;
 
 /**
- * One verdict for one input. camelCase in memory; see RESULT_FIELDS for the wire
- * form.
+ * The result of checking one input. camelCase in memory; see RESULT_FIELDS for
+ * the wire form.
  *
  * - `normalized` is the canonical form when valid. It keeps the form given,
  *   except that a one-letter HGVS protein description is given in three-letter
@@ -46,7 +46,7 @@ export const SUMMARY_FIELDS: readonly string[] = schema.summary_fields;
  *   null when no species was given or the source does not check species.
  * - `how` is the mode that answered: "pattern", "cache", or "remote". Existence
  *   mode reports the mode it used, never "existence".
- * - `error` says why the value could not be checked (an indeterminate verdict),
+ * - `error` says why the value could not be checked (then `valid` is null),
  *   else null.
  */
 export interface Result {

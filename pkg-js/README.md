@@ -9,9 +9,9 @@
 
 biobouncer checks gene symbols, ontology terms, variant formats, and database
 identifiers across 50 sources. This is the JavaScript/TypeScript package. It
-shares its identifier spec and a conformance corpus with the
+shares its identifier spec and its test cases with the
 [R and Python packages](https://github.com/samuelbharti/biobouncer), so all three
-give the same verdict for the same input.
+give the same answer for the same input.
 
 **Documentation:** [API reference](https://www.samuelbharti.com/biobouncer/js/),
 generated from the TypeScript types. The

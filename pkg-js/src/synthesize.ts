@@ -1,5 +1,5 @@
 // Build a synthetic, labeled column of ids for any source. Mirrors
-// pkg-py/src/biobouncer/synthetic.py. Each value is labeled with the verdict
+// pkg-py/src/biobouncer/synthetic.py. Each value is labeled with the answer
 // checkId() gives it, and the column matches synthesize_ids() in R.
 
 import { snapshotRetired, snapshotSet } from "./cache";
@@ -19,7 +19,7 @@ import {
 export type SynthCategory = "valid" | "repairable" | "invalid" | "missing";
 
 /**
- * One synthesized value with its category and the verdict the checker gave it:
+ * One synthesized value with its category and the answer the checker gave it:
  * `valid`, `normalized`, `suggestion`, `suggestionKind`, and `reason`. A
  * "repairable" row is one `Report.repair()` fixes by default, so a value whose
  * only suggestion is an edit-distance guess (kind "nearest") is "invalid".

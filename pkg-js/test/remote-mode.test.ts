@@ -124,8 +124,8 @@ describe("a 200 that does not answer is indeterminate", () => {
   });
 });
 
-describe("the disk cache keeps only what the verdict reads", () => {
-  it("shrinks a large UniProt entry and still gives the same verdict", async () => {
+describe("the disk cache keeps only what the check reads", () => {
+  it("shrinks a large UniProt entry and still gives the same answer", async () => {
     const big = {
       primaryAccession: "P04637",
       entryType: "UniProtKB reviewed (Swiss-Prot)",

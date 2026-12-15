@@ -388,7 +388,7 @@ function retiredIgnoringCase(
   return invalid(reason, only, kind);
 }
 
-/** The verdict for a retired id: its successor and kind, or no suggestion. */
+/** The answer for a retired id: its successor and kind, or no suggestion. */
 function retiredVerdict(snapshot: Snapshot, old: string, reason: Reason): Verdict {
   const successor = snapshot.retired.get(old) ?? "";
   return invalid(reason, successor, snapshot.aliases.has(old) ? ALIAS : REPLACED);
@@ -412,7 +412,7 @@ function fuzzyFallback(s: string, fuzzy: FuzzyConfig | null, reason: Reason): Ve
 }
 
 /**
- * The cache-mode verdict for one input. An input with leading or trailing
+ * Check one input in cache mode. An input with leading or trailing
  * whitespace is invalid; the trimmed value is checked, and its normalized form
  * (when valid) or its suggestion becomes the suggestion. A well-formed id whose
  * base id is in the snapshot is valid. Any other input is invalid, and its
