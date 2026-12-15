@@ -4,7 +4,7 @@
 > identifiers, and gives the same answer for the same input in Python, R, and
 > JavaScript.
 
-Version 0.3.0. 50 sources.
+Version 0.4.0.dev0. 50 sources.
 
 biobouncer checks a single value or a whole column. It runs offline by default
 and has no required heavy dependencies. The Python, R, and JavaScript packages
