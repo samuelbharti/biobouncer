@@ -32,6 +32,17 @@ export class UnknownSourceError extends BiobouncerError {
   }
 }
 
+/**
+ * Thrown when a species value is not in the source's species map. The message
+ * lists the names, common names, and taxon ids the source accepts.
+ */
+export class UnknownSpeciesError extends BiobouncerError {
+  constructor(message: string) {
+    super(message, "unknown_species");
+    this.name = "UnknownSpeciesError";
+  }
+}
+
 export class MissingVersionError extends BiobouncerError {
   constructor(message: string) {
     super(message, "missing_version");

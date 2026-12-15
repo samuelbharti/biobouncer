@@ -10,8 +10,8 @@ import os
 from importlib.resources import files
 
 import pytest
+from _corpus import assert_case
 
-import biobouncer
 import biobouncer._remote as remote
 
 
@@ -82,19 +82,16 @@ def _isolate_cache(tmp_path, monkeypatch):
 
 
 def _assert_case(case):
-    expect = case["expect"]
-    result = biobouncer.check_id(
-        case["input"],
-        source_db=case["source_db"],
-        how="remote",
-        species=case.get("species"),
-        on_error=case.get("on_error", "raise"),
-    )[0]
-    assert result.valid == expect["valid"]
-    assert result.normalized == expect.get("normalized")
-    assert result.suggestion == expect.get("suggestion")
-    # An indeterminate case carries an error; no other case does.
-    if expect.get("error"):
+    """Check one remote case through the shared conformance checker.
+
+    A case runs in its own ``how`` (``remote``, or ``existence`` with no
+    installed snapshot), with its ``on_error``. An indeterminate case carries an
+    error; no other case does.
+    """
+    result = assert_case(case, on_error=case.get("on_error", "raise"))
+    if result is None:
+        return
+    if case["expect"].get("error"):
         assert result.error is not None
     else:
         assert result.error is None

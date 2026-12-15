@@ -41,7 +41,7 @@ repairable, invalid, and missing), useful for exercising a validation pipeline o
 
 ::: biobouncer.cache_dir
 
-## Errors
+## Errors and warnings
 
 When `cache` or `remote` mode cannot answer, it raises an error instead of
 returning `False`.
@@ -59,6 +59,10 @@ returning `False`.
 ::: biobouncer.NoBuilderError
 
 ::: biobouncer.MissingDependencyError
+
+::: biobouncer.UnknownSpeciesError
+
+::: biobouncer.SpeciesIgnoredWarning
 
 ## Framework adapters
 

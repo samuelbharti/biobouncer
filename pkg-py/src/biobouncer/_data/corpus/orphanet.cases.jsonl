@@ -1,5 +1,12 @@
 {"input": "ORPHA:558", "source_db": "orphanet", "how": "pattern", "expect": {"valid": true, "normalized": "ORPHA:558"}, "note": "Marfan syndrome"}
 {"input": "ORPHA:98896", "source_db": "orphanet", "how": "pattern", "expect": {"valid": true, "normalized": "ORPHA:98896"}, "note": "a higher-numbered disease"}
-{"input": "orpha:558", "source_db": "orphanet", "how": "pattern", "expect": {"valid": false, "suggestion": "ORPHA:558"}, "note": "lowercase is suggestible to uppercase"}
+{"input": "orpha:558", "source_db": "orphanet", "how": "pattern", "expect": {"valid": false, "suggestion": "ORPHA:558", "suggestion_kind": "format"}, "note": "lowercase is suggestible to uppercase"}
 {"input": "ORPHA:", "source_db": "orphanet", "how": "pattern", "expect": {"valid": false}, "note": "prefix without digits"}
 {"input": "ORPHA558", "source_db": "orphanet", "how": "pattern", "expect": {"valid": false}, "note": "missing the colon"}
+{"input": "Orphanet:558", "source_db": "orphanet", "how": "pattern", "expect": {"valid": false, "suggestion": "ORPHA:558", "suggestion_kind": "format"}, "note": "the alternative prefix Orphanet"}
+{"input": "orphanet:558", "source_db": "orphanet", "how": "pattern", "expect": {"valid": false, "suggestion": "ORPHA:558", "suggestion_kind": "format"}, "note": "the alternative prefix in lowercase"}
+{"input": "Orphanet_558", "source_db": "orphanet", "how": "pattern", "expect": {"valid": false, "suggestion": "ORPHA:558", "suggestion_kind": "format"}, "note": "the ORDO short form"}
+{"input": "ORPHA_558", "source_db": "orphanet", "how": "pattern", "expect": {"valid": false, "suggestion": "ORPHA:558", "suggestion_kind": "format"}, "note": "the underscore form of the canonical prefix"}
+{"input": "http://www.orpha.net/ORDO/Orphanet_558", "source_db": "orphanet", "how": "pattern", "expect": {"valid": false, "suggestion": "ORPHA:558", "suggestion_kind": "format"}, "note": "the ORDO IRI"}
+{"input": "https://www.orpha.net/ORDO/Orphanet_558", "source_db": "orphanet", "how": "pattern", "expect": {"valid": false, "suggestion": "ORPHA:558", "suggestion_kind": "format"}, "note": "the ORDO IRI over https"}
+{"input": "558", "source_db": "orphanet", "how": "pattern", "expect": {"valid": false, "suggestion": "ORPHA:558", "suggestion_kind": "format"}, "note": "a bare local id"}

@@ -40,7 +40,12 @@ function asFixtureRows(src: string, how: "pattern" | "cache"): unknown[] {
     const out: Record<string, unknown> = { input: r.input, source_db: src, how };
     if (how === "cache") out.version = "sample";
     out.category = r.category;
-    out.expect = { valid: r.valid, normalized: r.normalized, suggestion: r.suggestion };
+    out.expect = {
+      valid: r.valid,
+      normalized: r.normalized,
+      suggestion: r.suggestion,
+      suggestion_kind: r.suggestionKind,
+    };
     return out;
   });
 }

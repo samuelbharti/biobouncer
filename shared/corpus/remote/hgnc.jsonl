@@ -1,5 +1,6 @@
 {"input": "TP53", "source_db": "hgnc", "how": "remote", "expect": {"valid": true, "normalized": "TP53"}, "note": "approved gene symbol exists"}
 {"input": "NOTAGENE", "source_db": "hgnc", "how": "remote", "expect": {"valid": false}, "note": "not an approved symbol"}
 {"input": "MLL", "source_db": "hgnc", "how": "remote", "expect": {"valid": false}, "note": "a previous symbol is not an approved symbol remotely; cache mode carries the successor"}
-{"input": "brca1", "source_db": "hgnc", "how": "remote", "expect": {"valid": false, "suggestion": "BRCA1"}, "note": "genenames matches symbols without case; the approved spelling differs, so the input is invalid and the approved symbol is suggested, as in cache mode"}
+{"input": "brca1", "source_db": "hgnc", "how": "remote", "expect": {"valid": false, "suggestion": "BRCA1", "suggestion_kind": "format"}, "note": "genenames matches symbols without case; the approved spelling differs, so the input is invalid and the approved symbol is suggested, as in cache mode"}
 {"input": "OUTAGE1", "source_db": "hgnc", "how": "remote", "on_error": "indeterminate", "offline_only": true, "expect": {"valid": null, "error": true}, "note": "a 200 response with no readable body (an outage page) is indeterminate, never absent (offline only)"}
+{"input": " brca1 ", "source_db": "hgnc", "how": "remote", "expect": {"valid": false, "suggestion": "BRCA1", "suggestion_kind": "format"}, "note": "trimming then the genenames case answer; a case-only answer is a format fix"}

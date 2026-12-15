@@ -43,8 +43,10 @@ column (pattern mode).}
 \value{
 A \link[tibble:tibble]{tibble} with the columns \code{input}, \code{category}
 (\code{"valid"}, \code{"repairable"}, \code{"invalid"}, or \code{"missing"}), and the \code{valid},
-\code{normalized}, and \code{suggestion} the checker returned for that input. Categories
-a source cannot produce are absent.
+\code{normalized}, \code{suggestion}, and \code{suggestion_kind} the checker returned for
+that input. A \code{"repairable"} row is one \code{\link[=repair_id]{repair_id()}} fixes by default, so an
+input whose only suggestion is an edit-distance guess is \code{"invalid"}.
+Categories a source cannot produce are absent.
 }
 \description{
 \code{synthesize_ids()} builds a small "messy column" for a source: a mix of

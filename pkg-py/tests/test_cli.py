@@ -27,7 +27,7 @@ def test_check_json_format(capsys):
     code = main(["check", "-s", "mondo", "--format", "json", "-q", "mondo:5148"])
     assert code == 1
     payload = json.loads(capsys.readouterr().out)
-    assert payload["schema_version"] == "2"
+    assert payload["schema_version"] == "3"
     assert payload["summary"] == {
         "total": 1,
         "valid": 0,
@@ -40,6 +40,7 @@ def test_check_json_format(capsys):
     assert row["input"] == "mondo:5148"
     assert row["valid"] is False
     assert row["suggestion"] == "MONDO:0005148"
+    assert row["suggestion_kind"] == "format"
     # The schema carries every field, version and species included.
     assert "version" in row
     assert "species" in row
@@ -96,6 +97,27 @@ def test_check_unknown_source_exits_two(capsys):
     code = main(["check", "-s", "not_a_source", "X"])
     assert code == 2
     assert "Unknown source_db" in capsys.readouterr().err
+
+
+def test_check_unknown_species_exits_two(capsys):
+    code = main(["check", "-s", "ensembl", "--species", "platypus", "ENSG00000139618"])
+    assert code == 2
+    assert "Unknown species 'platypus' for 'ensembl'" in capsys.readouterr().err
+
+
+def test_check_common_species_name(capsys):
+    code = main(["check", "-s", "ensembl", "--species", "mouse", "ENSMUSG00000059552"])
+    assert code == 0
+
+
+def test_check_prints_the_species_warning_as_one_line(capsys):
+    code = main(["check", "-s", "mondo", "--species", "human", "MONDO:0005148"])
+    assert code == 0
+    err = capsys.readouterr().err
+    assert err == (
+        "biobouncer check: warning: The species argument is ignored for 'mondo', "
+        "which does not check species.\n"
+    )
 
 
 def test_sources_lists_keys(capsys):

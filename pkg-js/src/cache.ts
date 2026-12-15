@@ -8,6 +8,7 @@ import {
   InvalidVersionError,
   MissingDependencyError,
   MissingSnapshotError,
+  MissingVersionError,
 } from "./errors";
 import { compareCodePoints, type FuzzyIndex, fuzzyIndex, fuzzySuggest } from "./fuzzy";
 import {
@@ -21,16 +22,28 @@ import {
   readdir,
   readText,
 } from "./io";
-import { matches, suggest } from "./pattern";
-import { modesOf, type SourceSpec } from "./registry";
+import {
+  ALIAS,
+  baseId,
+  canonicalForm,
+  FORMAT,
+  invalid,
+  NEAREST,
+  REPLACED,
+  type SuggestionKind,
+  suggest,
+  trim,
+  type Verdict,
+} from "./pattern";
+import { getSource, modesOf, type SourceSpec } from "./registry";
 
 // Snapshots ship beside this module: src/_data/snapshots in dev, dist/_data/snapshots
 // in the published build. Empty in the browser, where no snapshots are bundled.
 const BUNDLED = bundledSnapshotsDir();
 
-// The snapshot builders the R and Python packages know (their pull()). A source
+// The snapshot builders pull() knows, the same set as in R and Python. A source
 // whose cache block names none of these has no way to get a snapshot.
-const BUILDERS = new Set(["obo", "hgnc_tsv"]);
+export const BUILDERS = new Set(["obo", "hgnc_tsv"]);
 
 /** The snapshot cache directory: BIOBOUNCER_CACHE_DIR, else the platform default. */
 export function cacheDir(): string {
@@ -46,7 +59,7 @@ export function requireFilesystem(): void {
   }
 }
 
-/** Whether R and Python can build a snapshot for this source. */
+/** Whether pull() can build a snapshot for this source. */
 export function hasBuilder(spec: SourceSpec): boolean {
   const builder = spec.cache?.builder;
   return typeof builder === "string" && BUILDERS.has(builder);
@@ -61,7 +74,8 @@ export function cacheUnavailableMessage(spec: SourceSpec): string {
   );
 }
 
-function validateVersion(version: string): void {
+/** Throw InvalidVersionError for a version that could leave the snapshot folder. */
+export function validateVersion(version: string): void {
   if (
     version === "" ||
     version.includes("/") ||
@@ -119,17 +133,31 @@ function idsFromText(text: string): Set<string> {
   return out;
 }
 
-function retiredFromText(text: string): Map<string, string> {
+/**
+ * A parsed retired-map sidecar: each retired id and its successor ("" when it
+ * has none), and the retired ids whose third field is `alias`. Any other line is
+ * a replaced id.
+ */
+export interface RetiredMap {
+  map: Map<string, string>;
+  aliases: Set<string>;
+}
+
+function retiredFromText(text: string): RetiredMap {
   const map = new Map<string, string>();
+  const aliases = new Set<string>();
   for (const line of text.split(/\r?\n/)) {
     if (!line.trim()) continue;
     const fields = line.split("\t");
     const retired = fields[0];
     if (retired === undefined) continue;
     map.set(retired, fields.length > 1 ? (fields[1] ?? "") : "");
+    if (fields.length > 2 && fields[2]?.trim() === ALIAS) aliases.add(retired);
   }
-  return map;
+  return { map, aliases };
 }
+
+const NO_RETIRED: RetiredMap = { map: new Map(), aliases: new Set() };
 
 /** Whether a `.txt` snapshot for `source`/`version` is installed. */
 export function hasSnapshot(source: string, version: string): boolean {
@@ -144,16 +172,35 @@ export function snapshotSet(source: string, version: string): Set<string> {
   requireFilesystem();
   const hit = findSnapshot(source, version, ".txt");
   if (hit === null) {
-    throw new MissingSnapshotError(`no ${source} snapshot for version ${version}`);
+    throw new MissingSnapshotError(missingSnapshotMessage(source, version));
   }
   return readParsed(hit, "ids", idsFromText);
 }
 
+/** The retired map of a snapshot, with its alias set. Empty when there is no sidecar. */
+export function snapshotRetiredMap(source: string, version: string): RetiredMap {
+  const hit = findSnapshot(source, version, ".retired.tsv");
+  if (hit === null) return NO_RETIRED;
+  return readParsed(hit, "retired", retiredFromText);
+}
+
 /** The retired-id -> successor map for a snapshot ("" successor when unknown). */
 export function snapshotRetired(source: string, version: string): Map<string, string> {
-  const hit = findSnapshot(source, version, ".retired.tsv");
-  if (hit === null) return new Map();
-  return readParsed(hit, "retired", retiredFromText);
+  return snapshotRetiredMap(source, version).map;
+}
+
+/** One loaded snapshot: the id set and the retired map. Shared, so read-only. */
+export interface Snapshot {
+  ids: Set<string>;
+  retired: Map<string, string>;
+  aliases: Set<string>;
+}
+
+/** The snapshot for `source`/`version`, or throw MissingSnapshotError. */
+export function requireSnapshot(source: string, version: string): Snapshot {
+  const ids = snapshotSet(source, version);
+  const { map, aliases } = snapshotRetiredMap(source, version);
+  return { ids, retired: map, aliases };
 }
 
 const DIGIT_OR_NOT = /[0-9]+|[^0-9]+/g;
@@ -206,14 +253,64 @@ export function installedVersions(source: string): string[] {
   return [...all].sort(compareVersions);
 }
 
-/** The version to use when a caller omits one: pinned default, newest version, or sample. */
+const SAMPLE = "sample";
+
+/**
+ * The snapshot version cache and existence modes use when none is given: the
+ * source's pinned `default_version` when it is installed, else the newest
+ * installed version that is not `sample`, in natural order. The bundled
+ * `sample` is never picked here; a caller names it with `version: "sample"`.
+ * Null when no other snapshot is installed.
+ */
 export function defaultCacheVersion(source: string, spec: SourceSpec): string | null {
+  const installed = installedVersions(source).filter((v) => v !== SAMPLE);
+  if (installed.length === 0) return null;
   const pinned = spec.default_version;
-  if (pinned && hasSnapshot(source, pinned)) return pinned;
-  const dated = installedVersions(source).filter((v) => v !== "sample");
-  if (dated.length > 0) return dated[dated.length - 1] ?? null;
-  if (hasSnapshot(source, "sample")) return "sample";
-  return null;
+  if (pinned && installed.includes(pinned)) return pinned;
+  return installed[installed.length - 1] ?? null;
+}
+
+/** Installed versions in code-point order, as the error messages list them. */
+function listedVersions(source: string): string[] {
+  return installedVersions(source).sort(compareCodePoints);
+}
+
+/**
+ * The error for cache mode with no version and no snapshot to default to. A
+ * source with no snapshot builder and nothing installed gets MissingVersionError
+ * saying cache mode is not available. Any other source gets MissingSnapshotError
+ * naming pull(), and naming the sample too when it is installed, since the
+ * sample is never used without asking.
+ */
+export function noDefaultSnapshotError(source: string, spec: SourceSpec): Error {
+  const installed = installedVersions(source);
+  if (!hasBuilder(spec) && installed.length === 0) {
+    return new MissingVersionError(cacheUnavailableMessage(spec));
+  }
+  let message = `No snapshot of '${source}' is installed. Run pull('${source}') to download one`;
+  message += installed.includes(SAMPLE)
+    ? `, or pass { version: "sample" } to use the small bundled sample.`
+    : ".";
+  return new MissingSnapshotError(message);
+}
+
+/** The message when a named snapshot version is not installed. */
+export function missingSnapshotMessage(source: string, version: string): string {
+  const spec = getSource(source);
+  const available = listedVersions(source);
+  if (!hasBuilder(spec)) {
+    if (available.length === 0) return cacheUnavailableMessage(spec);
+    return (
+      `No snapshot for '${source}' version '${version}'. Installed versions: ` +
+      `${available.join(", ")}. This source has no snapshot builder, so pull() ` +
+      "cannot download one."
+    );
+  }
+  const detail =
+    available.length > 0
+      ? `Installed versions: ${available.join(", ")}.`
+      : "No snapshots are installed for this source.";
+  return `No snapshot for '${source}' version '${version}'. ${detail} Run pull('${source}') to download one.`;
 }
 
 /** Fuzzy configuration for a batch. The index is built on first use and reused. */
@@ -237,7 +334,7 @@ export function buildFuzzy(spec: SourceSpec, ids: Set<string>): FuzzyConfig | nu
 
 // Fuzzy indexes and case-folded retired maps, kept as long as their snapshot.
 const fuzzyIndexes = new WeakMap<Set<string>, Map<boolean, FuzzyIndex>>();
-const retiredFolded = new WeakMap<Map<string, string>, Map<string, Set<string>>>();
+const retiredFolded = new WeakMap<Map<string, string>, Map<string, string[]>>();
 
 function indexFor(fuzzy: FuzzyConfig): FuzzyIndex {
   let byCase = fuzzyIndexes.get(fuzzy.ids);
@@ -253,72 +350,117 @@ function indexFor(fuzzy: FuzzyConfig): FuzzyIndex {
   return index;
 }
 
-/** The successor of every retired key equal to `s` ignoring case, when they agree. */
-function retiredIgnoringCase(retired: Map<string, string>, s: string): string | null {
+/**
+ * The suggestion from every retired key equal to `s` ignoring case, when they
+ * all point to one successor. The kind is "alias" when every such key is an
+ * alias, else "replaced". Null when no key matches, the keys disagree, or the
+ * one successor is empty.
+ */
+function retiredIgnoringCase(snapshot: Snapshot, s: string): Verdict | null {
+  const { retired, aliases } = snapshot;
   let folded = retiredFolded.get(retired);
   if (folded === undefined) {
     folded = new Map();
-    for (const [old, successor] of retired) {
+    for (const old of retired.keys()) {
       const key = old.toLowerCase();
-      const set = folded.get(key);
-      if (set) set.add(successor);
-      else folded.set(key, new Set([successor]));
+      const spellings = folded.get(key);
+      if (spellings) spellings.push(old);
+      else folded.set(key, [old]);
     }
     retiredFolded.set(retired, folded);
   }
-  const successors = folded.get(s.toLowerCase());
-  if (successors === undefined || successors.size !== 1) return null;
+  const spellings = folded.get(s.toLowerCase());
+  if (spellings === undefined) return null;
+  const successors = new Set(spellings.map((old) => retired.get(old) ?? ""));
+  if (successors.size !== 1) return null;
   const [only] = successors;
-  return only ? only : null;
+  if (!only) return null;
+  const kind = spellings.every((old) => aliases.has(old)) ? ALIAS : REPLACED;
+  return invalid(only, kind);
 }
 
-export interface CacheVerdict {
-  valid: boolean;
-  normalized: string | null;
-  suggestion: string | null;
+/** The verdict for a retired id: its successor and kind, or no suggestion. */
+function retiredVerdict(snapshot: Snapshot, old: string): Verdict {
+  const successor = snapshot.retired.get(old) ?? "";
+  return invalid(successor, snapshot.aliases.has(old) ? ALIAS : REPLACED);
 }
 
 /**
- * The cache-mode verdict for a single input. An input that is not in the id set
- * gets the first suggestion that applies: its own successor when it is retired;
- * the pattern repair when that is in the id set, or the repair's successor when
- * the repair is retired; for a case-insensitive source, the one successor of the
- * retired keys equal to it ignoring case; then the nearest id by edit distance.
+ * The edit-distance suggestion, when the source configures `suggest.fuzzy`. A
+ * suggestion that equals the input ignoring case is a case fix, so its kind is
+ * "format"; any other is "nearest".
+ */
+function fuzzyFallback(s: string, fuzzy: FuzzyConfig | null): Verdict {
+  if (fuzzy === null) return invalid();
+  const guess = fuzzySuggest(s, indexFor(fuzzy), fuzzy.maxDistance, fuzzy.ignoreCase);
+  if (guess === null) return invalid();
+  const kind: SuggestionKind =
+    guess.toLowerCase() === s.toLowerCase() ? FORMAT : NEAREST;
+  return invalid(guess, kind);
+}
+
+/**
+ * The cache-mode verdict for one input. An input with leading or trailing
+ * whitespace is invalid; the trimmed value is checked, and its normalized form
+ * (when valid) or its suggestion becomes the suggestion. A well-formed id whose
+ * base id is in the snapshot is valid. Any other input is invalid, and its
+ * suggestion is the first of these that applies:
+ *
+ * 1. The input (its base id when well-formed) is in the retired map: its
+ *    successor, kind "replaced" or "alias", or no suggestion when the map gives
+ *    no successor.
+ * 2. The input is malformed and has a format repair. A repair in the snapshot is
+ *    the suggestion, kind "format"; a repair in the retired map gives its
+ *    successor and that entry's kind (or no suggestion).
+ * 3. The source sets `suggest.case_insensitive`: the retired keys equal to the
+ *    input ignoring case, when they all point to one successor.
+ * 4. Fuzzy matching, when the source configures `suggest.fuzzy`.
  */
 export function cacheCheck(
   spec: SourceSpec,
   s: string,
-  ids: Set<string>,
-  retired: Map<string, string>,
+  snapshot: Snapshot,
   fuzzy: FuzzyConfig | null,
-): CacheVerdict {
-  const wellFormed = matches(spec.pattern, s);
-  if (wellFormed && ids.has(s)) return { valid: true, normalized: s, suggestion: null };
-  const invalid = (suggestion: string | null): CacheVerdict => ({
-    valid: false,
-    normalized: null,
-    suggestion,
-  });
-
-  const own = retired.get(s);
-  if (own !== undefined) return invalid(own || null);
-
-  if (!wellFormed) {
-    const repaired = suggest(spec, s);
-    if (repaired !== null) {
-      if (ids.has(repaired)) return invalid(repaired);
-      const successor = retired.get(repaired);
-      if (successor !== undefined) return invalid(successor || null);
+): Verdict {
+  const trimmed = trim(s);
+  // A blank value has nothing to repair. Fuzzy matching would otherwise offer
+  // any symbol within the edit distance of the empty string.
+  if (trimmed === "") return invalid();
+  if (trimmed !== s) {
+    const inner = cacheCheck(spec, trimmed, snapshot, fuzzy);
+    if (inner.valid) return invalid(inner.normalized, FORMAT);
+    return invalid(inner.suggestion, inner.suggestionKind);
+  }
+  const canonical = canonicalForm(spec, s);
+  const { ids, retired } = snapshot;
+  let key: string;
+  let repair: string | null;
+  if (canonical !== null) {
+    key = baseId(spec, canonical);
+    if (ids.has(key)) {
+      return {
+        valid: true,
+        normalized: canonical,
+        suggestion: null,
+        suggestionKind: null,
+      };
     }
+    repair = null;
+  } else {
+    key = s;
+    repair = suggest(spec, s);
   }
-
+  if (retired.has(key)) return retiredVerdict(snapshot, key);
+  if (repair !== null) {
+    const repairKey = baseId(spec, repair);
+    if (ids.has(repairKey)) return invalid(repair, FORMAT);
+    if (retired.has(repairKey)) return retiredVerdict(snapshot, repairKey);
+  }
   if (spec.suggest?.case_insensitive) {
-    const successor = retiredIgnoringCase(retired, s);
-    if (successor !== null) return invalid(successor);
+    const folded = retiredIgnoringCase(snapshot, key);
+    if (folded !== null) return folded;
   }
-
-  if (fuzzy === null) return invalid(null);
-  return invalid(fuzzySuggest(s, indexFor(fuzzy), fuzzy.maxDistance, fuzzy.ignoreCase));
+  return fuzzyFallback(key, fuzzy);
 }
 
 export interface SnapshotRow {

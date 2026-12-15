@@ -51,3 +51,26 @@
 {"input": "NM_004006.2:c.", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "type but no change"}
 {"input": "just some text", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "not an HGVS string"}
 {"input": "", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "empty string"}
+{"input": "NP_000537.3:p.R175H", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_000537.3:p.Arg175His"}, "note": "one-letter substitution, normalized to three-letter codes"}
+{"input": "NP_000537.3:p.(R175H)", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_000537.3:p.(Arg175His)"}, "note": "one-letter predicted substitution"}
+{"input": "NP_000537.3(TP53):p.R175H", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_000537.3(TP53):p.Arg175His"}, "note": "the gene in brackets is part of the reference and is not converted"}
+{"input": "NP_003997.1:p.W26*", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.Trp26Ter"}, "note": "one-letter stop gain; * becomes Ter"}
+{"input": "NP_003997.1:p.W26Ter", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.Trp26Ter"}, "note": "one-letter residue with a Ter stop"}
+{"input": "NP_003997.1:p.M1?", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.Met1?"}, "note": "one-letter unknown start consequence"}
+{"input": "NP_003997.1:p.L54=", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.Leu54="}, "note": "one-letter silent change"}
+{"input": "NP_003997.1:p.Q16del", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.Gln16del"}, "note": "one-letter deletion"}
+{"input": "NP_003997.1:p.A3_S5del", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.Ala3_Ser5del"}, "note": "one-letter range deletion"}
+{"input": "NP_003997.1:p.K23_V25dup", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.Lys23_Val25dup"}, "note": "one-letter duplication"}
+{"input": "NP_003997.1:p.R78_G79insS", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.Arg78_Gly79insSer"}, "note": "one-letter insertion"}
+{"input": "NP_003997.1:p.K2_M3insQSK", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.Lys2_Met3insGlnSerLys"}, "note": "one-letter insertion of several residues"}
+{"input": "NP_003997.1:p.C28_K29delinsW", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.Cys28_Lys29delinsTrp"}, "note": "one-letter delins"}
+{"input": "NP_003997.1:p.R97Pfs*23", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.Arg97ProfsTer23"}, "note": "one-letter frameshift with * count"}
+{"input": "NP_003997.1:p.R97PfsTer23", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.Arg97ProfsTer23"}, "note": "one-letter frameshift with Ter count"}
+{"input": "NP_003997.1:p.I327fs", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.Ile327fs"}, "note": "one-letter short frameshift"}
+{"input": "NP_003997.1:p.T26S", "source_db": "hgvs", "how": "pattern", "expect": {"valid": true, "normalized": "NP_003997.1:p.Thr26Ser"}, "note": "a T that is not followed by er is threonine"}
+{"input": "NP_003997.1:p.R175His", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "one-letter and three-letter codes mixed in one description"}
+{"input": "NP_003997.1:p.B175H", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "B is not an amino acid code"}
+{"input": "NP_003997.1:p.r175h", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "one-letter codes are uppercase"}
+{"input": "NM_004006.2:c.R175H", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false}, "note": "amino acid codes in a coding DNA description"}
+{"input": " NP_000537.3:p.R175H ", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "suggestion": "NP_000537.3:p.Arg175His", "suggestion_kind": "format"}, "note": "surrounding spaces; the suggestion is the trimmed value's normalized form"}
+{"input": " NM_004006.2:c.4375C>T", "source_db": "hgvs", "how": "pattern", "expect": {"valid": false, "suggestion": "NM_004006.2:c.4375C>T", "suggestion_kind": "format"}, "note": "a leading space on a nucleotide variant"}

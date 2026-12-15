@@ -25,15 +25,24 @@ ids[!ok] # invalid
 ## Repair what can be repaired
 
 `check_id()` returns a `suggestion` for an input that is invalid but mappable,
-such as a lowercase prefix. Use it to fix a column instead of dropping it.
+such as a lowercase prefix, and a `suggestion_kind` that says what the
+suggestion is. Use them to fix a column instead of dropping it.
 
 ```{r}
 res <- check_id(ids, source_db = "mondo")
 res$fixed <- ifelse(res$valid, res$normalized, res$suggestion)
-res[c("input", "valid", "fixed")]
+res[c("input", "valid", "fixed", "suggestion_kind")]
 ```
 
-`banana` has no repair, so its `fixed` value is `NA`.
+`banana` has no repair, so its `fixed` value is `NA`. A suggestion of kind
+`nearest` is a guess by spelling, which can name a different id, so leave it
+for a person to check. `repair_id()` repairs the column in one call. It keeps
+a value it cannot repair as it was, and applies a `nearest` guess only with
+`fuzzy = TRUE`.
+
+```{r}
+repair_id(ids, source_db = "mondo")
+```
 
 ## Check that an id exists
 
@@ -68,9 +77,15 @@ is_valid_id("ENSMUSG00000059552", source_db = "ensembl", species = "mus_musculus
 is_valid_id("ENSMUSG00000059552", source_db = "ensembl", species = "homo_sapiens")
 ```
 
+The species can also be given by its common name (`"mouse"`) or its NCBI
+taxon id (`10090`). An unknown species raises an error of class
+`biobouncer_error_unknown_species`, and a species given for a source that does
+not check species warns with class `biobouncer_warning_species_ignored`.
+
 ## Check pipeline inputs with checkmate
 
 The checkmate-style adapters check, assert, or test a vector against a source.
+A failure message names each failing value and its suggestion.
 
 ```{r}
 # a friendly message instead of TRUE when something is off
@@ -119,12 +134,14 @@ create_agent(df) |>
 ## Validate a Shiny input
 
 `sv_biobouncer()` returns a shinyvalidate rule. It returns `NULL` for a valid input
-and a message otherwise.
+and a message otherwise. An empty input also gives `NULL`, so pair the rule
+with `shinyvalidate::sv_required()` when a value is needed.
 
 ```{r}
 rule <- sv_biobouncer("mondo")
 rule("MONDO:0005148") # NULL, valid
 rule("mondo:5148") # a message
+rule("") # NULL, empty
 ```
 
 ## Discover sources in code

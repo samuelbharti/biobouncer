@@ -1,47 +1,33 @@
 # Cross-language conformance for remote mode. The default run is backed by the
 # recorded fixtures; the live run is opt-in via BIOBOUNCER_REMOTE_TESTS.
 
-.remote_corpus_files <- function() {
-  dir <- system.file("extdata", "corpus", "remote", package = "biobouncer")
-  sort(list.files(dir, pattern = "\\.jsonl$", full.names = TRUE))
-}
-
 .check_remote_corpus <- function(label, live = FALSE) {
-  files <- .remote_corpus_files()
-  expect_gt(length(files), 0)
+  cases <- .corpus_cases(
+    system.file("extdata", "corpus", "remote", package = "biobouncer")
+  )
+  expect_gt(length(cases), 0)
   n_cases <- 0
-  for (f in files) {
-    lines <- readLines(f, warn = FALSE)
-    lines <- lines[nzchar(trimws(lines))]
-    for (line in lines) {
-      case <- jsonlite::fromJSON(line, simplifyVector = FALSE)
-      # A simulated failure cannot be reproduced against the live API.
-      if (live && isTRUE(case$offline_only)) {
-        next
-      }
-      res <- check_id(
-        case$input,
-        source_db = case$source_db,
-        how = "remote",
-        species = case$species,
-        on_error = if (is.null(case$on_error)) "raise" else case$on_error
-      )
-      exp <- case$expect
-      exp_valid <- if (is.null(exp$valid)) NA else exp$valid
-      exp_norm <- if (is.null(exp$normalized)) NA_character_ else exp$normalized
-      exp_sugg <- if (is.null(exp$suggestion)) NA_character_ else exp$suggestion
+  for (case in cases) {
+    # A simulated failure cannot be reproduced against the live API.
+    if (live && isTRUE(case$offline_only)) {
+      next
+    }
+    # A case runs in its own how (remote, or existence with no installed
+    # snapshot), with its on_error.
+    res <- .assert_case(
+      case,
+      on_error = if (is.null(case$on_error)) "raise" else case$on_error
+    )
+    if (!is.null(res)) {
       info <- sprintf("%s %s: %s", case$source_db, label, case$input)
-      expect_identical(res$valid, exp_valid, info = info)
-      expect_identical(res$normalized, exp_norm, info = info)
-      expect_identical(res$suggestion, exp_sugg, info = info)
       # An indeterminate case carries an error; no other case does.
-      if (isTRUE(exp$error)) {
+      if (isTRUE(case$expect$error)) {
         expect_false(is.na(res$error), info = info)
       } else {
         expect_true(is.na(res$error), info = info)
       }
-      n_cases <- n_cases + 1
     }
+    n_cases <- n_cases + 1
   }
   expect_gt(n_cases, 0)
 }
@@ -108,7 +94,6 @@
 }
 
 test_that("remote conformance corpus passes against recorded fixtures", {
-  withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
   withr::local_options(
     biobouncer.remote_transport = .fixture_transport,
     biobouncer.remote_transport_post = .fixture_transport_post
@@ -118,6 +103,5 @@ test_that("remote conformance corpus passes against recorded fixtures", {
 
 test_that("remote conformance corpus passes against the live API", {
   skip_if(Sys.getenv("BIOBOUNCER_REMOTE_TESTS") == "")
-  withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
   .check_remote_corpus("remote live", live = TRUE)
 })

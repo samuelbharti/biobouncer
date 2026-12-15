@@ -89,6 +89,7 @@ describe("serialized output", () => {
     valid: false,
     normalized: null,
     suggestion: "MONDO:0005148",
+    suggestionKind: "format",
     sourceDb: "mondo",
     version: null,
     species: null,
@@ -101,7 +102,7 @@ describe("serialized output", () => {
     expect(Object.keys(d)).toEqual([...RESULT_FIELDS]);
     expect(d.source_db).toBe("mondo");
     expect(JSON.stringify(d)).toBe(
-      '{"input":"mondo:5148","valid":false,"normalized":null,"suggestion":"MONDO:0005148","source_db":"mondo","version":null,"species":null,"how":"pattern","error":null}',
+      '{"input":"mondo:5148","valid":false,"normalized":null,"suggestion":"MONDO:0005148","suggestion_kind":"format","source_db":"mondo","version":null,"species":null,"how":"pattern","error":null}',
     );
   });
 

@@ -28,37 +28,20 @@ Row(disease="mondo:5148")
 ```text
 1 validation error for Row
 disease
-  Value error, 'mondo:5148' is not a valid mondo identifier [type=value_error, input_value='mondo:5148', input_type=str]
+  Value error, 'mondo:5148' is not a valid mondo id; did you mean MONDO:0005148? [type=value_error, input_value='mondo:5148', input_type=str]
 ```
 
-## Name the fix in the error
+The error names the fix when biobouncer has one. A valid value is returned as
+given.
 
-The message above says what is wrong but not how to fix it. A small validator
-that calls `check_id()` can return the normalized form for a valid value and put
-the suggestion in the error for an invalid one.
+## One type per field
+
+`Id` takes the arguments of `check_id()`, so each field can use its own source
+and mode.
 
 ```python
-from typing import Annotated
-
-from pydantic import AfterValidator, BaseModel
-import biobouncer as bg
-
-
-def bio_id(source_db: str, how: str = "pattern", **kwargs):
-    """A pydantic string type that names the fix when one exists."""
-
-    def check(value: str) -> str:
-        result = bg.check_id([value], source_db, how=how, **kwargs)[0]
-        if result.valid:
-            return result.normalized
-        hint = f"; did you mean {result.suggestion}?" if result.suggestion else ""
-        raise ValueError(f"{value!r} is not a valid {source_db} id{hint}")
-
-    return Annotated[str, AfterValidator(check)]
-
-
-GeneSymbol = bio_id("hgnc", how="cache")
-DiseaseId = bio_id("mondo")
+GeneSymbol = Id("hgnc", how="cache")
+DiseaseId = Id("mondo")
 
 
 class Association(BaseModel):
@@ -84,8 +67,9 @@ adds little to each request.
 
 A suggestion in an error message is a hint for a person, which makes it a safe
 place for every kind of suggestion. Do not apply one to stored data without a
-look: for a gene symbol, a suggestion can be the nearest approved symbol by
-spelling, which may be a different gene.
+look at its `suggestion_kind` from `check_id()`: a `nearest` suggestion for a
+gene symbol is the closest approved symbol by spelling, which may be a different
+gene.
 
 ## Serve it from FastAPI
 
@@ -144,6 +128,13 @@ The body of the `422` answer:
 - `pattern` and `cache` answer in-process with no network, so they suit a check
   on every request.
 - `remote` asks the source API, which adds a network round trip to the request
-  and fails when the source is down. If a request needs a live answer, pass
-  `on_error="indeterminate"` to `check_id()` and decide what an unresolved id
-  means for your service, for example accept it and check it again later.
+  and fails when the source is down. By default a failed lookup raises
+  `RemoteError`, which FastAPI answers with a `500`. Pass
+  `on_error="indeterminate"` to `Id()` to turn it into a validation error, so
+  the caller gets a `422` that says the id could not be checked:
+
+```text
+1 validation error for Live
+disease
+  Value error, 'MONDO:0005148' could not be checked against mondo: connection refused [type=value_error, input_value='MONDO:0005148', input_type=str]
+```

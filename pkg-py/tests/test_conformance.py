@@ -4,8 +4,7 @@ import json
 from importlib.resources import files
 
 import pytest
-
-import biobouncer
+from _corpus import assert_case
 
 
 def _load_cases():
@@ -26,7 +25,7 @@ CASES = _load_cases()
 
 @pytest.fixture(autouse=True)
 def _isolate_cache(tmp_path, monkeypatch):
-    # Empty cache dir, so cache cases resolve to the bundled sample snapshot.
+    # Empty cache dir, so a case sees only the snapshots bundled with the package.
     monkeypatch.setenv("BIOBOUNCER_CACHE_DIR", str(tmp_path))
 
 
@@ -38,14 +37,4 @@ def test_corpus_is_not_empty():
     "case", CASES, ids=[f"{c['source_db']}-{c['how']}-{c['input']}" for c in CASES]
 )
 def test_conformance(case):
-    expect = case["expect"]
-    result = biobouncer.check_id(
-        case["input"],
-        source_db=case["source_db"],
-        how=case["how"],
-        species=case.get("species"),
-        version=case.get("version"),
-    )[0]
-    assert result.valid == expect["valid"]
-    assert result.normalized == expect.get("normalized")
-    assert result.suggestion == expect.get("suggestion")
+    assert_case(case)

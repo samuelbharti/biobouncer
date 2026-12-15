@@ -47,8 +47,10 @@ symbol up in the bundled HGNC snapshot, so it needs no network.
 const genes = report(rows.map((r) => r.gene), "hgnc", { how: "cache" });
 console.log(genes.summary);
 genes.results.forEach((r, i) => {
-  if (r.valid === false) console.log(rows[i].variant, "|", r.input, "->", r.suggestion);
+  if (r.valid === false)
+    console.log(rows[i].variant, "|", r.input, "->", r.suggestion, r.suggestionKind);
 });
+console.log(JSON.stringify(genes.repair()));
 ```
 
 ```text
@@ -56,26 +58,30 @@ genes.results.forEach((r, i) => {
   total: 7,
   valid: 4,
   invalid: 3,
-  repairable: 3,
+  repairable: 2,
   missing: 0,
   indeterminate: 0
 }
-CFTR F508del | cftr -> CFTR
-old record | MLL -> KMT2A
-typo | BRAC2 -> PRAC2
+CFTR F508del | cftr -> CFTR format
+old record | MLL -> KMT2A replaced
+typo | BRAC2 -> PRAC2 nearest
+["APOE","APOE","HBB","CFTR","MTHFR","KMT2A","BRAC2"]
 ```
 
-Three symbols are not approved, and each one has a suggestion:
+Three symbols are not approved, and each one has a suggestion. Its
+`suggestionKind` says where the suggestion comes from:
 
-- `cftr` is `CFTR` in the wrong case.
-- `MLL` is a previous symbol. HGNC renamed the gene `KMT2A`.
+- `cftr` is `CFTR` in the wrong case, a `format` suggestion.
+- `MLL` is a previous symbol. HGNC renamed the gene `KMT2A`, so the suggestion
+  is `replaced`.
 - `BRAC2` is a typo, and its suggestion is wrong. `PRAC2` is the approved symbol
-  nearest in spelling, but the row meant `BRCA2`.
+  nearest in spelling, but the row meant `BRCA2`. The kind is `nearest`.
 
 The first two suggestions come from HGNC's own records. The third is a guess by
-edit distance, and a guess can name a different gene. So the script below writes
-each suggestion next to its input for a person to review, and leaves the symbols
-as they are. `Report.repair()` would replace all three.
+edit distance, and a guess can name a different gene. So `summary` counts two
+repairable symbols, and `Report.repair()` replaces `cftr` and `MLL` and leaves
+`BRAC2` as it is. `repair({ fuzzy: true })` applies the guess as well. The script
+below writes each suggestion next to its input for a person to review.
 
 ## Check the rsIDs live
 
@@ -102,8 +108,11 @@ typo | rs99999999999 false null null
 `rs3200542` was merged into `rs7412`, so it is no longer current, and the current
 rsID is its suggestion. `rs99999999999` does not exist.
 
-Requests to NCBI are spaced to three a second, or ten when `NCBI_API_KEY` is
-set. Each answer is cached on disk, so a second run does not ask dbSNP again. Set `BIOBOUNCER_REMOTE_TTL` to a number of seconds to make cached answers
+Requests to NCBI services, dbSNP included, are spaced to three a second.
+`NCBI_API_KEY` raises only the E-utilities requests of RefSeq and ClinVar to ten
+a second; dbSNP stays at three. Set `BIOBOUNCER_REMOTE_WORKERS` to keep several
+lookups in flight at once; the spacing still holds per host. Each answer is
+cached on disk, so a second run does not ask dbSNP again. Set `BIOBOUNCER_REMOTE_TTL` to a number of seconds to make cached answers
 expire.
 
 ## Write the checked file

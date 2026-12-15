@@ -10,6 +10,9 @@ version_aware: true
 curie:
   prefix: BTO
   pad_to: 7
+  iri_bases:
+    - 'http://purl.obolibrary.org/obo/'
+    - 'http://identifiers.org/'
 cache:
   builder: obo
   obo_url: http://purl.obolibrary.org/obo/bto.obo

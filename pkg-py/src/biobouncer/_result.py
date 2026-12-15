@@ -12,13 +12,23 @@ class Result:
     Attributes:
         input: The original value, or None for a missing input.
         valid: Whether the input passed the check, or None for a missing input.
-        normalized: Canonical form when valid, else None.
+        normalized: Canonical form when valid, else None. It keeps the form
+            given, except that a one-letter HGVS protein description is given
+            in three-letter codes.
         suggestion: Best-effort correction when invalid but mappable, else None.
+        suggestion_kind: Where the suggestion came from, None exactly when
+            ``suggestion`` is None. ``"format"``: the same id written
+            differently (case, zero padding, prefix spelling, surrounding
+            whitespace, an underscore or IRI form). ``"replaced"``: the successor
+            of a retired or merged id. ``"alias"``: the approved symbol for an
+            alias. ``"nearest"``: an edit-distance guess, which
+            ``Report.repair()`` applies only with ``fuzzy=True``.
         source_db: The source the check ran against.
         version: Snapshot or release used. None for pattern mode.
-        species: Species context, when applicable.
-        how: The checking mode used: "pattern", "cache", "remote", or
-            "existence".
+        species: The canonical species name from the source's species map, or
+            None when no species was given or the source does not check species.
+        how: The mode that answered: "pattern", "cache", or "remote". Existence
+            mode reports the mode it used, never "existence".
         error: Why the value could not be checked, else None. Set only for an
             indeterminate verdict (``valid is None`` with a non-None ``error``),
             which a remote failure under ``on_error="indeterminate"`` produces. A
@@ -29,8 +39,41 @@ class Result:
     valid: bool | None
     normalized: str | None
     suggestion: str | None
+    suggestion_kind: str | None
     source_db: str
     version: str | None
-    species: str | int | None
+    species: str | None
     how: str
     error: str | None = None
+
+
+def failure_message(result: Result) -> str | None:
+    """The adapter message for a result that does not pass, or None if it passes.
+
+    An invalid id reads ``'MLL' is not a valid hgnc id; did you mean KMT2A?``,
+    without the second clause when there is no suggestion. An id whose remote
+    check could not complete reads ``'X' could not be checked against <source>:
+    <reason>``. A valid or missing value has no message. R and JavaScript build
+    the same text.
+    """
+    if result.valid is False:
+        message = f"'{result.input}' is not a valid {result.source_db} id"
+        if result.suggestion is not None:
+            message += f"; did you mean {result.suggestion}?"
+        return message
+    if result.valid is None and result.error is not None:
+        return (
+            f"'{result.input}' could not be checked against {result.source_db}: "
+            f"{result.error}"
+        )
+    return None
+
+
+def passes(result: Result) -> bool:
+    """Whether an adapter lets this value through: valid, or missing.
+
+    A missing value is left to column nullability. An invalid value fails, and so
+    does an id whose remote check could not complete, so an unchecked value is
+    never passed silently.
+    """
+    return result.valid is True or (result.valid is None and result.error is None)

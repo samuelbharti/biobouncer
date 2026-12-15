@@ -50,8 +50,8 @@ export function sha256Hex(_text: string): string {
   throw new Error("hashing for the disk cache is not available in the browser");
 }
 
-/** Show a warning on the console, when there is one. */
-export function emitWarning(message: string): void {
+/** Show a warning on the console, when there is one. The type is not shown. */
+export function emitWarning(message: string, _type = "BiobouncerWarning"): void {
   globalThis.console?.warn?.(message);
 }
 
@@ -68,6 +68,11 @@ export function readTextIfExists(_path: string): string | null {
 /** Writes are dropped: the remote on-disk cache is a no-op in the browser. */
 export function writeTextEnsuringDir(_path: string, _data: string): void {
   // no-op
+}
+
+/** Never reached: pull() checks HAS_FS first and throws in the browser. */
+export function writeTextAtomic(_path: string, _data: string): void {
+  throw new Error("filesystem access is not available in the browser");
 }
 
 /** Join path segments with "/", collapsing redundant separators. */

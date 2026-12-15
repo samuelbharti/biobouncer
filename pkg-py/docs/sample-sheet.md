@@ -57,12 +57,12 @@ for col, rep in reports.items():
 ```text
 tissue     {'total': 6, 'valid': 4, 'invalid': 2, 'repairable': 1, 'missing': 0, 'indeterminate': 0}
 disease    {'total': 6, 'valid': 4, 'invalid': 1, 'repairable': 1, 'missing': 1, 'indeterminate': 0}
-cell_type  {'total': 6, 'valid': 5, 'invalid': 1, 'repairable': 0, 'missing': 0, 'indeterminate': 0}
+cell_type  {'total': 6, 'valid': 5, 'invalid': 1, 'repairable': 1, 'missing': 0, 'indeterminate': 0}
 phenotype  {'total': 6, 'valid': 5, 'invalid': 1, 'repairable': 1, 'missing': 0, 'indeterminate': 0}
 ```
 
 `invalid` counts every value that failed, and `repairable` counts the ones among
-them that have a fix. The empty disease cell of S05 is `missing`, not invalid.
+them that `repair()` can fix. The empty disease cell of S05 is `missing`, not invalid.
 
 ## List the issues
 
@@ -80,6 +80,7 @@ for col, rep in reports.items():
                     "column": col,
                     "input": result.input,
                     "suggestion": result.suggestion,
+                    "kind": result.suggestion_kind,
                 }
             )
 issues = pd.DataFrame(rows)
@@ -87,23 +88,25 @@ print(issues.to_string(index=False))
 ```
 
 ```text
-sample_id    column       input     suggestion
-      S02    tissue uberon:2107 UBERON:0002107
-      S06    tissue        lung            NaN
-      S03   disease  mondo:4975  MONDO:0004975
-      S04 cell_type  CL_0000540            NaN
-      S03 phenotype     hp:1250     HP:0001250
+sample_id    column       input     suggestion   kind
+      S02    tissue uberon:2107 UBERON:0002107 format
+      S06    tissue        lung            NaN    NaN
+      S03   disease  mondo:4975  MONDO:0004975 format
+      S04 cell_type  CL_0000540     CL:0000540 format
+      S03 phenotype     hp:1250     HP:0001250 format
 ```
 
-Three values have a lowercase prefix and missing zero padding. Their fix is
-certain, so the suggestion is the canonical form. Two have no fix: `lung` is a
-free-text label, not a term, and `CL_0000540` uses an underscore where the CURIE
-needs a colon. Both need a person.
+Three values have a lowercase prefix and missing zero padding, and `CL_0000540`
+uses the underscore form of the CURIE. Their fix is certain, so the suggestion
+is the canonical form and its kind is `format`. One has no fix: `lung` is a
+free-text label, not a term, so it needs a person.
 
 ## Repair what has a fix
 
-`repair()` replaces each value that has a suggestion and leaves the rest as they
-were. It keeps the column's index, so the result lines up with the sheet.
+`repair()` replaces each value whose suggestion is `format`, `replaced`, or
+`alias` and leaves the rest as they were. A `nearest` suggestion, a guess by
+edit distance, is applied only with `repair(fuzzy=True)`. The repaired column
+keeps the column's index, so the result lines up with the sheet.
 
 ```python
 for col, rep in reports.items():
@@ -117,7 +120,7 @@ sample_id
 S01        UBERON:0002107  MONDO:0005148  CL:0000182  HP:0000833
 S02        UBERON:0002107  MONDO:0005148  CL:0000182  HP:0001250
 S03        UBERON:0000955  MONDO:0004975  CL:0000540  HP:0001250
-S04        UBERON:0000955  MONDO:0004975  CL_0000540  HP:0000726
+S04        UBERON:0000955  MONDO:0004975  CL:0000540  HP:0000726
 S05        UBERON:0002048            NaN  CL:0000236  HP:0002090
 S06                  lung  MONDO:0004979  CL:0000236  HP:0002099
 ```
@@ -141,11 +144,12 @@ for col, src in columns.items():
 ```
 
 ```text
-phenotype  HP:0000833  valid=False  suggestion=HP:0001952  checked=2026-12-15T05:18:35Z
+phenotype  HP:0000833  valid=False  suggestion=HP:0001952  checked=2026-12-15T07:21:51Z
 ```
 
 HP marks `HP:0000833` as obsolete and names `HP:0001952` as its replacement, so
-the replacement comes from the ontology's own record and is applied. `version`
+the replacement comes from the ontology's own record (its kind is `replaced`)
+and is applied. `version`
 holds the time of the lookup, since a live answer can change. Each answer is
 cached on disk, so a second run does not ask OLS again.
 
@@ -163,11 +167,11 @@ sample_id,tissue,disease,cell_type,phenotype
 S01,UBERON:0002107,MONDO:0005148,CL:0000182,HP:0001952
 S02,UBERON:0002107,MONDO:0005148,CL:0000182,HP:0001250
 S03,UBERON:0000955,MONDO:0004975,CL:0000540,HP:0001250
-S04,UBERON:0000955,MONDO:0004975,CL_0000540,HP:0000726
+S04,UBERON:0000955,MONDO:0004975,CL:0000540,HP:0000726
 S05,UBERON:0002048,,CL:0000236,HP:0002090
 S06,lung,MONDO:0004979,CL:0000236,HP:0002099
 ```
 
-The clean sheet still holds `lung` and `CL_0000540`, and `samples.issues.csv`
-lists them for whoever owns the sheet. Run the same script again after they are
+The clean sheet still holds `lung`, and `samples.issues.csv` lists it for
+whoever owns the sheet. Run the same script again after it is
 fixed. When every column reports no invalid values, the sheet is ready.

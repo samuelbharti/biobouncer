@@ -7,6 +7,9 @@ pattern: 'NCBITaxon:[0-9]+'
 example: 'NCBITaxon:9606'
 curie:
   prefix: NCBITaxon
+  iri_bases:
+    - 'http://purl.obolibrary.org/obo/'
+    - 'http://identifiers.org/'
 # remote mode checks existence against NCBI Taxonomy in the EBI Ontology Lookup
 # Service, reusing the OLS resolver. This is an existence check only. No cache
 # builder is offered: the NCBI Taxonomy OBO release is far too large to snapshot.

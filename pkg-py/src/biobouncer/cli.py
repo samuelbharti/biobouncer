@@ -20,9 +20,11 @@ import argparse
 import json
 import os
 import sys
+import warnings
 
 from . import (
     RemoteError,
+    SpeciesIgnoredWarning,
     __version__,
     cache_dir,
     check_id,
@@ -100,12 +102,12 @@ def _print_check(results, fmt: str, invalid_only: bool) -> None:
         print(json.dumps(envelope, indent=2))
         return
     if fmt == "tsv":
-        print("input\tvalid\tnormalized\tsuggestion\terror")
+        print("input\tvalid\tnormalized\tsuggestion\tsuggestion_kind\terror")
         for r in rows:
             valid = "" if r.valid is None else str(r.valid).lower()
             print(
-                f"{r.input}\t{valid}\t"
-                f"{r.normalized or ''}\t{r.suggestion or ''}\t{r.error or ''}"
+                f"{r.input}\t{valid}\t{r.normalized or ''}\t"
+                f"{r.suggestion or ''}\t{r.suggestion_kind or ''}\t{r.error or ''}"
             )
         return
     for r in rows:
@@ -117,7 +119,7 @@ def _print_check(results, fmt: str, invalid_only: bool) -> None:
         if r.valid and r.normalized and r.normalized != r.input:
             extra = f"  -> {r.normalized}"
         elif not r.valid and r.suggestion:
-            extra = f"  did you mean {r.suggestion}?"
+            extra = f"  did you mean {r.suggestion}? ({r.suggestion_kind})"
         print(f"{mark}  {r.input}{extra}")
 
 
@@ -133,29 +135,40 @@ def _cmd_check(args: argparse.Namespace) -> int:
     # Check the whole batch even when a remote id is unreachable: an
     # indeterminate id is reported and the run exits 3, so the determinate
     # verdicts are never lost to one failure.
-    results = check_id(
-        ids,
-        source_db=args.source,
-        how=args.how,
-        species=args.species,
-        version=args.version,
-        refresh=args.refresh,
-        on_error="indeterminate",
-    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", SpeciesIgnoredWarning)
+        results = check_id(
+            ids,
+            source_db=args.source,
+            how=args.how,
+            species=args.species,
+            version=args.version,
+            refresh=args.refresh,
+            on_error="indeterminate",
+        )
+    for warning in caught:
+        if issubclass(warning.category, SpeciesIgnoredWarning):
+            print(f"biobouncer check: warning: {warning.message}", file=sys.stderr)
+        else:
+            warnings.warn_explicit(
+                warning.message, warning.category, warning.filename, warning.lineno
+            )
     _print_check(results, args.format, args.invalid_only)
     n_invalid = sum(r.valid is False for r in results)
     n_error = sum(r.error is not None for r in results)
+    # The mode that answered: existence mode reports cache, remote, or pattern.
+    mode = results[0].how if results else args.how
     if not args.quiet:
         if n_invalid:
             print(
                 f"{n_invalid} of {len(results)} invalid for {args.source} "
-                f"({args.how} mode)",
+                f"({mode} mode)",
                 file=sys.stderr,
             )
         if n_error:
             print(
                 f"{n_error} of {len(results)} could not be checked for "
-                f"{args.source} ({args.how} mode)",
+                f"{args.source} ({mode} mode)",
                 file=sys.stderr,
             )
     if n_error:
@@ -228,7 +241,9 @@ def _build_parser() -> argparse.ArgumentParser:
     check.add_argument("ids", nargs="*", help="identifiers to check")
     check.add_argument("-s", "--source", required=True, help="source key, e.g. mondo")
     check.add_argument("--how", choices=_MODES, default="pattern", help="checking mode")
-    check.add_argument("--species", default=None, help="species name or taxon id")
+    check.add_argument(
+        "--species", default=None, help="species name, common name, or taxon id"
+    )
     check.add_argument("--version", dest="version", default=None, help="source version")
     check.add_argument(
         "--refresh",

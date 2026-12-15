@@ -27,13 +27,36 @@ test_that("a well-formed but absent suggestion is not offered in cache mode", {
   expect_true(is.na(res$suggestion))
 })
 
-test_that("cache mode with no version uses an installed snapshot", {
+test_that("cache mode never defaults to the sample", {
   withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
-  # With no version, cache mode picks an installed snapshot. The bundled sample
-  # is the only one here.
-  res <- check_id("MONDO:0005148", source_db = "mondo", how = "cache")
+  # With only the bundled sample installed, cache mode with no version raises,
+  # so a check never answers from the small sample without asking for it.
+  err <- tryCatch(
+    check_id("MONDO:0005148", source_db = "mondo", how = "cache"),
+    error = identity
+  )
+  expect_s3_class(err, "biobouncer_error_missing_snapshot")
+  expect_match(conditionMessage(err), 'No snapshot of "mondo" is installed.')
+  expect_match(conditionMessage(err), 'biobouncer_pull("mondo")', fixed = TRUE)
+  expect_match(conditionMessage(err), 'version = "sample"', fixed = TRUE)
+  res <- check_id(
+    "MONDO:0005148",
+    source_db = "mondo",
+    how = "cache",
+    version = "sample"
+  )
   expect_true(res$valid)
   expect_identical(res$version, "sample")
+})
+
+test_that("cache mode defaults to the newest pulled snapshot", {
+  d <- withr::local_tempdir()
+  withr::local_envvar(BIOBOUNCER_CACHE_DIR = d)
+  dir.create(file.path(d, "mondo"))
+  writeLines("MONDO:0005148", file.path(d, "mondo", "2026-01-01.txt"))
+  res <- check_id("MONDO:0005148", source_db = "mondo", how = "cache")
+  expect_true(res$valid)
+  expect_identical(res$version, "2026-01-01")
 })
 
 test_that("cache default prefers the source's pinned default_version", {
@@ -44,13 +67,18 @@ test_that("cache default prefers the source's pinned default_version", {
   expect_identical(res$version, "2026-07-07")
 })
 
-test_that("a defaulted cache check on doid uses its bundled sample", {
+test_that("cache mode without any snapshot names biobouncer_pull only", {
   withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
-  # doid ships a bundled sample snapshot, so a defaulted cache check resolves to
-  # it instead of erroring.
-  res <- check_id("DOID:9352", source_db = "doid", how = "cache")
-  expect_true(res$valid)
-  expect_identical(res$version, "sample")
+  # A builder source with nothing installed, not even the sample, names
+  # biobouncer_pull() and does not offer the sample.
+  local_mocked_bindings(.bundled_snapshots_dir = function() "")
+  err <- tryCatch(
+    check_id("DOID:9352", source_db = "doid", how = "cache"),
+    error = identity
+  )
+  expect_s3_class(err, "biobouncer_error_missing_snapshot")
+  expect_match(conditionMessage(err), 'biobouncer_pull("doid")', fixed = TRUE)
+  expect_no_match(conditionMessage(err), "sample")
 })
 
 test_that("a missing snapshot is an actionable error", {
@@ -145,7 +173,8 @@ test_that("cache suggestions follow the retired, fix, case, fuzzy order", {
   # TP54 is retired with no successor, so it gets none, not the fuzzy TP53.
   # mll matches MLL and Mll ignoring case, and both point to KMT2A.
   # Abc matches ABC and abc, which disagree, so fuzzy matching decides.
-  expect_identical(out, c(NA, "KMT2A", "ABD", "TP53"))
+  expect_identical(out$suggestion, c(NA, "KMT2A", "ABD", "TP53"))
+  expect_identical(out$kind, c(NA, "replaced", "nearest", "nearest"))
 })
 
 test_that("the default cache version is the newest in natural order", {

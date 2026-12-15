@@ -4,7 +4,15 @@
 \alias{check_valid_id}
 \title{Check that identifiers are valid}
 \usage{
-check_valid_id(x, source_db, how = "pattern", species = NULL, version = NULL)
+check_valid_id(
+  x,
+  source_db,
+  how = "pattern",
+  species = NULL,
+  version = NULL,
+  refresh = FALSE,
+  on_error = "raise"
+)
 }
 \arguments{
 \item{x}{A vector of identifiers. Coerced to character. A whole number is
@@ -15,33 +23,60 @@ counts as missing.}
 
 \item{how}{Checking mode: \code{"pattern"} (offline, shape only), \code{"cache"}
 (offline existence against a snapshot), \code{"remote"} (live existence against
-the source API), or \code{"existence"} (cache when a snapshot is available for
-\code{version}, otherwise remote, or pattern for a source with no resolver).}
+the source API), or \code{"existence"} (a snapshot when one is installed,
+otherwise remote, or pattern for a source with no resolver). The \code{how}
+column names the mode that answered: \code{"pattern"}, \code{"cache"}, or
+\code{"remote"}, never \code{"existence"}.}
 
-\item{species}{Optional species context, echoed in the result. A name such as
-\code{"homo_sapiens"} or an NCBI taxon id such as \code{9606}. When given, an id of a
-different species is invalid: Ensembl is checked from its id prefix (in
-\code{pattern} and \code{remote} modes), and UniProt from the entry's organism in
-\code{remote} mode. A species outside the source map is not checked.}
+\item{species}{Optional species for a species-aware source (\code{ensembl},
+\code{uniprot}): a name such as \code{"mus_musculus"}, a common name such as
+\code{"mouse"} (either in any case), or an NCBI taxon id as a number or a string
+of digits (\code{10090} or \code{"10090"}). Any other value is an error of class
+\code{biobouncer_error_unknown_species} that lists the accepted species. An id
+of a different species is invalid: Ensembl is checked from its id prefix
+(in \code{pattern} and \code{remote} modes), and UniProt from the entry's organism in
+\code{remote} mode. The \code{species} column holds the canonical name. A source that
+does not check species ignores the argument: the \code{species} column is \code{NA}
+and the call gives one warning of class
+\code{biobouncer_warning_species_ignored}.}
 
-\item{version}{Snapshot version for \code{cache} and \code{existence} modes. When it is
-omitted in \code{cache} mode, the source's pinned default version is used if that
-snapshot is installed, else the newest installed version other than
-\code{"sample"}, else \code{"sample"}. In \code{existence} mode a snapshot answers only when
-\code{version} names an installed one. Ignored in \code{pattern} and \code{remote} modes.}
+\item{version}{Snapshot version for \code{cache} and \code{existence} modes. With no
+version, both use the source's pinned version, else the newest installed
+snapshot that is not the bundled \code{"sample"}; pass \code{version = "sample"} to
+use the sample. In \code{cache} mode with no such snapshot, the call raises an
+error of class \code{biobouncer_error_missing_snapshot}; \code{existence} mode checks
+remotely instead. A named version that is not installed raises that error
+in both modes. Ignored in \code{pattern} and \code{remote} modes.}
+
+\item{refresh}{In remote checks, skip any cached response and refetch. Ignored
+by the offline modes.}
+
+\item{on_error}{How a per-id remote failure is handled. \code{"raise"} (the
+default) lets the failure unwind the whole call. \code{"indeterminate"} leaves
+just that id \code{NA} with the reason in its \code{error} column and checks the rest
+of the batch, so one unreachable id does not lose the others. Ignored by the
+offline modes.}
 }
 \value{
-\code{TRUE} if all elements are valid, otherwise a message string.
+\code{TRUE} if all elements pass, otherwise a message string.
 }
 \description{
 A checkmate-style check function. Returns \code{TRUE} when every element of \code{x} is
 a valid identifier for \code{source_db}, otherwise a message describing the
-failure. A missing element (\code{NA}) is not a failure. Pairs with
-\code{\link[=assert_valid_id]{assert_valid_id()}} and \code{\link[=test_valid_id]{test_valid_id()}}.
+failure. A missing element (\code{NA}) is not a failure. An id whose remote check
+could not complete (under \code{on_error = "indeterminate"}) is a failure, so an
+unchecked value never passes. Pairs with \code{\link[=assert_valid_id]{assert_valid_id()}} and
+\code{\link[=test_valid_id]{test_valid_id()}}.
+}
+\details{
+The message names each failing value and its suggestion, for example
+\verb{'MLL' is not a valid hgnc id; did you mean KMT2A?}. With several failures,
+the first three distinct messages are listed and the rest are counted.
 }
 \examples{
 check_valid_id(c("MONDO:0005148", "MONDO:0018076"), "mondo")
 check_valid_id("mondo:5148", "mondo")
+check_valid_id(c("MLL", "TP53", "NOTAGENE"), "hgnc", how = "cache", version = "sample")
 }
 \seealso{
 \code{\link[=assert_valid_id]{assert_valid_id()}}, \code{\link[=test_valid_id]{test_valid_id()}}, \code{\link[=is_valid_id]{is_valid_id()}}.

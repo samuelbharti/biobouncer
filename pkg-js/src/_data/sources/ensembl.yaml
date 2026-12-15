@@ -1,44 +1,57 @@
 key: ensembl
 name: Ensembl
 description: Ensembl stable identifiers for genes, transcripts, proteins, and exons.
-# ENS, an optional species code, a feature letter, then 11 digits. This covers
-# the common stable id shapes (for example ENSG, ENST, ENSMUSG) without being a
-# full species catalogue.
-pattern: "ENS[A-Z]*[EFGPT][0-9]{11}"
+# ENS, an optional species code, a feature letter, 11 digits, and an optional
+# version (ENSG00000139618.15). This covers the common stable id shapes (for
+# example ENSG, ENST, ENSMUSG) without being a full species catalogue.
+pattern: "ENS[A-Z]*[EFGPT][0-9]{11}(?:\\.[0-9]+)?"
 example: 'ENSG00000139618'
 species_aware: true
 version_aware: true
 normalize:
   case: upper
+# The base id drops the version. Cache and remote modes look up the base id,
+# and the species check reads it; the result keeps the form given.
+base_id:
+  strip: '\.[0-9]+$'
 # Ensembl encodes the species in the letters between ENS and the feature letter
 # (empty for human). When a species is given, an id whose code does not match is
 # a species mismatch. Prefixes and taxon ids verified against the Ensembl REST
-# API. A species outside this map is not checked.
+# API. A species is given by name, by the common name, or by taxon id; any
+# other value is an error.
 species:
   scheme: ensembl_prefix
   map:
     - name: homo_sapiens
+      common: human
       taxon: 9606
       prefix: ""
     - name: mus_musculus
+      common: mouse
       taxon: 10090
       prefix: MUS
     - name: rattus_norvegicus
+      common: rat
       taxon: 10116
       prefix: RNO
     - name: danio_rerio
+      common: zebrafish
       taxon: 7955
       prefix: DAR
     - name: gallus_gallus
+      common: chicken
       taxon: 9031
       prefix: GAL
     - name: bos_taurus
+      common: cow
       taxon: 9913
       prefix: BTA
     - name: sus_scrofa
+      common: pig
       taxon: 9823
       prefix: SSC
     - name: canis_lupus_familiaris
+      common: dog
       taxon: 9615
       prefix: CAF
 remote:

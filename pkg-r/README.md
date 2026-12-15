@@ -16,9 +16,9 @@ companion Python and JavaScript packages for the same input.
 
 `pattern` mode covers all 50 sources, `cache` mode the 13 that ship a
 snapshot, and `remote` mode the 41 with a live resolver. `pattern` and `cache`
-run offline, `remote` checks the live source, and `existence` takes the
-snapshot that `version` names when it is installed, falls back to remote, and
-falls back again to pattern for a source with no resolver.
+run offline, `remote` checks the live source, and `existence` reads a snapshot
+when one is installed, falls back to remote, and falls back again to pattern
+for a source with no resolver.
 
 Documentation is at <https://www.samuelbharti.com/biobouncer/r/>. The Python and
 JavaScript packages are documented from
@@ -50,7 +50,10 @@ source_info()
 # pattern mode: is the string well-formed?
 check_id(c("MONDO:0005148", "mondo:5148", "GO:0006915"), source_db = "mondo")
 
-# cache mode: does the id exist in a pinned snapshot?
+# cache mode: does the id exist in a snapshot? The full HGNC set ships with
+# the package. For mondo, pull a snapshot first, or name the small bundled
+# sample.
+check_id(c("TP53", "MLL"), source_db = "hgnc", how = "cache")
 check_id("MONDO:0005148", source_db = "mondo", how = "cache", version = "sample")
 
 # Snapshot management.
@@ -63,8 +66,19 @@ is_valid_id("P04637", source_db = "uniprot")
 ```
 
 `check_id()` returns a tibble with one row per input and the columns `input`,
-`valid`, `normalized`, `suggestion`, `source_db`, `version`, `species`, `how`,
-and `error` (the reason a remote check was left indeterminate, else `NA`).
+`valid`, `normalized`, `suggestion`, `suggestion_kind`, `source_db`, `version`,
+`species`, `how` (the mode that gave the answer), and `error` (the reason a
+remote check was left indeterminate, else `NA`).
+
+`suggestion_kind` says what the suggestion is. `format` is the same id in its
+canonical form, `replaced` the successor of a retired id, and `alias` the
+approved symbol for an HGNC alias. `repair_id()` applies these three. `nearest`
+is an edit-distance guess, which `repair_id()` applies only with
+`fuzzy = TRUE`.
+
+In `cache` mode with no `version`, the check reads the source's pinned snapshot
+or the newest one `biobouncer_pull()` downloaded. It never falls back to the
+small bundled sample; pass `version = "sample"` to check against that.
 
 ## Validation frameworks
 
@@ -72,7 +86,8 @@ The adapters call the same checks as `check_id()`, so they return the same
 verdicts.
 
 ```r
-# checkmate style: check, assert, or test.
+# checkmate style: check, assert, or test. A failure names the value and its
+# suggestion: 'mondo:5148' is not a valid mondo id; did you mean MONDO:0005148?
 check_valid_id(c("MONDO:0005148", "mondo:5148"), "mondo")
 assert_valid_id("MONDO:0005148", "mondo")
 test_valid_id("MONDO:0005148", "mondo")

@@ -29,12 +29,56 @@ description: Human Genome Variation Society sequence variant nomenclature.
 # invalid.
 pattern: '(?:[NX][CGMRWTPZ]_[0-9]{6,}|LRG_[0-9]+(?:[tp][0-9]+)?|ENS[A-Z]*[GTP][0-9]{11}|[A-Za-z]{1,4}[0-9]{5,8})(?:\.[0-9]+)?(?:\([A-Za-z0-9_.-]+\))?:(?:[gomcnr]\.(?:[-*]?[0-9]+(?:[+-][0-9]+)?[ACGTUNacgtun]>[ACGTUNacgtun]|[-*]?[0-9]+(?:[+-][0-9]+)?(?:_[-*]?[0-9]+(?:[+-][0-9]+)?)?del[ACGTUNacgtun]*|[-*]?[0-9]+(?:[+-][0-9]+)?(?:_[-*]?[0-9]+(?:[+-][0-9]+)?)?dup[ACGTUNacgtun]*|[-*]?[0-9]+(?:[+-][0-9]+)?_[-*]?[0-9]+(?:[+-][0-9]+)?ins[ACGTUNacgtun]+|[-*]?[0-9]+(?:[+-][0-9]+)?(?:_[-*]?[0-9]+(?:[+-][0-9]+)?)?delins[ACGTUNacgtun]+|[-*]?[0-9]+(?:[+-][0-9]+)?_[-*]?[0-9]+(?:[+-][0-9]+)?inv[ACGTUNacgtun]*|[-*]?[0-9]+(?:[+-][0-9]+)?(?:_[-*]?[0-9]+(?:[+-][0-9]+)?)?=|=)|p\.(?:(?:(?:Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|Sec|Pyl|Ter)[0-9]+(?:(?:(?:Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|Sec|Pyl|Ter)|\*)|\?|=|(?:(?:Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|Sec|Pyl|Ter))?fs(?:(?:Ter|\*)(?:[0-9]+|\?))?|(?:_(?:Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|Sec|Pyl|Ter)[0-9]+)?(?:del|dup|delins(?:(?:Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|Sec|Pyl|Ter))+)|_(?:Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|Sec|Pyl|Ter)[0-9]+ins(?:(?:Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|Sec|Pyl|Ter))+)|0\??|=|\?)|\((?:(?:Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|Sec|Pyl|Ter)[0-9]+(?:(?:(?:Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|Sec|Pyl|Ter)|\*)|\?|=|(?:(?:Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|Sec|Pyl|Ter))?fs(?:(?:Ter|\*)(?:[0-9]+|\?))?|(?:_(?:Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|Sec|Pyl|Ter)[0-9]+)?(?:del|dup|delins(?:(?:Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|Sec|Pyl|Ter))+)|_(?:Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|Sec|Pyl|Ter)[0-9]+ins(?:(?:Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|Sec|Pyl|Ter))+)|0\??|=|\?)\)))'
 example: 'NM_004006.2:c.4375C>T'
+# A protein description may also use one-letter amino acid codes
+# (NP_000537.3:p.R175H). Such an input is valid, and its normalized form is the
+# three-letter description (NP_000537.3:p.Arg175His). The pattern below is the
+# protein part of the pattern above with each three-letter residue replaced by a
+# one-letter code, "*", or "Ter". To normalize, each residue token in the
+# description after "p." is replaced through codes; "Ter" is a token of its own,
+# so its T is not read as threonine. Remote mode looks up the normalized form.
+protein_one_letter:
+  pattern: '(?:[NX][CGMRWTPZ]_[0-9]{6,}|LRG_[0-9]+(?:[tp][0-9]+)?|ENS[A-Z]*[GTP][0-9]{11}|[A-Za-z]{1,4}[0-9]{5,8})(?:\.[0-9]+)?(?:\([A-Za-z0-9_.-]+\))?:p\.(?:(?:(?:Ter|[ACDEFGHIKLMNPQRSTVWYUO]|\*)[0-9]+(?:(?:(?:Ter|[ACDEFGHIKLMNPQRSTVWYUO]|\*)|\*)|\?|=|(?:(?:Ter|[ACDEFGHIKLMNPQRSTVWYUO]|\*))?fs(?:(?:Ter|\*)(?:[0-9]+|\?))?|(?:_(?:Ter|[ACDEFGHIKLMNPQRSTVWYUO]|\*)[0-9]+)?(?:del|dup|delins(?:(?:Ter|[ACDEFGHIKLMNPQRSTVWYUO]|\*))+)|_(?:Ter|[ACDEFGHIKLMNPQRSTVWYUO]|\*)[0-9]+ins(?:(?:Ter|[ACDEFGHIKLMNPQRSTVWYUO]|\*))+)|0\??|=|\?)|\((?:(?:Ter|[ACDEFGHIKLMNPQRSTVWYUO]|\*)[0-9]+(?:(?:(?:Ter|[ACDEFGHIKLMNPQRSTVWYUO]|\*)|\*)|\?|=|(?:(?:Ter|[ACDEFGHIKLMNPQRSTVWYUO]|\*))?fs(?:(?:Ter|\*)(?:[0-9]+|\?))?|(?:_(?:Ter|[ACDEFGHIKLMNPQRSTVWYUO]|\*)[0-9]+)?(?:del|dup|delins(?:(?:Ter|[ACDEFGHIKLMNPQRSTVWYUO]|\*))+)|_(?:Ter|[ACDEFGHIKLMNPQRSTVWYUO]|\*)[0-9]+ins(?:(?:Ter|[ACDEFGHIKLMNPQRSTVWYUO]|\*))+)|0\??|=|\?)\))'
+  # Keys are quoted so that no YAML reader takes N or Y for a boolean.
+  codes:
+    'A': Ala
+    'R': Arg
+    'N': Asn
+    'D': Asp
+    'C': Cys
+    'Q': Gln
+    'E': Glu
+    'G': Gly
+    'H': His
+    'I': Ile
+    'L': Leu
+    'K': Lys
+    'M': Met
+    'F': Phe
+    'P': Pro
+    'S': Ser
+    'T': Thr
+    'W': Trp
+    'Y': Tyr
+    'V': Val
+    'U': Sec
+    'O': Pyl
+    '*': Ter
+    'Ter': Ter
+  # Checked by tools/check_sources.py: each input matches the one-letter pattern
+  # and normalizes to its three-letter form, which matches the main pattern.
+  examples:
+    'NP_000537.3:p.R175H': 'NP_000537.3:p.Arg175His'
+    'NP_003997.1:p.(W26*)': 'NP_003997.1:p.(Trp26Ter)'
+    'NP_003997.1:p.R97Pfs*23': 'NP_003997.1:p.Arg97ProfsTer23'
+    'NP_003997.1:p.K2_M3insQSK': 'NP_003997.1:p.Lys2_Met3insGlnSerLys'
 species_aware: false
 version_aware: false
 # remote mode checks a variant against the Mutalyzer normalizer, which confirms
 # the reference sequence exists and the change is consistent with it (the stated
-# reference base, and coordinates in range). This goes beyond the offline syntax
-# check. Only inputs that pass the offline grammar are looked up.
+# reference base or residue, and coordinates in range). This goes beyond the
+# offline syntax check. Only inputs that pass the offline grammar are looked up.
+# A 422 answer whose errors include ERETR means Mutalyzer could not retrieve the
+# reference sequence, so the variant is left undecided, not called invalid.
 remote:
   resolver: mutalyzer
 provenance:

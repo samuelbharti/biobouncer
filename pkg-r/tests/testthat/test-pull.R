@@ -201,10 +201,10 @@ test_that("biobouncer_pull refuses a download with no identifiers", {
     biobouncer_pull("mondo", version = "2026-12-01", quiet = TRUE),
     class = "biobouncer_error_remote"
   )
-  # Nothing was written, so cache mode still defaults to the bundled sample.
+  # Nothing was written, so cache mode still has no snapshot to default to.
   expect_identical(list.files(d, recursive = TRUE), character(0))
-  expect_identical(
-    check_id("MONDO:0005148", "mondo", how = "cache")$version,
-    "sample"
+  expect_error(
+    check_id("MONDO:0005148", "mondo", how = "cache"),
+    class = "biobouncer_error_missing_snapshot"
   )
 })

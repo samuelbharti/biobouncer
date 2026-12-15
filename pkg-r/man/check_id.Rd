@@ -23,20 +23,30 @@ counts as missing.}
 
 \item{how}{Checking mode: \code{"pattern"} (offline, shape only), \code{"cache"}
 (offline existence against a snapshot), \code{"remote"} (live existence against
-the source API), or \code{"existence"} (cache when a snapshot is available for
-\code{version}, otherwise remote, or pattern for a source with no resolver).}
+the source API), or \code{"existence"} (a snapshot when one is installed,
+otherwise remote, or pattern for a source with no resolver). The \code{how}
+column names the mode that answered: \code{"pattern"}, \code{"cache"}, or
+\code{"remote"}, never \code{"existence"}.}
 
-\item{species}{Optional species context, echoed in the result. A name such as
-\code{"homo_sapiens"} or an NCBI taxon id such as \code{9606}. When given, an id of a
-different species is invalid: Ensembl is checked from its id prefix (in
-\code{pattern} and \code{remote} modes), and UniProt from the entry's organism in
-\code{remote} mode. A species outside the source map is not checked.}
+\item{species}{Optional species for a species-aware source (\code{ensembl},
+\code{uniprot}): a name such as \code{"mus_musculus"}, a common name such as
+\code{"mouse"} (either in any case), or an NCBI taxon id as a number or a string
+of digits (\code{10090} or \code{"10090"}). Any other value is an error of class
+\code{biobouncer_error_unknown_species} that lists the accepted species. An id
+of a different species is invalid: Ensembl is checked from its id prefix
+(in \code{pattern} and \code{remote} modes), and UniProt from the entry's organism in
+\code{remote} mode. The \code{species} column holds the canonical name. A source that
+does not check species ignores the argument: the \code{species} column is \code{NA}
+and the call gives one warning of class
+\code{biobouncer_warning_species_ignored}.}
 
-\item{version}{Snapshot version for \code{cache} and \code{existence} modes. When it is
-omitted in \code{cache} mode, the source's pinned default version is used if that
-snapshot is installed, else the newest installed version other than
-\code{"sample"}, else \code{"sample"}. In \code{existence} mode a snapshot answers only when
-\code{version} names an installed one. Ignored in \code{pattern} and \code{remote} modes.}
+\item{version}{Snapshot version for \code{cache} and \code{existence} modes. With no
+version, both use the source's pinned version, else the newest installed
+snapshot that is not the bundled \code{"sample"}; pass \code{version = "sample"} to
+use the sample. In \code{cache} mode with no such snapshot, the call raises an
+error of class \code{biobouncer_error_missing_snapshot}; \code{existence} mode checks
+remotely instead. A named version that is not installed raises that error
+in both modes. Ignored in \code{pattern} and \code{remote} modes.}
 
 \item{refresh}{In remote checks, skip any cached response and refetch. Ignored
 by the offline modes.}
@@ -49,20 +59,40 @@ offline modes.}
 }
 \value{
 A \link[tibble:tibble]{tibble} with one row per element of \code{x} and the
-columns \code{input}, \code{valid}, \code{normalized}, \code{suggestion}, \code{source_db},
-\code{version}, \code{species}, \code{how}, and \code{error}.
+columns \code{input}, \code{valid}, \code{normalized}, \code{suggestion}, \code{suggestion_kind},
+\code{source_db}, \code{version}, \code{species}, \code{how}, and \code{error}. \code{suggestion_kind}
+says where a suggestion came from, and is \code{NA} exactly when \code{suggestion} is
+\code{NA}: \code{"format"} for the same id written differently (case, padding,
+prefix, whitespace, underscore or IRI form), \code{"replaced"} for the successor
+of a retired or merged id, \code{"alias"} for the approved symbol of an alias,
+and \code{"nearest"} for an edit-distance guess, which \code{\link[=repair_id]{repair_id()}} applies only
+with \code{fuzzy = TRUE}.
 }
 \description{
 Validate a vector of identifiers against a source. \code{pattern} mode checks that
 each identifier is well-formed. \code{cache} mode also checks that it exists in a
 pinned local snapshot (see \code{\link[=biobouncer_snapshots]{biobouncer_snapshots()}}). \code{remote} mode checks live
-existence against the source API. \code{existence} mode uses a snapshot when one is
-available for \code{version}, otherwise falls back to \code{remote}, and for a source
-with no resolver falls back to \code{pattern}.
+existence against the source API. \code{existence} mode answers from a snapshot
+when one is installed, otherwise checks remotely, and for a source with no
+resolver checks the pattern.
+}
+\details{
+A value with leading or trailing whitespace (tabs, line breaks, non-breaking
+spaces, and the other Unicode whitespace) is invalid, and the suggestion is
+the trimmed value or the trimmed value's own repair. A value that is only
+whitespace is invalid with no suggestion, like \code{""}. A value in another form
+of the same id gets a \code{"format"} suggestion: a wrong case, an unpadded local
+id, the underscore form (\code{MONDO_0005148}), or an IRI under a base the source
+lists (\verb{http://purl.obolibrary.org/obo/MONDO_0005148}). A versioned Ensembl id
+(\code{ENSG00000139618.15}) and a UniProt isoform (\code{P04637-2}) are valid and keep
+the form given; cache and remote modes look up the base id. An HGVS protein
+change in one-letter codes (\code{NP_000537.3:p.R175H}) is valid, and \code{normalized}
+gives it in three-letter codes.
 }
 \examples{
-check_id(c("MONDO:0005148", "mondo:5148"), source_db = "mondo")
+check_id(c("MONDO:0005148", "mondo:5148", "MONDO_0005148"), source_db = "mondo")
 check_id("MONDO:0005148", source_db = "mondo", how = "cache", version = "sample")
+check_id(c("MLL", "ERBB1", "TP52"), "hgnc", how = "cache", version = "sample")
 }
 \seealso{
 \code{\link[=is_valid_id]{is_valid_id()}}, \code{\link[=sources]{sources()}}, \code{\link[=source_info]{source_info()}}, \code{\link[=biobouncer_snapshots]{biobouncer_snapshots()}}.

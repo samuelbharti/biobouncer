@@ -32,14 +32,11 @@ test_that("a taxon id matches the same species by name", {
   expect_identical(res$normalized, "ENSG00000139618")
 })
 
-test_that("an unknown species is not checked", {
-  res <- check_id(
-    "ENSG00000139618",
-    source_db = "ensembl",
-    species = "platypus"
+test_that("an unknown species is an error", {
+  expect_error(
+    check_id("ENSG00000139618", source_db = "ensembl", species = "platypus"),
+    class = "biobouncer_error_unknown_species"
   )
-  expect_true(res$valid)
-  expect_identical(res$normalized, "ENSG00000139618")
 })
 
 test_that("a species check applies to suggestions", {
@@ -79,13 +76,17 @@ test_that("a rat id is gated by its encoded species", {
 })
 
 test_that("a non-species-aware source ignores species", {
-  res <- check_id(
-    "MONDO:0005148",
-    source_db = "mondo",
-    species = "homo_sapiens"
+  expect_warning(
+    res <- check_id(
+      "MONDO:0005148",
+      source_db = "mondo",
+      species = "homo_sapiens"
+    ),
+    class = "biobouncer_warning_species_ignored"
   )
   expect_true(res$valid)
   expect_identical(res$normalized, "MONDO:0005148")
+  expect_identical(res$species, NA_character_)
 })
 
 test_that("pattern mode checks species across a column with missing cells", {

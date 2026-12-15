@@ -86,16 +86,17 @@ ids = [
     "19:44908822:C:T",
 ]
 for r in bg.check_id(ids, source_db="gnomad"):
-    print(r.input, r.valid, r.suggestion)
-# 19-44908822-C-T True None
-# chr19-44908822-c-t False chr19-44908822-C-T
-# 19-44908822--T False None
-# 19:44908822:C:T False None
+    print(r.input, r.valid, r.suggestion, r.suggestion_kind)
+# 19-44908822-C-T True None None
+# chr19-44908822-c-t False chr19-44908822-C-T format
+# 19-44908822--T False None None
+# 19:44908822:C:T False None None
 ```
 
-A lowercase allele is repairable, so the second id gets a suggestion. An empty
-allele and the wrong separator have no repair. `report(...).repair()` applies
-every suggestion in one call and returns the other values unchanged.
+A lowercase allele is repairable, so the second id gets a `format` suggestion.
+An empty allele and the wrong separator have no repair. `report(...).repair()`
+applies every `format`, `replaced`, and `alias` suggestion in one call and
+returns the other values unchanged.
 
 ```python
 bg.report(ids, source_db="gnomad").repair()
@@ -118,6 +119,26 @@ bg.is_valid_id(
 
 The same holds for `spdi`, and for `hgvs` in `pattern` mode. A shape check
 also cannot tell which genome build a gnomAD-style id counts on.
+
+## One-letter protein changes
+
+HGVS recommends three-letter amino acid codes, but a protein change is often
+written with one-letter codes. Both forms are valid in `hgvs`, and `normalized`
+gives the three-letter form, with `*` written as `Ter`:
+
+```python
+for r in bg.check_id(
+    ["NP_000537.3:p.R175H", "NP_000537.3:p.Arg175His", "NP_003997.1:p.(W26*)"],
+    source_db="hgvs",
+):
+    print(r.input, r.valid, r.normalized)
+# NP_000537.3:p.R175H True NP_000537.3:p.Arg175His
+# NP_000537.3:p.Arg175His True NP_000537.3:p.Arg175His
+# NP_003997.1:p.(W26*) True NP_003997.1:p.(Trp26Ter)
+```
+
+The one-letter form is valid as written, so it gets no suggestion. Use
+`normalized` to store one form.
 
 ## Check a variant against the reference sequence
 
@@ -147,6 +168,29 @@ with its first timestamp. Pass `refresh=True` to ask the service again.
 The `gnomad` and `spdi` sources have `pattern` mode only. To check one of
 those ids against the reference, write the same change as HGVS, as in the
 build step above, and check that.
+
+A protein change is checked the same way, against the protein reference
+sequence, and a one-letter change is sent in its three-letter form. The output
+below is from a run on 2026-12-15. TP53 has arginine at residue 175, so the
+second change states the wrong residue.
+
+```python
+for r in bg.check_id(
+    ["NP_000537.3:p.R175H", "NP_000537.3:p.G175H"], source_db="hgvs", how="remote"
+):
+    print(r.input, r.valid, r.normalized, r.version)
+# NP_000537.3:p.R175H True NP_000537.3:p.Arg175His 2026-12-15T07:22:34Z
+# NP_000537.3:p.G175H False None 2026-12-15T07:22:35Z
+```
+
+When Mutalyzer cannot retrieve the reference sequence, it answers with the
+error code `ERETR`. That is no verdict on the variant, so the check raises
+`bg.RemoteError` (or, under `on_error="indeterminate"`, returns `valid=None`
+with the reason in `error`), and the answer is not stored:
+
+```text
+RemoteError: Mutalyzer could not retrieve the reference sequence (ERETR).
+```
 
 A variant that fits the reference is a possible variant. This check does not
 say that anyone has observed it, and no source looks a coordinate up in
@@ -195,7 +239,7 @@ for r in bg.check_id(rsids, source_db="dbsnp", how="remote"):
 ```
 
 dbSNP merged `rs3200542` into `rs7412`. The old id is reported as not valid,
-and the current id is suggested. A withdrawn rsID is also not valid, and it gets
+and the current id is suggested with the kind `replaced`. A withdrawn rsID is also not valid, and it gets
 no suggestion because it has no successor. An rsID that dbSNP never issued gets
 no suggestion either.
 
@@ -214,3 +258,6 @@ A lookup raises `bg.RemoteError` when the service cannot be reached, when it
 answers with a rate limit or a server error, or when its answer lacks the field
 the verdict reads, such as an outage page. The result in those cases is never
 `False`.
+
+dbSNP lookups go to the NCBI Variation API without the NCBI API key, so they
+stay at three requests a second even when `NCBI_API_KEY` is set.

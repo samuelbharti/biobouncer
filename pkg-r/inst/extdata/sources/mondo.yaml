@@ -7,10 +7,15 @@ pattern: "MONDO:[0-9]{7}"
 example: 'MONDO:0005148'
 species_aware: false
 version_aware: true
-# CURIE sources support prefix-case and zero-pad suggestions.
+# A CURIE source suggests its canonical form for another prefix case, an
+# unpadded local id, the underscore form (MONDO_0005148), and an IRI under one
+# of iri_bases, in http or https (http://purl.obolibrary.org/obo/MONDO_0005148).
 curie:
   prefix: MONDO
   pad_to: 7
+  iri_bases:
+    - 'http://purl.obolibrary.org/obo/'
+    - 'http://identifiers.org/'
 cache:
   builder: obo
   obo_url: http://purl.obolibrary.org/obo/mondo.obo

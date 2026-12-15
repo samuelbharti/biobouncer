@@ -5,26 +5,19 @@
 import {
   buildFuzzy,
   cacheCheck,
-  cacheUnavailableMessage,
   defaultCacheVersion,
   type FuzzyConfig,
-  hasBuilder,
-  hasSnapshot,
+  noDefaultSnapshotError,
   requireFilesystem,
-  snapshotRetired,
-  snapshotSet,
+  requireSnapshot,
+  type Snapshot,
 } from "./cache";
-import {
-  BiobouncerError,
-  InvalidModeError,
-  InvalidOnError,
-  MissingSnapshotError,
-  MissingVersionError,
-} from "./errors";
-import { checkOne } from "./pattern";
+import { BiobouncerError, InvalidModeError, InvalidOnError } from "./errors";
+import { checkOne, type Verdict } from "./pattern";
 import { getSource, type SourceSpec } from "./registry";
 import { remoteVerdicts, requireResolver, utcStamp } from "./remote";
 import type { Mode, Result } from "./schema";
+import { resolveSpecies } from "./species";
 
 /** One value to check: a string, a finite number, or a missing value (null, undefined, NaN). */
 export type IdValue = string | number | bigint | null | undefined;
@@ -35,32 +28,55 @@ export type IdInput = IdValue | readonly IdValue[];
 const KNOWN_MODES = new Set<string>(["pattern", "cache", "remote", "existence"]);
 const ON_ERROR = new Set<string>(["raise", "indeterminate"]);
 
+/** Options shared by every check function. */
 export interface CheckOptions {
+  /**
+   * The checking mode. "pattern" (the default) and "cache" run offline;
+   * "remote" checks live existence against the source API. "existence" answers
+   * from a snapshot when one is installed (the named `version`, else the pinned
+   * or newest one that is not `sample`), otherwise checks remotely, and for a
+   * source with no resolver checks the pattern. Each result's `how` names the
+   * mode that answered, never "existence".
+   */
   how?: Mode;
+  /**
+   * A species for a species-aware source (`ensembl`, `uniprot`): a name such as
+   * "mus_musculus", a common name such as "mouse" (either in any case), or an
+   * NCBI taxon id as a number or a digit string (10090 or "10090"). Any other
+   * value throws UnknownSpeciesError. Each result's `species` is the canonical
+   * name. A source without species ignores it: the results carry null and the
+   * call emits one SpeciesIgnoredWarning.
+   */
   species?: string | number | null;
+  /**
+   * The snapshot version for cache and existence modes. With none, cache mode
+   * uses the source's pinned version, else the newest installed one that is not
+   * the bundled `sample`; pass "sample" to use the sample. A named version that
+   * is not installed throws MissingSnapshotError in both modes.
+   */
   version?: string | null;
+  /** In remote checks, skip any cached response and refetch. */
   refresh?: boolean;
+  /**
+   * How a per-id remote failure is handled: "raise" (the default) throws, and
+   * "indeterminate" leaves that id `valid: null` with the reason in `error`.
+   */
   onError?: "raise" | "indeterminate";
 }
 
 type OnError = "raise" | "indeterminate";
 
 interface Prepared {
-  how: Mode;
   onError: OnError;
-  species: string | number | null;
+  species: string | null;
   spec: SourceSpec;
+  items: Array<string | null>;
+  plan: Plan;
 }
 
 type OfflinePlan =
   | { mode: "pattern" }
-  | {
-      mode: "cache";
-      ids: Set<string>;
-      retired: Map<string, string>;
-      fuzzy: FuzzyConfig | null;
-      version: string;
-    };
+  | { mode: "cache"; snapshot: Snapshot; fuzzy: FuzzyConfig | null; version: string };
 
 type Plan = OfflinePlan | { mode: "remote"; version: string };
 
@@ -132,7 +148,39 @@ function toItems(x: unknown): Array<string | null> {
   return [coerceItem(x)];
 }
 
-function prepare(sourceDb: string, opts: CheckOptions): Prepared {
+function cachePlan(sourceDb: string, spec: SourceSpec, version: string): OfflinePlan {
+  const snapshot = requireSnapshot(sourceDb, version);
+  return { mode: "cache", snapshot, fuzzy: buildFuzzy(spec, snapshot.ids), version };
+}
+
+/**
+ * The mode that answers and its snapshot. Cache mode uses the named version,
+ * else the pinned `default_version` when installed, else the newest installed
+ * snapshot that is not `sample`; with none of those it throws. Existence mode
+ * answers from the same snapshot when there is one, and throws like cache mode
+ * for a named version that is not installed. With no version and no snapshot it
+ * checks remotely when the source has a resolver, else by pattern.
+ */
+function resolveMode(
+  how: Mode,
+  sourceDb: string,
+  spec: SourceSpec,
+  version: string | null | undefined,
+): Plan {
+  if (how === "pattern") return { mode: "pattern" };
+  if (how === "remote") return { mode: "remote", version: utcStamp() };
+  // A named snapshot, or cache mode at all, needs a filesystem; in the browser
+  // this throws MissingDependencyError before any snapshot lookup.
+  if (how === "cache" || version != null) requireFilesystem();
+  if (version != null) return cachePlan(sourceDb, spec, String(version));
+  const fallback = defaultCacheVersion(sourceDb, spec);
+  if (fallback !== null) return cachePlan(sourceDb, spec, fallback);
+  if (how === "cache") throw noDefaultSnapshotError(sourceDb, spec);
+  if (spec.remote) return { mode: "remote", version: utcStamp() };
+  return { mode: "pattern" };
+}
+
+function prepare(x: unknown, sourceDb: string, opts: CheckOptions): Prepared {
   if (typeof sourceDb !== "string") {
     throw new TypeError("sourceDb has to be a string");
   }
@@ -144,141 +192,82 @@ function prepare(sourceDb: string, opts: CheckOptions): Prepared {
   if (!ON_ERROR.has(onError)) {
     throw new InvalidOnError(`invalid onError: ${onError}`);
   }
-  return { how, onError, species: opts.species ?? null, spec: getSource(sourceDb) };
-}
-
-function planDispatch(
-  how: Mode,
-  sourceDb: string,
-  spec: SourceSpec,
-  opts: CheckOptions,
-): Plan {
-  if (how === "pattern") return { mode: "pattern" };
-
-  if (how === "cache") {
-    requireFilesystem();
-    const version =
-      opts.version != null ? String(opts.version) : defaultCacheVersion(sourceDb, spec);
-    if (version === null) {
-      if (!hasBuilder(spec))
-        throw new MissingVersionError(cacheUnavailableMessage(spec));
-      throw new MissingVersionError(`no snapshot version available for ${sourceDb}`);
-    }
-    if (!hasBuilder(spec) && !hasSnapshot(sourceDb, version)) {
-      throw new MissingSnapshotError(cacheUnavailableMessage(spec));
-    }
-    const ids = snapshotSet(sourceDb, version);
-    return {
-      mode: "cache",
-      ids,
-      retired: snapshotRetired(sourceDb, version),
-      fuzzy: buildFuzzy(spec, ids),
-      version,
-    };
-  }
-
-  if (how === "existence") {
-    // Same as R and Python: a snapshot answers only when the caller names a
-    // version. With no version the check goes live, or degrades to pattern.
-    if (opts.version != null) {
-      const version = String(opts.version);
-      if (hasSnapshot(sourceDb, version)) {
-        const ids = snapshotSet(sourceDb, version);
-        return {
-          mode: "cache",
-          ids,
-          retired: snapshotRetired(sourceDb, version),
-          fuzzy: buildFuzzy(spec, ids),
-          version,
-        };
-      }
-    }
-    if (spec.remote) return { mode: "remote", version: utcStamp() };
-    return { mode: "pattern" };
-  }
-
-  return { mode: "remote", version: utcStamp() };
+  const spec = getSource(sourceDb);
+  const species = resolveSpecies(spec, opts.species);
+  const items = toItems(x);
+  const plan = resolveMode(how, sourceDb, spec, opts.version);
+  return { onError, species, spec, items, plan };
 }
 
 function assembleOffline(
   items: Array<string | null>,
   plan: OfflinePlan,
   spec: SourceSpec,
-  species: string | number | null,
-  how: Mode,
+  species: string | null,
   sourceDb: string,
 ): Result[] {
   const version = plan.mode === "cache" ? plan.version : null;
   // Each distinct input is checked once; repeats reuse its verdict.
-  const seen = new Map<
-    string,
-    { valid: boolean; normalized: string | null; suggestion: string | null }
-  >();
+  const seen = new Map<string, Verdict>();
   return items.map((s): Result => {
-    let valid: boolean | null = null;
-    let normalized: string | null = null;
-    let suggestion: string | null = null;
+    let v: Verdict | undefined;
     if (s !== null) {
-      let v = seen.get(s);
+      v = seen.get(s);
       if (v === undefined) {
         v =
           plan.mode === "cache"
-            ? cacheCheck(spec, s, plan.ids, plan.retired, plan.fuzzy)
+            ? cacheCheck(spec, s, plan.snapshot, plan.fuzzy)
             : checkOne(spec, s, species);
         seen.set(s, v);
       }
-      valid = v.valid;
-      normalized = v.normalized;
-      suggestion = v.suggestion;
     }
     return {
       input: s,
-      valid,
-      normalized,
-      suggestion,
+      valid: v ? v.valid : null,
+      normalized: v ? v.normalized : null,
+      suggestion: v ? v.suggestion : null,
+      suggestionKind: v ? v.suggestionKind : null,
       sourceDb,
       version,
       species,
-      how,
+      how: plan.mode,
       error: null,
     };
   });
 }
 
-/**
- * Validate a scalar or batch offline (pattern, cache, or existence-with-snapshot).
- * A finite number or a bigint is checked as its decimal string, and NaN counts
- * as missing, like null and undefined. Any other value throws a TypeError, as
- * does an iterable that is not an array (a Set, a Map, a generator).
- */
-export function checkId(
-  x: IdInput,
+/** checkId, and the mode that answered, which report() records. */
+export function checkSync(
+  x: unknown,
   sourceDb: string,
-  opts: CheckOptions = {},
-): Result[] {
-  const { how, species, spec } = prepare(sourceDb, opts);
-  const plan = planDispatch(how, sourceDb, spec, opts);
+  opts: CheckOptions,
+): { results: Result[]; mode: Mode } {
+  const { species, spec, items, plan } = prepare(x, sourceDb, opts);
   if (plan.mode === "remote") {
     requireResolver(spec);
     throw new BiobouncerError(
-      `${how} mode needs the network; use checkIdAsync`,
+      `${opts.how ?? "pattern"} mode needs the network; use checkIdAsync`,
       "needs_async",
     );
   }
-  return assembleOffline(toItems(x), plan, spec, species, how, sourceDb);
+  return {
+    results: assembleOffline(items, plan, spec, species, sourceDb),
+    mode: plan.mode,
+  };
 }
 
-/** Validate a scalar or batch in any mode, including remote. Input rules as in checkId. */
-export async function checkIdAsync(
-  x: IdInput,
+/** checkIdAsync, and the mode that answered, which reportAsync() records. */
+export async function checkAsync(
+  x: unknown,
   sourceDb: string,
-  opts: CheckOptions = {},
-): Promise<Result[]> {
-  const { how, onError, species, spec } = prepare(sourceDb, opts);
-  const plan = planDispatch(how, sourceDb, spec, opts);
-  const items = toItems(x);
+  opts: CheckOptions,
+): Promise<{ results: Result[]; mode: Mode }> {
+  const { onError, species, spec, items, plan } = prepare(x, sourceDb, opts);
   if (plan.mode !== "remote") {
-    return assembleOffline(items, plan, spec, species, how, sourceDb);
+    return {
+      results: assembleOffline(items, plan, spec, species, sourceDb),
+      mode: plan.mode,
+    };
   }
 
   const verdicts = await remoteVerdicts(
@@ -288,23 +277,49 @@ export async function checkIdAsync(
     onError,
     opts.refresh ?? false,
   );
-  const out: Result[] = [];
+  const results: Result[] = [];
   for (let i = 0; i < items.length; i++) {
     const v = verdicts[i];
     if (v === undefined) throw new Error("verdict length mismatch");
-    out.push({
+    results.push({
       input: items[i] ?? null,
       valid: v.valid,
       normalized: v.normalized,
       suggestion: v.suggestion,
+      suggestionKind: v.suggestionKind,
       sourceDb,
       version: v.fetchedAt ?? plan.version,
       species,
-      how,
+      how: "remote",
       error: v.error,
     });
   }
-  return out;
+  return { results, mode: "remote" };
+}
+
+/**
+ * Validate a scalar or batch offline: pattern mode, cache mode, or existence
+ * mode when it answers from a snapshot or the pattern. A finite number or a
+ * bigint is checked as its decimal string, and NaN counts as missing, like null
+ * and undefined. Any other value throws a TypeError, as does an iterable that is
+ * not an array (a Set, a Map, a generator). A check that needs the network
+ * throws; use checkIdAsync for it.
+ */
+export function checkId(
+  x: IdInput,
+  sourceDb: string,
+  opts: CheckOptions = {},
+): Result[] {
+  return checkSync(x, sourceDb, opts).results;
+}
+
+/** Validate a scalar or batch in any mode, including remote. Input rules as in checkId. */
+export async function checkIdAsync(
+  x: IdInput,
+  sourceDb: string,
+  opts: CheckOptions = {},
+): Promise<Result[]> {
+  return (await checkAsync(x, sourceDb, opts)).results;
 }
 
 function scalarize(
@@ -318,20 +333,24 @@ function scalarize(
   return results.map((r) => r.valid);
 }
 
-/** Convenience over checkId: a bare verdict for a scalar, a list for a batch. */
+/**
+ * Convenience over checkId: a bare verdict for a scalar, a list for a batch. A
+ * verdict is true (valid), false (invalid), or null: a missing input, or under
+ * `onError: "indeterminate"` an id whose remote check could not complete.
+ */
 export function isValidId(
   x: IdInput,
   sourceDb: string,
-  opts: Omit<CheckOptions, "onError"> = {},
+  opts: CheckOptions = {},
 ): boolean | null | Array<boolean | null> {
   return scalarize(x, checkId(x, sourceDb, opts));
 }
 
-/** Async isValidId supporting every mode, including remote. */
+/** Async isValidId supporting every mode, including remote. Verdicts as in isValidId. */
 export async function isValidIdAsync(
   x: IdInput,
   sourceDb: string,
-  opts: Omit<CheckOptions, "onError"> = {},
+  opts: CheckOptions = {},
 ): Promise<boolean | null | Array<boolean | null>> {
   return scalarize(x, await checkIdAsync(x, sourceDb, opts));
 }

@@ -84,9 +84,25 @@ previous gene symbol and a mis-cased disease id:
 
 ```text
 {"gene": "TP53", "disease": "MONDO:0005148"}  -> 201 {"ok":true}
-{"gene": "MLL", "disease": "mondo:5148"}      -> 422 {"issues":[{"field":"gene","message":"not a valid hgnc identifier (did you mean KMT2A?)"},{"field":"disease","message":"not a valid mondo identifier (did you mean MONDO:0005148?)"}]}
+{"gene": "MLL", "disease": "mondo:5148"}      -> 422 {"issues":[{"field":"gene","message":"'MLL' is not a valid hgnc id; did you mean KMT2A?"},{"field":"disease","message":"'mondo:5148' is not a valid mondo id; did you mean MONDO:0005148?"}]}
 ```
 
 The gene field uses `cache` mode, so the server confirms that `TP53` is an
 approved symbol, not only that it is well-formed. The 422 body names each field
 and its fix, which a client can show next to the input.
+
+Both fields here validate synchronously: in `pattern` and `cache` mode,
+`validate` returns its result directly, and `await` passes it through. A schema
+in `remote` or `existence` mode returns a Promise, since it may ask the source.
+`idSchema()` checks the source name, `how`, `onError`, and `species` when it is
+built, so a typo in a field definition throws when the server starts, not on the
+first request:
+
+```text
+UnknownSourceError - unknown source: mondoo
+```
+
+`idSchema()` takes the options of `checkId()`, `onError` and `refresh` included.
+Under `onError: "indeterminate"`, a value whose remote check could not complete
+fails with a message that gives the reason:
+`'X' could not be checked against mondo: <reason>`.

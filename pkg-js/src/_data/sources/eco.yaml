@@ -8,6 +8,9 @@ example: 'ECO:0000269'
 curie:
   prefix: ECO
   pad_to: 7
+  iri_bases:
+    - 'http://purl.obolibrary.org/obo/'
+    - 'http://identifiers.org/'
 # remote mode checks existence against the Evidence and Conclusion Ontology in
 # the EBI Ontology Lookup Service, reusing the OLS resolver. This is an existence
 # check only.

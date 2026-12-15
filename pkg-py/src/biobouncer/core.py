@@ -7,17 +7,17 @@ import numbers
 from collections.abc import Iterable, Mapping
 
 from ._cache import (
-    MissingVersionError,
+    Snapshot,
     cache_check,
     default_cache_version,
-    load_snapshot,
-    missing_default_message,
+    no_default_snapshot_error,
     require_snapshot,
 )
 from ._pattern import check_one
-from ._registry import get_source
+from ._registry import Source, get_source
 from ._remote import _utc_stamp, remote_verdicts
 from ._result import Result
+from ._species import resolve_species
 
 _KNOWN_MODES = ("pattern", "cache", "remote", "existence")
 _ON_ERROR = ("raise", "indeterminate")
@@ -135,6 +135,33 @@ def _input_items(x: object) -> list[str | None]:
     return [_to_item(i, value) for i, value in enumerate(raw)]
 
 
+def _resolve_mode(
+    source_db: str, source: Source, how: str, version: object
+) -> tuple[str, str | None, Snapshot | None]:
+    """The mode that answers, its snapshot version, and the snapshot.
+
+    Cache mode uses the named version, else the pinned ``default_version`` when
+    installed, else the newest installed snapshot that is not ``sample``; with
+    none of those it raises. Existence mode answers from the same snapshot when
+    there is one, and raises like cache mode for a named version that is not
+    installed. With no version and no snapshot it checks remotely when the
+    source has a resolver, else by pattern.
+    """
+    if how in ("pattern", "remote"):
+        return how, None, None
+    if version is not None:
+        version = str(version)
+        return "cache", version, require_snapshot(source_db, version)
+    version = default_cache_version(source_db, source)
+    if version is not None:
+        return "cache", version, require_snapshot(source_db, version)
+    if how == "cache":
+        raise no_default_snapshot_error(source_db, source)
+    if source.remote:
+        return "remote", None, None
+    return "pattern", None, None
+
+
 def check_id(
     x: str | Iterable[str],
     source_db: str,
@@ -153,14 +180,25 @@ def check_id(
             checked as ``"97490"``.
         source_db: Source key, for example "mondo". See ``sources()``.
         how: Checking mode. "pattern" and "cache" run offline; "remote" checks
-            live existence against the source API; "existence" uses a pinned
-            snapshot when one is available for ``version``, otherwise falls back
-            to "remote", and for a source with no resolver falls back to
-            "pattern".
-        species: Optional species context, echoed in the result.
-        version: Optional version context. In cache mode it selects the snapshot
-            and defaults to the latest installed one when omitted; in existence
-            mode it selects a snapshot when available. Ignored in pattern mode.
+            live existence against the source API. "existence" answers from a
+            snapshot when one is installed (the named ``version``, else the
+            pinned or newest one that is not ``sample``), otherwise checks
+            remotely, and for a source with no resolver checks the pattern.
+            Each result's ``how`` names the mode that answered: "pattern",
+            "cache", or "remote", never "existence".
+        species: Optional species for a species-aware source (``ensembl``,
+            ``uniprot``): a name such as ``"mus_musculus"``, a common name such
+            as ``"mouse"`` (either in any case), or an NCBI taxon id as an int
+            or a digit string (``10090`` or ``"10090"``). Any other value raises
+            ``UnknownSpeciesError``. Each result's ``species`` is the canonical
+            name. A source without species ignores it: the results carry
+            ``species=None`` and the call warns ``SpeciesIgnoredWarning`` once.
+        version: Snapshot version for cache and existence modes. In cache mode
+            it defaults to the source's pinned version, else the newest
+            installed one that is not the bundled ``sample``; pass
+            ``version="sample"`` to use the sample. A named version that is not
+            installed raises ``MissingSnapshotError`` in both modes. Ignored in
+            pattern and remote mode.
         refresh: In remote checks, skip any cached response and refetch. Ignored
             by the offline modes.
         on_error: How a per-id remote failure is handled. "raise" (the default)
@@ -172,6 +210,20 @@ def check_id(
     Returns:
         A list of ``Result``, one per input, in the input order.
     """
+    results, _ = _check(x, source_db, how, species, version, refresh, on_error)
+    return results
+
+
+def _check(
+    x: object,
+    source_db: object,
+    how: object,
+    species: object,
+    version: object,
+    refresh: bool,
+    on_error: object,
+) -> tuple[list[Result], str]:
+    """``check_id`` and the mode that answered, which ``report`` records."""
     if not isinstance(source_db, str):
         raise TypeError(
             f"source_db has to be a string, got {type(source_db).__name__}."
@@ -191,57 +243,30 @@ def check_id(
             f"Invalid on_error={on_error!r}. Choose one of {', '.join(_ON_ERROR)}."
         )
     source = get_source(source_db)
+    species = resolve_species(source, species)
     items = _input_items(x)
+    mode, snapshot_version, snapshot = _resolve_mode(source_db, source, how, version)
 
-    # Resolve where verdicts come from. ``snapshot`` drives the offline path
-    # (cache, or existence when a snapshot is available); ``remote_out`` drives
-    # the live path (remote, or existence with no usable snapshot); neither means
-    # pure pattern.
-    snapshot = None
     remote_out = None
-    result_version = None
-
-    if how == "cache":
-        if version is None:
-            # Default to the latest installed snapshot so the caller does not
-            # have to name a version. Only raise when nothing is installed.
-            version = default_cache_version(source_db, source)
-            if version is None:
-                raise MissingVersionError(missing_default_message(source_db, source))
-        else:
-            version = str(version)
-        snapshot = require_snapshot(source_db, version)
-        result_version = version
-    elif how == "remote":
+    if mode == "remote":
         remote_out = remote_verdicts(source, items, species, refresh, on_error)
         result_version = _utc_stamp()
-    elif how == "existence":
-        # Cache-then-remote fallback: answer from a pinned snapshot when one is
-        # available for the requested version, otherwise check live.
-        if version is not None:
-            version = str(version)
-            snapshot = load_snapshot(source_db, version)
-        if snapshot is not None:
-            result_version = version
-        elif source.remote:
-            remote_out = remote_verdicts(source, items, species, refresh, on_error)
-            result_version = _utc_stamp()
-        # else: no snapshot and no resolver. Fall through to the pattern check
-        # below, so a pattern-only source gets shape verdicts instead of an error.
+    else:
+        result_version = snapshot_version
 
     # The offline verdict for an input depends only on its string, so each unique
     # input is checked once and the verdict fanned back out in input order.
-    offline: dict[str, tuple[bool, str | None, str | None]] = {}
+    offline: dict[str, tuple] = {}
     results = []
     for idx, s in enumerate(items):
-        version = result_version
+        version_out = result_version
         error = None
         if s is None:
-            valid, normalized, suggestion = None, None, None
+            valid, normalized, suggestion, kind = None, None, None, None
         elif remote_out is not None:
-            valid, normalized, suggestion, fetched_at, error = remote_out[idx]
+            valid, normalized, suggestion, kind, fetched_at, error = remote_out[idx]
             if fetched_at is not None:
-                version = fetched_at
+                version_out = fetched_at
         else:
             verdict = offline.get(s)
             if verdict is None:
@@ -250,21 +275,22 @@ def check_id(
                 else:
                     verdict = check_one(source, s, species)
                 offline[s] = verdict
-            valid, normalized, suggestion = verdict
+            valid, normalized, suggestion, kind = verdict
         results.append(
             Result(
                 input=s,
                 valid=valid,
                 normalized=normalized,
                 suggestion=suggestion,
+                suggestion_kind=kind,
                 source_db=source_db,
-                version=version,
+                version=version_out,
                 species=species,
-                how=how,
+                how=mode,
                 error=error,
             )
         )
-    return results
+    return results, mode
 
 
 def is_valid_id(
@@ -274,18 +300,26 @@ def is_valid_id(
     species: str | int | None = None,
     version: str | None = None,
     refresh: bool = False,
+    on_error: str = "raise",
 ) -> bool | None | list[bool | None]:
     """Return just the validity verdict.
 
     Returns a single verdict for a scalar input, or a list of verdicts for an
     iterable, matching the shape of ``x``. A verdict is ``True`` (valid),
-    ``False`` (invalid), or ``None`` for a missing input (``None``, a float or
-    numpy ``NaN``, pandas ``NA``, or a pyarrow null). A missing input is
-    deliberately not ``False``, so callers can tell "absent" from "present but
-    wrong".
+    ``False`` (invalid), or ``None``. ``None`` is a missing input (``None``, a
+    float or numpy ``NaN``, pandas ``NA``, or a pyarrow null), or, under
+    ``on_error="indeterminate"``, an id whose remote check could not complete. A
+    missing input is deliberately not ``False``, so callers can tell "absent"
+    from "present but wrong". The arguments are those of :func:`check_id`.
     """
     results = check_id(
-        x, source_db, how=how, species=species, version=version, refresh=refresh
+        x,
+        source_db,
+        how=how,
+        species=species,
+        version=version,
+        refresh=refresh,
+        on_error=on_error,
     )
     if _is_scalar(x):
         return results[0].valid

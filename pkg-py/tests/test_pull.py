@@ -47,7 +47,7 @@ def test_parse_hgnc_tsv_extracts_approved_and_retired():
         "GENEA\tApproved\tOLD1\t",  # a previous symbol wins over an alias
         "GENEB\tApproved\t\tOLD1",
     ]
-    version, ids, retired = parse_hgnc_tsv(
+    version, ids, retired, aliases = parse_hgnc_tsv(
         "\n".join([header, *rows]), get_source("hgnc").pattern
     )
     assert version is None
@@ -72,6 +72,30 @@ def test_parse_hgnc_tsv_extracts_approved_and_retired():
         "OLD1": "GENEA",
         "P53": "TP53",
     }
+    # Only the keys that came from alias_symbol (and are not a previous symbol)
+    # are aliases; OLD1 is a previous symbol of GENEA, so it is replaced.
+    assert aliases == ["ALL-1", "MLL1", "P53"]
+
+
+def test_pull_writes_the_alias_kind_for_hgnc(tmp_path, monkeypatch):
+    import biobouncer._cache as cache
+
+    monkeypatch.setenv("BIOBOUNCER_CACHE_DIR", str(tmp_path))
+    text = "\n".join(
+        [
+            "\t".join(["symbol", "status", "prev_symbol", "alias_symbol"]),
+            "KMT2A\tApproved\tMLL\tHRX",
+        ]
+    )
+    monkeypatch.setattr(cache, "_download_text", lambda url, timeout: text)
+    biobouncer.pull("hgnc", version="t1", quiet=True)
+    retired = (tmp_path / "hgnc" / "t1.retired.tsv").read_bytes().decode()
+    assert retired.splitlines() == ["HRX\tKMT2A\talias", "MLL\tKMT2A"]
+    res = biobouncer.check_id(["HRX", "MLL"], "hgnc", how="cache", version="t1")
+    assert [(r.suggestion, r.suggestion_kind) for r in res] == [
+        ("KMT2A", "alias"),
+        ("KMT2A", "replaced"),
+    ]
 
 
 def test_pull_errors_without_builder():

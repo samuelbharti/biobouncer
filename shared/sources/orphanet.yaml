@@ -1,12 +1,19 @@
 key: orphanet
 name: Orphanet
 description: Orphanet identifiers for rare diseases.
-# ORPHA, a colon, and digits. Ids are uppercase; a lowercase input is
-# suggested in its canonical case.
+# ORPHA, a colon, and digits. The Orphanet Rare Disease Ontology writes the
+# same term as Orphanet:558, Orphanet_558, or the IRI
+# http://www.orpha.net/ORDO/Orphanet_558; each of these, and a lowercase
+# prefix, is suggested in the canonical ORPHA:558 form.
 pattern: 'ORPHA:[0-9]+'
 example: 'ORPHA:558'
-normalize:
-  case: upper
+curie:
+  prefix: ORPHA
+  alt_prefixes:
+    - Orphanet
+  iri_bases:
+    - 'http://www.orpha.net/ORDO/'
+    - 'http://identifiers.org/'
 # remote mode checks existence against the Orphanet Rare Disease Ontology in the
 # EBI Ontology Lookup Service. The ORPHA prefix is rewritten to the ontology's
 # Orphanet prefix for the lookup. An obsolete term is reported with its successor.

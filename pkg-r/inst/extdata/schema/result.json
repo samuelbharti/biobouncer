@@ -1,10 +1,11 @@
 {
-  "schema_version": "2",
+  "schema_version": "3",
   "result_fields": [
     "input",
     "valid",
     "normalized",
     "suggestion",
+    "suggestion_kind",
     "source_db",
     "version",
     "species",

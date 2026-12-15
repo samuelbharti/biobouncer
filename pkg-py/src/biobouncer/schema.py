@@ -33,6 +33,17 @@ RESULT_FIELDS: tuple[str, ...] = tuple(_SCHEMA["result_fields"])
 SUMMARY_FIELDS: tuple[str, ...] = tuple(_SCHEMA["summary_fields"])
 
 
+def is_repairable(result: Result, fuzzy: bool = False) -> bool:
+    """Whether ``Report.repair()`` replaces this result's input.
+
+    An invalid result with a suggestion is repaired, except that a ``"nearest"``
+    (edit-distance) suggestion needs ``fuzzy=True``.
+    """
+    if result.valid is not False or result.suggestion is None:
+        return False
+    return fuzzy or result.suggestion_kind != "nearest"
+
+
 def result_dict(result: Result) -> dict:
     """Serialize one ``Result`` to a plain dict, keys in the schema order."""
     return {field: getattr(result, field) for field in RESULT_FIELDS}
@@ -42,17 +53,16 @@ def summarize(results: Sequence[Result]) -> dict:
     """Count a batch of results into the shared summary fields.
 
     ``total`` is ``valid + invalid + missing + indeterminate``. ``repairable`` is
-    the subset of ``invalid`` that carries a suggestion, so it is not added on top
-    of the other counts. A ``valid is None`` result is ``indeterminate`` when it
-    carries an ``error`` (a value that could not be checked) and ``missing``
-    otherwise (an absent input).
+    the subset of ``invalid`` whose suggestion ``Report.repair()`` applies by
+    default: one with a suggestion whose kind is not ``"nearest"``. It is not
+    added on top of the other counts. A ``valid is None`` result is
+    ``indeterminate`` when it carries an ``error`` (a value that could not be
+    checked) and ``missing`` otherwise (an absent input).
     """
     total = len(results)
     valid = sum(1 for r in results if r.valid is True)
     invalid = sum(1 for r in results if r.valid is False)
-    repairable = sum(
-        1 for r in results if r.valid is False and r.suggestion is not None
-    )
+    repairable = sum(1 for r in results if r.valid is False and is_repairable(r))
     indeterminate = sum(1 for r in results if r.valid is None and r.error is not None)
     missing = sum(1 for r in results if r.valid is None and r.error is None)
     return {

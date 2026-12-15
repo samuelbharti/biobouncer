@@ -9,6 +9,8 @@ sv_biobouncer(
   how = "pattern",
   species = NULL,
   version = NULL,
+  refresh = FALSE,
+  on_error = "raise",
   message = NULL
 )
 }
@@ -17,36 +19,66 @@ sv_biobouncer(
 
 \item{how}{Checking mode: \code{"pattern"} (offline, shape only), \code{"cache"}
 (offline existence against a snapshot), \code{"remote"} (live existence against
-the source API), or \code{"existence"} (cache when a snapshot is available for
-\code{version}, otherwise remote, or pattern for a source with no resolver).}
+the source API), or \code{"existence"} (a snapshot when one is installed,
+otherwise remote, or pattern for a source with no resolver). The \code{how}
+column names the mode that answered: \code{"pattern"}, \code{"cache"}, or
+\code{"remote"}, never \code{"existence"}.}
 
-\item{species}{Optional species context, echoed in the result. A name such as
-\code{"homo_sapiens"} or an NCBI taxon id such as \code{9606}. When given, an id of a
-different species is invalid: Ensembl is checked from its id prefix (in
-\code{pattern} and \code{remote} modes), and UniProt from the entry's organism in
-\code{remote} mode. A species outside the source map is not checked.}
+\item{species}{Optional species for a species-aware source (\code{ensembl},
+\code{uniprot}): a name such as \code{"mus_musculus"}, a common name such as
+\code{"mouse"} (either in any case), or an NCBI taxon id as a number or a string
+of digits (\code{10090} or \code{"10090"}). Any other value is an error of class
+\code{biobouncer_error_unknown_species} that lists the accepted species. An id
+of a different species is invalid: Ensembl is checked from its id prefix
+(in \code{pattern} and \code{remote} modes), and UniProt from the entry's organism in
+\code{remote} mode. The \code{species} column holds the canonical name. A source that
+does not check species ignores the argument: the \code{species} column is \code{NA}
+and the call gives one warning of class
+\code{biobouncer_warning_species_ignored}.}
 
-\item{version}{Snapshot version for \code{cache} and \code{existence} modes. When it is
-omitted in \code{cache} mode, the source's pinned default version is used if that
-snapshot is installed, else the newest installed version other than
-\code{"sample"}, else \code{"sample"}. In \code{existence} mode a snapshot answers only when
-\code{version} names an installed one. Ignored in \code{pattern} and \code{remote} modes.}
+\item{version}{Snapshot version for \code{cache} and \code{existence} modes. With no
+version, both use the source's pinned version, else the newest installed
+snapshot that is not the bundled \code{"sample"}; pass \code{version = "sample"} to
+use the sample. In \code{cache} mode with no such snapshot, the call raises an
+error of class \code{biobouncer_error_missing_snapshot}; \code{existence} mode checks
+remotely instead. A named version that is not installed raises that error
+in both modes. Ignored in \code{pattern} and \code{remote} modes.}
 
-\item{message}{Optional custom message for an invalid input.}
+\item{refresh}{In remote checks, skip any cached response and refetch. Ignored
+by the offline modes.}
+
+\item{on_error}{How a per-id remote failure is handled. \code{"raise"} (the
+default) lets the failure unwind the whole call. \code{"indeterminate"} leaves
+just that id \code{NA} with the reason in its \code{error} column and checks the rest
+of the batch, so one unreachable id does not lose the others. Ignored by the
+offline modes.}
+
+\item{message}{Optional fixed message for an input that fails, used in place
+of the generated one.}
 }
 \value{
 A function of one argument suitable for \code{add_rule()}.
 }
 \description{
 Returns a rule function for use with \code{shinyvalidate::InputValidator}'s
-\code{add_rule()}. The rule returns \code{NULL} for a valid input and a message
-otherwise. This adapter does not depend on shinyvalidate; it only produces a
-rule the package can consume.
+\code{add_rule()}. The rule returns \code{NULL} when the input passes and a message
+otherwise, such as \verb{'MLL' is not a valid hgnc id; did you mean KMT2A?}.
+}
+\details{
+An empty input (\code{NULL}, \code{character(0)}, \code{NA}, or \code{""}) passes, so
+\code{shinyvalidate::sv_required()} decides whether a value is needed. A longer
+vector, such as the value of a multiple select, is checked element by
+element, skipping \code{NA} and \code{""} elements. A value of only spaces is not
+empty: it fails like any other invalid id. An input whose remote check could
+not complete (under \code{on_error = "indeterminate"}) fails too. The message names
+the first value that fails. This adapter does not depend on shinyvalidate; it
+only produces a rule the package can consume.
 }
 \examples{
 rule <- sv_biobouncer("mondo")
 rule("MONDO:0005148")
 rule("mondo:5148")
+rule("")
 }
 \seealso{
 \code{\link[=check_valid_id]{check_valid_id()}}.

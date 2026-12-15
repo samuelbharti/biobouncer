@@ -149,17 +149,20 @@ npm install biobouncer
 | `existence` | a snapshot for the given `version`, else remote, else pattern | offline when a snapshot answers, else live |
 
 With no `version` argument, cache mode uses the source's pinned default snapshot,
-else the newest installed snapshot other than the bundled sample, else the
-sample. `hgnc` and several ontologies ship a snapshot, so
-`how="cache"` works offline with no download. `pull()` downloads a fresh snapshot
-for a source that has no bundled one, or to update an existing one.
+else the newest pulled snapshot. The bundled `sample` snapshots answer only when
+asked for with `version="sample"`. `hgnc` ships a full, dated snapshot, so
+`how="cache"` works offline with no download for it. `pull()` downloads a fresh
+snapshot for any other source, or updates an existing one.
 
 ## The result
 
 Every check returns one record per input, in order, with these fields:
-`input`, `valid`, `normalized`, `suggestion`, `source_db`, `version`, `species`,
-`how`, `error`. A missing input keeps `valid` empty and never turns into a
-silent `False`. `suggestion` holds the repaired form of a wrong but fixable id.
+`input`, `valid`, `normalized`, `suggestion`, `suggestion_kind`, `source_db`,
+`version`, `species`, `how`, `error`. A missing input keeps `valid` empty and
+never turns into a silent `False`. `suggestion` holds the repaired form of a
+wrong but fixable id, and `suggestion_kind` says what it is: `format`,
+`replaced`, `alias`, or `nearest`, an edit-distance guess that `repair()`
+applies only with `fuzzy=True`. `how` names the mode that answered.
 
 ## Python, R, and JavaScript
 
@@ -172,7 +175,7 @@ JavaScript uses camelCase:
 | `sources`, `source_info` | `sources`, `source_info` | `sources`, `sourceInfo` |
 | `report`, `Report.repair` | `report_id`, `repair_id` | `report`, `Report.repair` |
 | `synthesize` | `synthesize_ids` | `synthesize` |
-| `pull` | `biobouncer_pull` | not available |
+| `pull` | `biobouncer_pull` | `pull` |
 | `snapshots` | `biobouncer_snapshots` | `snapshots` |
 | `cache_dir` | `biobouncer_cache_dir` | `cacheDir` |
 

@@ -1,20 +1,18 @@
 // Remote conformance: run the shared remote corpus offline against recorded
 // fixtures, mirroring pkg-py/tests/test_remote_conformance.py. A GET is keyed by
 // URL alone; the Open Targets POST is keyed by (url, ensemblId from the body).
+// Each case gets an empty cache directory (see _corpus.ts).
 
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { checkIdAsync } from "../src/core";
 import {
   type RemoteResponse,
   resetRemoteTransport,
   setRemoteTransport,
 } from "../src/remote";
-
-process.env.BIOBOUNCER_CACHE_DIR = mkdtempSync(join(tmpdir(), "biobouncer-remote-"));
+import { assertCase, loadCases } from "./_corpus";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = join(here, "..", "src", "_data");
@@ -63,50 +61,19 @@ setRemoteTransport({
 
 afterAll(() => resetRemoteTransport());
 
-interface Case {
-  input: string;
-  source_db: string;
-  species?: string | number | null;
-  on_error?: "raise" | "indeterminate";
-  expect: {
-    valid?: boolean | null;
-    normalized?: string;
-    suggestion?: string;
-    error?: boolean;
-  };
-}
-
-function loadCases(): Case[] {
-  const cases: Case[] = [];
-  for (const f of readdirSync(corpusDir)
-    .filter((n) => n.endsWith(".jsonl"))
-    .sort()) {
-    for (const line of readFileSync(join(corpusDir, f), "utf8").split(/\r?\n/)) {
-      const t = line.trim();
-      if (t) cases.push(JSON.parse(t) as Case);
-    }
-  }
-  return cases;
-}
-
-const CASES = loadCases();
+const CASES = loadCases(corpusDir);
 
 describe("remote conformance", () => {
   it("the remote corpus is not empty", () => {
     expect(CASES.length).toBeGreaterThan(0);
   });
 
-  it.each(CASES)("$source_db $input", async (c) => {
-    const results = await checkIdAsync(c.input, c.source_db, {
-      how: "remote",
-      species: c.species ?? null,
-      onError: c.on_error ?? "raise",
-    });
-    const r = results[0];
-    if (r === undefined) throw new Error("expected one result");
-    expect(r.valid).toBe(c.expect.valid ?? null);
-    expect(r.normalized).toBe(c.expect.normalized ?? null);
-    expect(r.suggestion).toBe(c.expect.suggestion ?? null);
+  // Each case runs in its own `how` (remote, or existence with no installed
+  // snapshot) and `onError`. An indeterminate case carries an error; no other
+  // case does.
+  it.each(CASES)("$source_db $how $input", async (c) => {
+    const r = await assertCase(c, true);
+    if (r === null) return;
     if (c.expect.error) {
       expect(r.error).not.toBeNull();
     } else {

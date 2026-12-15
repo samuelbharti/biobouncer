@@ -29,6 +29,11 @@ An OBO snapshot leaves out obsolete terms. The retired map sends an obsolete
 term to its \code{replaced_by} successor (or to no successor when it has none), and
 each \code{alt_id} to its primary term.
 
+An HGNC retired map sends a previous symbol or an alias symbol to the one
+approved symbol it belongs to, and leaves out a symbol that belongs to more
+than one. An alias line carries a third field, \code{alias}, so a check against the
+snapshot gives its suggestion the kind \code{"alias"}.
+
 A download that fails, or that holds no identifiers (such as an HTML error
 page), raises an error of class \code{biobouncer_error_remote} and writes nothing.
 }

@@ -14,6 +14,8 @@ version_aware: false
 # common in hand-written input. Both are repairable to the canonical form.
 curie:
   prefix: MGI
+  iri_bases:
+    - 'http://identifiers.org/'
 provenance:
   pattern_source: bioregistry
   homepage: https://www.informatics.jax.org

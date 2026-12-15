@@ -74,15 +74,79 @@
   url
 }
 
+# Politeness: the minimum seconds between requests to a host. NCBI allows three
+# requests a second without an API key. E-utilities lifts that to ten for a
+# request that carries the key; other NCBI services, such as the dbSNP Variation
+# API, do not read the key, so they stay at three a second. Other hosts are not
+# gated here. Matches _min_interval_for() in the Python package.
+.eutils_host <- "eutils.ncbi.nlm.nih.gov"
+
+# The host name of a URL, lower case, or "" when it has none.
+.url_host <- function(url) {
+  host <- sub(
+    "^[A-Za-z][A-Za-z0-9+.-]*://(?:[^/?#@]*@)?([^/?#:]*).*$",
+    "\\1",
+    url,
+    perl = TRUE
+  )
+  if (identical(host, url)) "" else tolower(host)
+}
+
+# Whether the query string of a URL has a non-empty api_key.
+.carries_api_key <- function(url) {
+  query <- sub("#.*$", "", url)
+  grepl("[?&]api_key=[^&]", query, perl = TRUE)
+}
+
+# Seconds between requests to host; keyed means the URL carries an api_key.
+# Only the NCBI domain and its subdomains are spaced, so a host such as
+# "notncbi.nlm.nih.gov" is not.
+.min_interval_for <- function(host, keyed = FALSE) {
+  if (host == "ncbi.nlm.nih.gov" || endsWith(host, ".ncbi.nlm.nih.gov")) {
+    return(if (keyed && host == .eutils_host) 0.1 else 1 / 3)
+  }
+  0
+}
+
+# Seconds since the R session started, a clock that never steps back.
+.monotonic <- function() {
+  proc.time()[["elapsed"]]
+}
+
+# Space out requests to a rate-limited host. Waits, through sleep(), until the
+# host's minimum interval has passed since the last request to it, then records
+# this request. Returns the seconds waited, invisibly. The concurrent prefetch
+# passes a sleep that keeps its transfers running while it waits.
+.rate_limit <- function(url, sleep = Sys.sleep) {
+  host <- .url_host(url)
+  interval <- .min_interval_for(host, .carries_api_key(url))
+  if (interval <= 0) {
+    return(invisible(0))
+  }
+  last <- .biobouncer_cache$rate_last[[host]]
+  wait <- if (is.null(last)) 0 else interval - (.monotonic() - last)
+  if (wait > 0) {
+    sleep(wait)
+  } else {
+    wait <- 0
+  }
+  if (is.null(.biobouncer_cache$rate_last)) {
+    .biobouncer_cache$rate_last <- list()
+  }
+  .biobouncer_cache$rate_last[[host]] <- .monotonic()
+  invisible(wait)
+}
+
 # Single GET network seam. A function set in the biobouncer.remote_transport
 # option answers in place of the network, which is how the tests run offline.
-# The real path retries a transient failure with exponential backoff before
-# giving up.
+# The real path spaces NCBI requests (see .rate_limit()) and retries a transient
+# failure with exponential backoff before giving up.
 .remote_http_get <- function(url, timeout = 30) {
   transport <- getOption("biobouncer.remote_transport", NULL)
   if (is.function(transport)) {
     return(transport(url, timeout))
   }
+  .rate_limit(url)
   fetch <- function() {
     handle <- curl::new_handle(
       useragent = .remote_user_agent(),
@@ -115,13 +179,14 @@
 
 # POST network seam for GraphQL resolvers (Open Targets), where the query travels
 # in the body. A function set in the biobouncer.remote_transport_post option
-# answers in place of the network. Mirrors .remote_http_get, retrying a transient
-# failure before giving up.
+# answers in place of the network. Mirrors .remote_http_get, spacing NCBI
+# requests and retrying a transient failure before giving up.
 .remote_http_post <- function(url, body, timeout = 30) {
   transport <- getOption("biobouncer.remote_transport_post", NULL)
   if (is.function(transport)) {
     return(transport(url, body, timeout))
   }
+  .rate_limit(url)
   fetch <- function() {
     handle <- curl::new_handle(
       useragent = .remote_user_agent(),
@@ -358,33 +423,20 @@
   )
 }
 
-# Taxon id for the requested species. Matches a map entry by name, otherwise
-# accepts a bare taxon number, otherwise NULL for a species outside the map.
-.species_taxon <- function(species_block, species) {
-  for (entry in species_block$map) {
-    if (identical(as.character(entry$name), as.character(species))) {
-      return(entry$taxon)
-    }
-  }
-  if (grepl("^[0-9]+$", as.character(species))) {
-    return(as.integer(species))
-  }
-  NULL
-}
-
-# TRUE unless the source is species-aware for UniProt, the requested species is
-# known, the entry's organism taxon is known, and the two do not match. Lenient
-# when any of those inputs is missing.
+# Whether a UniProt entry's organism matches the requested species. species is
+# a canonical name from the source's species map (see .resolve_species()). No
+# species, a source without the organism scheme, or a body with no organism
+# taxon id all pass. Otherwise the entry's organism taxon id has to equal the
+# taxon of the requested species.
 .uniprot_species_ok <- function(source, body, species) {
-  if (is.null(species)) {
+  entry <- .species_entry(source, species)
+  if (is.null(entry)) {
     return(TRUE)
   }
-  # Use [[ ]] to avoid partial matching against a "species_aware" key.
-  block <- source[["species"]]
-  if (is.null(block) || !identical(block$scheme, "uniprot_organism")) {
+  if (!identical(source[["species"]]$scheme, "uniprot_organism")) {
     return(TRUE)
   }
-  taxon <- .species_taxon(block, species)
+  taxon <- entry$taxon
   if (is.null(taxon) || is.null(body$organism$taxonId)) {
     return(TRUE)
   }
@@ -558,6 +610,24 @@
   doc
 }
 
+# The Mutalyzer error code for a reference sequence it could not retrieve.
+.mutalyzer_retrieval <- "ERETR"
+
+# The code of each error in a Mutalyzer 422 body (custom.errors), as a
+# character vector.
+.mutalyzer_error_codes <- function(body) {
+  custom <- if (.is_json_object(body)) body[["custom"]] else NULL
+  errors <- if (.is_json_object(custom)) custom[["errors"]] else NULL
+  if (!is.list(errors)) {
+    return(character(0))
+  }
+  codes <- lapply(errors, function(e) {
+    code <- if (.is_json_object(e)) e[["code"]] else NULL
+    if (is.character(code) && length(code) == 1L) code else NULL
+  })
+  as.character(unlist(codes))
+}
+
 # Whether a genenames fetch resolved to an approved symbol.
 .genenames_approved <- function(body) {
   !is.null(.genenames_doc(body))
@@ -578,6 +648,8 @@
 # Resolver definitions. Each maps a source and id to a URL, decides existence
 # from a status and body, and names the minimal body to persist. A resolver is
 # selected by source$remote$resolver and names its cache and fixture subtree.
+# An optional successor_kind(id, successor) names the suggestion kind of a
+# successor; without it the kind is "replaced".
 .remote_resolvers <- list(
   ols = list(
     name = "ols",
@@ -714,13 +786,24 @@
       )
     },
     # Mutalyzer normalizes a valid variant (200) and rejects one that is not
-    # consistent with its reference (422): a wrong reference base, a coordinate
-    # out of range, or a reference that does not exist.
+    # consistent with its reference (422): a wrong reference base or residue, or
+    # a coordinate out of range. A 422 whose errors include ERETR means the
+    # reference could not be retrieved, which says nothing about the variant,
+    # so it raises and the variant is indeterminate.
     exists = function(status, body) {
       if (status == 200) {
         return(TRUE)
       }
       if (status == 422) {
+        if (.mutalyzer_retrieval %in% .mutalyzer_error_codes(body)) {
+          cli::cli_abort(
+            c(
+              "Mutalyzer could not retrieve the reference sequence (ERETR).",
+              i = "Existence could not be determined."
+            ),
+            class = "biobouncer_error_remote"
+          )
+        }
         return(FALSE)
       }
       .remote_abort_status(status)
@@ -1065,7 +1148,12 @@
       }
     },
     species_ok = .species_agnostic,
-    retired = .genenames_retired
+    retired = .genenames_retired,
+    # genenames answers a symbol in another case with the approved spelling, so
+    # a successor that differs only by case is a format fix.
+    successor_kind = function(id, successor) {
+      if (tolower(successor) == tolower(id)) "format" else "replaced"
+    }
   ),
   opentargets = list(
     name = "opentargets",
@@ -1280,7 +1368,8 @@
 
 # Fetch the cache-missing ids concurrently with curl::multi_run and write each
 # one's cache file, so the sequential per-id resolver then reads them without
-# touching the network again. Live path only. A failed or undecidable fetch is
+# touching the network again. Live path only. Requests to an NCBI host start no
+# closer together than .rate_limit() allows. A failed or undecidable fetch is
 # left uncached, and the sequential path refetches it and applies on_error, so
 # this only reorders I/O and never changes a verdict. Mirrors the ThreadPool
 # concurrency in the Python package.
@@ -1303,10 +1392,21 @@
   }
   fetched <- new.env(parent = emptyenv())
   pool <- curl::new_pool(total_con = workers, host_con = workers)
+  # While a rate-limited host waits for its next slot, the transfers already
+  # added keep running, so the spacing does not stall the batch.
+  drive <- function(seconds) {
+    started <- .monotonic()
+    curl::multi_run(timeout = seconds, pool = pool)
+    left <- seconds - (.monotonic() - started)
+    if (left > 0) {
+      Sys.sleep(left)
+    }
+  }
   for (id in need) {
     local({
       this_id <- id
       url <- resolver$url(source, this_id)
+      .rate_limit(url, sleep = drive)
       handle <- curl::new_handle(useragent = .remote_user_agent(), timeout = 30)
       curl::handle_setheaders(handle, "Accept" = "application/json")
       curl::multi_add(
@@ -1402,11 +1502,45 @@
   results
 }
 
+# How to answer each distinct input, as list(plan, lookup, form). plan is "id"
+# for a well-formed input with no surrounding whitespace, "repair" for an input
+# whose format repair is looked up, and "none" for an input with no repair.
+# form is the normalized form (for "id") or the repair candidate (for "repair",
+# the trimmed value's normalized form or its case, padding, or CURIE fix);
+# lookup is its base id, which the resolver checks. Mirrors _plan() in the
+# Python package.
+.remote_plan <- function(source, uniq) {
+  trimmed <- .trim_id(uniq)
+  form <- .canonical_form(source, trimmed)
+  is_id <- trimmed == uniq & !is.na(form)
+  fix <- is.na(form)
+  form[fix] <- .suggest_many(source, trimmed[fix])
+  plan <- ifelse(is_id, "id", ifelse(is.na(form), "none", "repair"))
+  list(plan = plan, lookup = .base_id(source, form), form = form)
+}
+
+# The suggestion kind of a resolver's successor for a looked-up id.
+.successor_kind <- function(resolver, id, successor) {
+  if (is.function(resolver$successor_kind)) {
+    resolver$successor_kind(id, successor)
+  } else {
+    "replaced"
+  }
+}
+
 # Live existence verdicts. Mirrors .cache_verdicts, batching lookups into one
-# resolver pass over the unique ids that need checking. When a species is given,
-# a map value is TRUE only when the id exists and matches that species. The
-# version element carries each id's fetch timestamp, NA where nothing was
-# fetched. refresh skips any cached response and refetches.
+# resolver pass over the distinct base ids that need checking. A well-formed
+# input is looked up by its base id: one that exists is valid with its
+# normalized form, and one that exists but is retired is invalid with its
+# successor as the suggestion. An input with surrounding whitespace, or one that
+# fails the pattern, is invalid; its format repair is looked up, and when the
+# repair exists it is the suggestion (kind "format"), or when it is retired its
+# successor is. A repair whose lookup fails leaves the input invalid with no
+# suggestion. When a species is given, an id that exists but belongs to a
+# different species is not valid. The version element carries each id's fetch
+# timestamp, NA where nothing was fetched. refresh skips any cached response and
+# refetches. Under on_error = "indeterminate" a well-formed id whose lookup
+# could not complete is NA with the failure in error.
 .remote_verdicts <- function(
   source,
   x,
@@ -1416,66 +1550,59 @@
   on_error = "raise"
 ) {
   resolver <- .get_resolver(source)
-  n <- length(x)
-  valid <- rep(NA, n)
-  normalized <- rep(NA_character_, n)
-  suggestion <- rep(NA_character_, n)
-  version <- rep(NA_character_, n)
-  error <- rep(NA_character_, n)
-  wellformed <- rep(NA, n)
-  wellformed[!is_na] <- .matches(source$pattern, x[!is_na])
-
-  probe <- ifelse(wellformed %in% FALSE, x, NA_character_)
-  candidate <- .suggest_many(source, probe)
-
-  need <- unique(c(
-    x[which(!is_na & wellformed)],
-    candidate[!is.na(candidate)]
-  ))
+  uniq <- unique(x[!is_na])
+  p <- .remote_plan(source, uniq)
+  need <- sort(unique(p$lookup[!is.na(p$lookup)]), method = "radix")
   results <- if (length(need)) {
     .resolve_ids(resolver, source, need, species, refresh, on_error)
   } else {
     list()
   }
 
-  for (i in seq_len(n)) {
-    if (is_na[i]) {
+  m <- length(uniq)
+  v <- list(
+    valid = rep(FALSE, m),
+    normalized = rep(NA_character_, m),
+    suggestion = rep(NA_character_, m),
+    kind = rep(NA_character_, m),
+    version = rep(NA_character_, m),
+    error = rep(NA_character_, m)
+  )
+  for (j in seq_len(m)) {
+    if (p$plan[j] == "none") {
       next
     }
-    if (isTRUE(wellformed[i])) {
-      res <- results[[x[i]]]
-      version[i] <- res$fetched_at
+    res <- results[[p$lookup[j]]]
+    v$version[j] <- res$fetched_at
+    successor <- res$suggestion
+    if (p$plan[j] == "id") {
       if (!is.na(res$error)) {
         # The id's own lookup could not be determined; leave it indeterminate.
-        valid[i] <- NA
-        error[i] <- res$error
+        v$valid[j] <- NA
+        v$error[j] <- res$error
       } else if (isTRUE(res$valid)) {
-        valid[i] <- TRUE
-        normalized[i] <- x[i]
-      } else {
-        valid[i] <- FALSE
-        if (!is.null(res$suggestion)) {
-          suggestion[i] <- res$suggestion
-        }
+        v$valid[j] <- TRUE
+        v$normalized[j] <- p$form[j]
+      } else if (!is.null(successor)) {
+        v$suggestion[j] <- successor
+        v$kind[j] <- .successor_kind(resolver, p$lookup[j], successor)
       }
-    } else {
-      # A malformed input is invalid regardless; only offer a suggestion when the
-      # correction candidate was confirmed to exist.
-      valid[i] <- FALSE
-      cand <- candidate[i]
-      if (!is.na(cand)) {
-        version[i] <- results[[cand]]$fetched_at
-        if (isTRUE(results[[cand]]$valid)) {
-          suggestion[i] <- cand
-        }
-      }
+    } else if (is.na(res$error) && isTRUE(res$valid)) {
+      # A malformed input is invalid regardless. Its repair is suggested when it
+      # exists, or its successor when the repair is retired.
+      v$suggestion[j] <- p$form[j]
+      v$kind[j] <- "format"
+    } else if (is.na(res$error) && !is.null(successor)) {
+      v$suggestion[j] <- successor
+      v$kind[j] <- .successor_kind(resolver, p$lookup[j], successor)
     }
   }
-  list(
-    valid = valid,
-    normalized = normalized,
-    suggestion = suggestion,
-    version = version,
-    error = error
-  )
+  out <- .fan_out(x, is_na, uniq, v)
+  pos <- which(!is_na)
+  slot <- match(x[pos], uniq)
+  out$version <- rep(NA_character_, length(x))
+  out$version[pos] <- v$version[slot]
+  out$error <- rep(NA_character_, length(x))
+  out$error[pos] <- v$error[slot]
+  out
 }

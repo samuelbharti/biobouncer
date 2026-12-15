@@ -53,3 +53,20 @@ def test_pandas_mask_keeps_the_index():
     assert df[~mask].index.tolist() == ["S2"]
     ordered = df.sort_values("term", ascending=False)
     assert ordered[~valid_id_mask(ordered["term"], "mondo")].index.tolist() == ["S2"]
+
+
+def test_indeterminate_value_is_false(tmp_path, monkeypatch):
+    import biobouncer._remote as remote
+
+    monkeypatch.setenv("BIOBOUNCER_CACHE_DIR", str(tmp_path))
+
+    def _mixed(url, timeout=30):
+        if "obo_id=MONDO:0005148" in url:
+            return 200, {"page": {"totalElements": 1}}
+        raise remote.RemoteError("connection refused")
+
+    monkeypatch.setattr(remote, "_http_get", _mixed)
+    s = pd.Series(["MONDO:0005148", "MONDO:0000001", None], name="term")
+    mask = valid_id_mask(s, "mondo", how="remote", on_error="indeterminate")
+    # The unchecked id is never passed silently; the missing cell still passes.
+    assert list(mask) == [True, False, True]

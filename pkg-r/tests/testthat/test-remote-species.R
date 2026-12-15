@@ -149,21 +149,23 @@ test_that("a uniprot accession is gated by the entry's organism taxon", {
   )
 })
 
-test_that("a species outside the source map is not checked", {
+test_that("a species outside the source map is an error before any lookup", {
   withr::local_envvar(BIOBOUNCER_CACHE_DIR = withr::local_tempdir())
   withr::local_options(
-    biobouncer.remote_transport = .stub_uniprot_species(list(
-      P01308 = .human_body
-    ))
+    biobouncer.remote_transport = function(url, timeout) {
+      stop("an unknown species is refused before any request")
+    }
   )
 
-  res <- check_id(
-    "P01308",
-    source_db = "uniprot",
-    how = "remote",
-    species = "drosophila_melanogaster"
+  expect_error(
+    check_id(
+      "P01308",
+      source_db = "uniprot",
+      how = "remote",
+      species = "drosophila_melanogaster"
+    ),
+    class = "biobouncer_error_unknown_species"
   )
-  expect_true(res$valid)
 })
 
 test_that("a uniprot species verdict round-trips through the cache", {

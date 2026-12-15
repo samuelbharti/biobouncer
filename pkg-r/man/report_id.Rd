@@ -28,20 +28,30 @@ for the \code{print()} method.}
 
 \item{how}{Checking mode: \code{"pattern"} (offline, shape only), \code{"cache"}
 (offline existence against a snapshot), \code{"remote"} (live existence against
-the source API), or \code{"existence"} (cache when a snapshot is available for
-\code{version}, otherwise remote, or pattern for a source with no resolver).}
+the source API), or \code{"existence"} (a snapshot when one is installed,
+otherwise remote, or pattern for a source with no resolver). The \code{how}
+column names the mode that answered: \code{"pattern"}, \code{"cache"}, or
+\code{"remote"}, never \code{"existence"}.}
 
-\item{species}{Optional species context, echoed in the result. A name such as
-\code{"homo_sapiens"} or an NCBI taxon id such as \code{9606}. When given, an id of a
-different species is invalid: Ensembl is checked from its id prefix (in
-\code{pattern} and \code{remote} modes), and UniProt from the entry's organism in
-\code{remote} mode. A species outside the source map is not checked.}
+\item{species}{Optional species for a species-aware source (\code{ensembl},
+\code{uniprot}): a name such as \code{"mus_musculus"}, a common name such as
+\code{"mouse"} (either in any case), or an NCBI taxon id as a number or a string
+of digits (\code{10090} or \code{"10090"}). Any other value is an error of class
+\code{biobouncer_error_unknown_species} that lists the accepted species. An id
+of a different species is invalid: Ensembl is checked from its id prefix
+(in \code{pattern} and \code{remote} modes), and UniProt from the entry's organism in
+\code{remote} mode. The \code{species} column holds the canonical name. A source that
+does not check species ignores the argument: the \code{species} column is \code{NA}
+and the call gives one warning of class
+\code{biobouncer_warning_species_ignored}.}
 
-\item{version}{Snapshot version for \code{cache} and \code{existence} modes. When it is
-omitted in \code{cache} mode, the source's pinned default version is used if that
-snapshot is installed, else the newest installed version other than
-\code{"sample"}, else \code{"sample"}. In \code{existence} mode a snapshot answers only when
-\code{version} names an installed one. Ignored in \code{pattern} and \code{remote} modes.}
+\item{version}{Snapshot version for \code{cache} and \code{existence} modes. With no
+version, both use the source's pinned version, else the newest installed
+snapshot that is not the bundled \code{"sample"}; pass \code{version = "sample"} to
+use the sample. In \code{cache} mode with no such snapshot, the call raises an
+error of class \code{biobouncer_error_missing_snapshot}; \code{existence} mode checks
+remotely instead. A named version that is not installed raises that error
+in both modes. Ignored in \code{pattern} and \code{remote} modes.}
 
 \item{refresh}{In remote checks, skip any cached response and refetch. Ignored
 by the offline modes.}
@@ -64,7 +74,11 @@ counts.
 \description{
 \code{report_id()} runs \code{\link[=check_id]{check_id()}} over a column and returns its result table
 with the extra class \code{biobouncer_report}, so it prints with a one-line summary of
-how many values are valid, repairable, invalid, or missing. Use \code{\link[=repair_id]{repair_id()}}
+how many values are valid, repairable, invalid, or missing. A value is
+repairable when \code{\link[=repair_id]{repair_id()}} fixes it by default: an invalid value whose
+suggestion is not an edit-distance guess (\code{suggestion_kind} other than
+\code{"nearest"}). The summary names the mode that answered, so a report run in
+\code{existence} mode says \code{cache}, \code{remote}, or \code{pattern}. Use \code{\link[=repair_id]{repair_id()}}
 inside \code{dplyr::mutate()} to substitute the fixable values. For enforcing
 validity inside a framework, reach for the adapters such as \code{\link[=id_predicate]{id_predicate()}}.
 }

@@ -48,9 +48,72 @@ JavaScript packages share one version, so one changelog covers all three.
   available for it and lists the modes it supports.
 - A `BIOBOUNCER_REMOTE_TTL` that is not a number of seconds gives a warning and
   is treated as no expiry.
+- Every suggestion carries a `suggestion_kind`: `format` (the same id in its
+  canonical form), `replaced` (the successor of a retired, merged, obsolete, or
+  secondary id, or of a previous HGNC symbol), `alias` (the approved symbol for
+  an HGNC alias), or `nearest` (an edit-distance guess). The result schema is
+  version 3, with `suggestion_kind` after `suggestion`. A suggestion that takes
+  more than one step has the kind of its last step that is not `format`.
+- `repair()` applies `format`, `replaced`, and `alias` suggestions and leaves a
+  `nearest` guess alone, since the nearest gene symbol to a typo can be a
+  different gene. `fuzzy = TRUE` (Python `fuzzy=True`) applies it as well. The
+  `repairable` count leaves out `nearest` suggestions, and `synthesize()` sorts
+  a value whose only suggestion is `nearest` as invalid.
+- Cache mode with no `version` reads the source's pinned snapshot, else the
+  newest downloaded one. It no longer falls back to the bundled `sample`: with
+  nothing else installed it raises the missing-snapshot error, "No snapshot of
+  'mondo' is installed. Run pull('mondo') to download one, or pass
+  version='sample' to use the small bundled sample."
+- Existence mode picks its snapshot the same way. A named `version` that is not
+  installed raises the missing-snapshot error and never goes remote. The
+  result's `how` names the mode that answered (`cache`, `remote`, or `pattern`).
+- `species` accepts the species name, its common name (`human`, `mouse`), or an
+  NCBI taxon id as a number or a string of digits, in any case, and the result
+  holds the canonical name. Any other value raises an unknown-species error that
+  lists what the source accepts. A species given for a source that does not
+  check species is dropped from the result with one warning per call.
+- An input with leading or trailing whitespace, including a no-break space or a
+  byte order mark, is invalid with the trimmed value (or its repair) as a
+  `format` suggestion.
+- A versioned Ensembl id (`ENSG00000139618.15`) and a UniProt isoform
+  (`P04637-2`) are valid. Cache and remote modes look up the base id, and the
+  species check reads it.
+- An HGVS protein change in one-letter codes (`NP_000537.3:p.R175H`) is valid,
+  and `normalized` gives the three-letter form (`NP_000537.3:p.Arg175His`).
+  Remote mode sends the three-letter form to Mutalyzer.
+- HGNC alias symbols get the kind `alias`. The retired map beside a snapshot
+  takes an optional third field, `alias`, and `pull()` writes it for HGNC.
+- In remote mode, a malformed input whose repaired form is retired suggests the
+  successor, so `GO_0006917` suggests `GO:0006915`.
+- Adapter error messages name the suggestion: "'MLL' is not a valid hgnc id;
+  did you mean KMT2A?"
+- `is_valid_id()` and every adapter take `on_error` and `refresh`. Under
+  `on_error = "indeterminate"`, an id whose remote check could not complete is
+  `None` in `is_valid_id()` (`NA` in R, `null` in JavaScript) and fails an
+  adapter check.
+- With `NCBI_API_KEY` set, only E-utilities requests carry the key and go at
+  ten a second. Requests to other NCBI services, such as the dbSNP API, stay at
+  three a second.
+- Python CLI: the text output shows the kind after the suggestion, the TSV
+  output has a `suggestion_kind` column, `--species` takes a common name, and
+  the species warning prints as one line.
+- JavaScript: the species warning is a `SpeciesIgnoredWarning` process warning
+  in Node and a `console.warn` in the browser.
+- JavaScript: `idSchema()` checks the source, `how`, `onError`, and `species`
+  when the schema is built, so a typo throws at once. In `pattern` and `cache`
+  mode its `validate` returns the result directly; in `remote` and `existence`
+  mode it returns a Promise.
+- JavaScript: the default cache folder on Windows is
+  `%LOCALAPPDATA%\biobouncer\biobouncer\Cache`, the folder the Python package
+  uses, so a snapshot that either package pulled is read by both. Snapshots in
+  the old `%LOCALAPPDATA%\biobouncer\Cache` folder are not read.
 
 ### Fixed
 
+- A Mutalyzer answer that it could not retrieve the reference sequence (error
+  code `ERETR`) raises the remote error, or leaves the id indeterminate under
+  `on_error = "indeterminate"`, and is never cached. It used to count as an
+  invalid variant.
 - Python: `Report.repair()` and `valid_id_mask()` keep a pandas index, so the
   result lines up when it is assigned back to a data frame.
 - Python: a transport failure such as a truncated response becomes a
@@ -64,7 +127,7 @@ JavaScript packages share one version, so one changelog covers all three.
   `biobouncer_error_write`.
 - JavaScript: the remote cache keeps only the fields a verdict reads (one UniProt
   entry went from 849 KB to about 220 bytes). NCBI requests are spaced to three
-  a second, or ten with `NCBI_API_KEY`, and E-utilities requests carry the key.
+  a second, and E-utilities requests carry `NCBI_API_KEY`.
   A custom transport that throws is retried and then reported as a
   `RemoteError`. `snapshots()` skips stray files in the cache folder. Fuzzy
   matching counts code points, as Python does.
@@ -78,6 +141,25 @@ JavaScript packages share one version, so one changelog covers all three.
 - JavaScript: `resultDict()` and `payload()` write the shared snake_case schema,
   so JSON from JavaScript matches R and Python.
 - Python: `InvalidVersionError` is exported from the package.
+- CURIE sources suggest their canonical id for the underscore form
+  (`MONDO_0005148`), for an IRI under a base listed in the new `curie.iri_bases`
+  (OBO PURLs, identifiers.org, EFO and ORDO bases, in http or https), and for a
+  prefix listed in the new `curie.alt_prefixes`. Orphanet becomes a CURIE
+  source, so `Orphanet:558`, `Orphanet_558`, and
+  `http://www.orpha.net/ORDO/Orphanet_558` suggest `ORPHA:558`.
+- New spec keys, checked by `tools/check_sources.py` and described in
+  `CONTRIBUTING.md`: `curie.iri_bases`, `curie.alt_prefixes`, a `common` name in
+  each species map entry, `base_id.strip`, and the HGVS `protein_one_letter`
+  table.
+- Python: `UnknownSpeciesError` and `SpeciesIgnoredWarning` are exported from
+  the package.
+- JavaScript: `pull()` downloads a full snapshot for cache mode and writes the
+  same files as Python's `pull()`. In the browser build it throws
+  `MissingDependencyError`.
+- JavaScript: `BIOBOUNCER_REMOTE_WORKERS` sets how many remote lookups run at
+  once, as in Python. The default is `1`, and results keep the input order.
+- JavaScript: `UnknownSpeciesError` and `pull` are exported, with the
+  `SuggestionKind`, `RepairOptions`, and `PullOptions` types.
 - Documentation: Python use cases for cleaning a sample sheet, gating a pipeline
   step, and validating API input, and JavaScript guides for checking a CSV file
   in Node and validating form and request input.

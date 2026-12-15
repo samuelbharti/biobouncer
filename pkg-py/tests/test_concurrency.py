@@ -1,5 +1,7 @@
 """Bounded concurrency and per-host politeness for remote checks."""
 
+import pytest
+
 import biobouncer
 import biobouncer._remote as remote
 
@@ -61,12 +63,36 @@ def test_ncbi_is_rate_limited_other_hosts_are_not():
     assert remote._min_interval_for("www.ebi.ac.uk") == 0.0
 
 
-def test_ncbi_key_raises_the_rate(monkeypatch):
-    monkeypatch.delenv("NCBI_API_KEY", raising=False)
+def test_ncbi_key_raises_the_rate_for_eutils_only():
+    # E-utilities allows ten requests a second for a request that carries the
+    # key; three a second otherwise.
     anonymous = remote._min_interval_for("eutils.ncbi.nlm.nih.gov")
+    keyed = remote._min_interval_for("eutils.ncbi.nlm.nih.gov", keyed=True)
+    assert anonymous == pytest.approx(1 / 3)
+    assert keyed == pytest.approx(0.1)
+    # The dbSNP Variation API does not read the key, so it stays at three.
+    assert remote._min_interval_for("api.ncbi.nlm.nih.gov", keyed=True) == (
+        pytest.approx(1 / 3)
+    )
+
+
+def test_rate_limit_reads_the_key_from_the_url(monkeypatch):
+    seen = []
+    monkeypatch.setattr(
+        remote, "_min_interval_for", lambda host, keyed=False: seen.append(keyed) or 0
+    )
+    remote._rate_limit("https://eutils.ncbi.nlm.nih.gov/x?db=a&api_key=k")
+    remote._rate_limit("https://eutils.ncbi.nlm.nih.gov/x?db=a")
+    remote._rate_limit("https://api.ncbi.nlm.nih.gov/variation/v0/refsnp/1")
+    assert seen == [True, False, False]
+
+
+def test_dbsnp_url_never_carries_the_key(monkeypatch):
     monkeypatch.setenv("NCBI_API_KEY", "secret")
-    with_key = remote._min_interval_for("eutils.ncbi.nlm.nih.gov")
-    assert with_key < anonymous  # a key permits more requests per second
+    from biobouncer._registry import get_source
+
+    url = remote._dbsnp_url(get_source("dbsnp"), "rs7412")
+    assert "api_key" not in url
 
 
 def test_progress_is_a_noop_when_not_enabled():

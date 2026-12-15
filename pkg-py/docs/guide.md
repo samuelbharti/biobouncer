@@ -1,8 +1,9 @@
 # Guide
 
-This guide covers the checking modes, species and version awareness, HGVS
-syntax, and the validation framework adapters. Every example runs offline except
-the remote ones, which are shown without running.
+This guide covers the checking modes, suggestions and their kinds, the input
+forms biobouncer repairs, species and version awareness, HGVS syntax, and the
+validation framework adapters. Every example runs offline except the remote
+ones, which are shown without running.
 
 ## The checking modes
 
@@ -29,8 +30,8 @@ bg.is_valid_id("MONDO:0005148", source_db="mondo", how="pattern")
 ### cache
 
 `cache` mode checks existence against a pinned, offline snapshot. A small
-`sample` snapshot ships with the package, so the example below needs no
-download. A real analysis pins a dated snapshot instead.
+`sample` snapshot ships with the package for each snapshot source, so the
+example below needs no download. A real analysis pins a dated snapshot instead.
 
 ```python
 for r in bg.check_id(
@@ -47,6 +48,15 @@ for r in bg.check_id(
 `MONDO:9999999` is well-formed, so it passes `pattern`, but it is not in the
 snapshot, so it fails `cache`. Snapshots are managed with `pull`, `snapshots`,
 and `cache_dir`.
+
+With no `version`, `cache` mode reads the source's pinned snapshot (HGNC ships
+one, `2026-07-07`) or else the newest snapshot `pull` downloaded. It never falls
+back to the sample, since a check against a few ids would fail almost every real
+input. With nothing installed it raises `MissingSnapshotError`:
+
+```text
+MissingSnapshotError: No snapshot of 'mondo' is installed. Run pull('mondo') to download one, or pass version='sample' to use the small bundled sample.
+```
 
 ### remote
 
@@ -65,8 +75,12 @@ records the snapshot version or the time of the lookup.
 
 Some inputs still resolve at the source but are not the current id, and
 `remote` mode marks them invalid. An approved HGNC symbol written in the wrong
-case, a UniProt secondary accession, and a merged dbSNP rsID get the current id
-as the suggestion. A withdrawn rsID has no successor, so it gets no suggestion.
+case gets the approved symbol as a `format` suggestion. A UniProt secondary
+accession, a merged dbSNP rsID, and an obsolete ontology term get the current id
+as a `replaced` suggestion. A withdrawn rsID has no successor, so it gets no
+suggestion. A malformed input whose repaired form turns out to be retired gets
+the successor too: `GO_0006917` suggests `GO:0006915`, the term that replaced
+the obsolete `GO:0006917`.
 
 Pass `on_error="indeterminate"` to keep going when one id is unreachable: that id
 comes back `valid=None` with the reason in its `error` field, and the rest of the
@@ -80,7 +94,82 @@ Checking a large column live is faster with several requests in flight. Set
 `BIOBOUNCER_REMOTE_WORKERS` to the number of concurrent lookups (the default is `1`,
 sequential). Concurrency never changes a verdict, only the order the network is
 touched, and per-host politeness still applies: requests to NCBI hosts are held
-to three a second, or ten when `NCBI_API_KEY` is set.
+to three a second. With `NCBI_API_KEY` set, E-utilities requests carry the key
+and go at ten a second. Requests to other NCBI services, such as the dbSNP API,
+do not carry the key and stay at three.
+
+### existence
+
+`existence` picks the strongest check available for the source. A named
+`version` reads that snapshot and raises `MissingSnapshotError` when it is not
+installed. With no `version`, it reads the source's default snapshot (the same
+one `cache` mode reads), else asks the source API when the source has a
+resolver, else checks the pattern. Each result's `how` names the mode that
+answered:
+
+```python
+bg.check_id("TP53", source_db="hgnc", how="existence")[0].how
+# 'cache'  (HGNC ships a pinned snapshot)
+bg.check_id("COSM476", source_db="cosmic", how="existence")[0].how
+# 'pattern'  (COSMIC has no snapshot and no resolver)
+```
+
+## Suggestions and their kinds
+
+An invalid input that biobouncer can map to a valid id gets a `suggestion`, and
+`suggestion_kind` says what the suggestion is:
+
+| Kind       | Meaning                                                        |
+| ---------- | -------------------------------------------------------------- |
+| `format`   | The same id in its canonical form.                             |
+| `replaced` | The successor of a retired, merged, or obsolete id.            |
+| `alias`    | The approved HGNC symbol that an alias symbol points to.       |
+| `nearest`  | The closest known id by edit distance. It is a guess.          |
+
+```python
+for r in bg.check_id(["ERBB1", "MLL", "tp53", "TP52"], source_db="hgnc", how="cache"):
+    print(r.input, r.suggestion, r.suggestion_kind)
+# ERBB1 EGFR alias
+# MLL KMT2A replaced
+# tp53 TP53 format
+# TP52 TP53 nearest
+```
+
+`TP52` is not a gene, and `TP53` is only the closest approved symbol. The nearest
+symbol to a typo can be a different gene, so `Report.repair()` applies `format`,
+`replaced`, and `alias` suggestions and leaves a `nearest` one for a person to
+check (pass `fuzzy=True` to apply it as well). When a suggestion takes two steps,
+such as a case fix and then a retired-id lookup, its kind is the kind of the
+step that is not `format`.
+
+## Input forms
+
+Each of these inputs fails the check as written and gets the canonical id as a
+`format` suggestion:
+
+- Leading or trailing whitespace, including a no-break space (U+00A0) and a
+  byte order mark (U+FEFF). A value that is only whitespace is invalid with no
+  suggestion, the same as an empty string.
+- A CURIE in the wrong case or without padding (`mondo:5148`).
+- The underscore form of a CURIE (`MONDO_0005148`).
+- An OBO PURL or identifiers.org IRI, in http or https
+  (`https://purl.obolibrary.org/obo/MONDO_0005148`).
+- An alternative prefix (`Orphanet:558` for `ORPHA:558`).
+
+```python
+for r in bg.check_id(
+    [" MONDO:0005148\u00a0", "MONDO_0005148", "https://purl.obolibrary.org/obo/MONDO_0005148"],
+    source_db="mondo",
+):
+    print(repr(r.input), r.suggestion, r.suggestion_kind)
+# ' MONDO:0005148\xa0' MONDO:0005148 format
+# 'MONDO_0005148' MONDO:0005148 format
+# 'https://purl.obolibrary.org/obo/MONDO_0005148' MONDO:0005148 format
+```
+
+A versioned Ensembl id (`ENSG00000139618.15`) and a UniProt isoform
+(`P04637-2`) are valid as written. Cache and remote modes look up the base id
+(`ENSG00000139618`, `P04637`), and the species check reads it too.
 
 ## Species and version awareness
 
@@ -95,8 +184,18 @@ bg.is_valid_id("ENSMUSG00000059552", source_db="ensembl", species="homo_sapiens"
 # False
 ```
 
-`species` accepts a name such as `"homo_sapiens"` or an NCBI taxon id such as
-`9606`. A source that is not species-aware ignores the argument.
+`species` accepts the species name (`"homo_sapiens"`), its common name
+(`"human"`), or an NCBI taxon id (`9606` or `"9606"`), in any case. The result's
+`species` is the canonical name. A value the source does not list raises
+`UnknownSpeciesError`, which names what the source accepts:
+
+```text
+UnknownSpeciesError: Unknown species 'platypus' for 'ensembl'. Use one of: homo_sapiens (human, taxon 9606), mus_musculus (mouse, taxon 10090), rattus_norvegicus (rat, taxon 10116), danio_rerio (zebrafish, taxon 7955), gallus_gallus (chicken, taxon 9031), bos_taurus (cow, taxon 9913), sus_scrofa (pig, taxon 9823), canis_lupus_familiaris (dog, taxon 9615).
+```
+
+A source that is not species-aware does not check species. It ignores the
+argument, sets the result's `species` to `None`, and warns
+`SpeciesIgnoredWarning` once per call.
 
 ## HGVS variant syntax
 
@@ -117,8 +216,23 @@ bg.is_valid_id(
 ```
 
 The last one is invalid: an insertion sits between two flanking positions,
-so it needs a range such as `c.76_77insG`. `remote` mode looks a variant up
-against the Mutalyzer normalizer, which goes beyond the offline syntax check.
+so it needs a range such as `c.76_77insG`.
+
+A protein change written with one-letter amino acid codes is valid, and
+`normalized` gives the three-letter form. `*` becomes `Ter`.
+
+```python
+for r in bg.check_id(["NP_000537.3:p.R175H", "NP_003997.1:p.(W26*)"], source_db="hgvs"):
+    print(r.input, r.normalized)
+# NP_000537.3:p.R175H NP_000537.3:p.Arg175His
+# NP_003997.1:p.(W26*) NP_003997.1:p.(Trp26Ter)
+```
+
+`remote` mode looks a variant up against the Mutalyzer normalizer, which goes
+beyond the offline syntax check. A one-letter protein change is looked up in its
+three-letter form. When Mutalyzer cannot retrieve the reference sequence (error
+code `ERETR`), there is no answer: the check raises `RemoteError`, or leaves the
+id indeterminate under `on_error="indeterminate"`.
 
 ## Framework adapters
 
@@ -147,6 +261,12 @@ df = pd.DataFrame(
 schema.validate(df)
 ```
 
+A failing column raises `SchemaError`, whose message names each failing value
+and its suggestion: `'mondo:5148' is not a valid mondo id; did you mean
+MONDO:0005148?`. The check takes the arguments of `check_id`, including
+`on_error` and `refresh`. Under `on_error="indeterminate"`, a value whose remote
+check could not complete fails the check.
+
 ### pydantic
 
 `biobouncer.types.Id` returns a validating string type. Use it as a field
@@ -166,7 +286,11 @@ class Association(BaseModel):
 Association(disease="MONDO:0005148")
 ```
 
-A value that is not valid for the source raises a pydantic `ValidationError`.
+A value that is not valid for the source raises a pydantic `ValidationError`
+whose message names the suggestion: `'mondo:5148' is not a valid mondo id; did
+you mean MONDO:0005148?`. `Id` takes `on_error` and `refresh` as well. Under
+`on_error="indeterminate"`, a value whose remote check could not complete fails
+with `'X' could not be checked against mondo: <reason>`.
 
 ## Generating test data
 
@@ -178,7 +302,7 @@ import biobouncer as bg
 
 rows = bg.synthesize("mondo")
 # each row has input, category (valid/repairable/invalid/missing), and the
-# pattern-mode valid/normalized/suggestion for that input
+# pattern-mode valid/normalized/suggestion/suggestion_kind for that input
 column = [row["input"] for row in rows]
 bg.report(column, "mondo").summary
 ```
@@ -187,5 +311,6 @@ The column is deterministic and offline, and the R `synthesize_ids()` and the
 JavaScript `synthesize()` produce the same one. `ec`, `hgvs`, and `hgnc` have no
 repairable form, so they omit that category. Pass `how="cache"` for a
 snapshot-mode column, where a repairable value can be a retired id that maps to
-its successor. Any other mode raises a `ValueError`, so `synthesize` never
-reaches the network.
+its successor. A value whose only suggestion is `nearest` is categorized as
+invalid, since `repair()` does not apply it by default. Any other mode raises a
+`ValueError`, so `synthesize` never reaches the network.

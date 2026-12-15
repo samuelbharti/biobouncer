@@ -7,9 +7,14 @@ import { UnknownSourceError } from "./errors";
 import sourcesRaw from "./generated/sources.json";
 import type { Mode } from "./schema";
 
-/** One entry in a species map (Ensembl prefix scheme or UniProt organism scheme). */
+/**
+ * One entry in a species map (Ensembl prefix scheme or UniProt organism scheme):
+ * the canonical name, a common name, the NCBI taxon id, and for Ensembl the
+ * species code in the id.
+ */
 export interface SpeciesEntry {
   name?: string;
+  common?: string;
   taxon?: number;
   prefix?: string;
 }
@@ -23,7 +28,12 @@ export interface SourceSpec {
   example?: string | null;
   species_aware?: boolean;
   version_aware?: boolean;
-  curie?: { prefix: string; pad_to?: number } | null;
+  curie?: {
+    prefix: string;
+    pad_to?: number;
+    iri_bases?: string[];
+    alt_prefixes?: string[];
+  } | null;
   normalize?: { case: "upper" | "lower"; keep_prefix?: string } | null;
   cache?: Record<string, unknown> | null;
   remote?: Record<string, unknown> | null;
@@ -32,6 +42,12 @@ export interface SourceSpec {
   suggest?: {
     case_insensitive?: boolean;
     fuzzy?: { max_distance: number };
+  } | null;
+  base_id?: { strip: string } | null;
+  protein_one_letter?: {
+    pattern: string;
+    codes: Record<string, string>;
+    examples?: Record<string, string>;
   } | null;
 }
 

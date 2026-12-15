@@ -39,6 +39,13 @@ Existence is decided per resolver:
   and an `Approved` first doc. The service matches symbols without case, so when
   the doc's `symbol` differs from the requested id, the id is invalid and the
   approved `symbol` is its suggestion.
+- `mutalyzer`: present is `status` 200; absent is `status` 422 (a wrong reference
+  base or residue, a coordinate out of range). A 422 whose `body.custom.errors`
+  holds an error with `code` `ERETR` means Mutalyzer could not retrieve the
+  reference sequence. That gives no answer: it raises the remote error, or leaves
+  the id indeterminate under `on_error = "indeterminate"`, and it is never
+  cached. A one-letter protein description is looked up in its three-letter
+  form, so its fixture is named and addressed by that form.
 - `dbsnp`: a `status` 200 body carries one of `primary_snapshot_data` (current),
   `merged_snapshot_data` (merged; `merged_into` names the current rsID, which is
   suggested), or `withdrawn_snapshot_data` (withdrawn, no successor). Absent is
@@ -55,6 +62,9 @@ outage; the corpus cases that use one are marked `offline_only`.
 
 When a `species` is requested, remote mode also checks it: Ensembl from the id
 prefix (offline), UniProt from the entry's organism taxon id.
+
+A versioned Ensembl id (`ENSG00000139618.15`) or a UniProt isoform (`P04637-2`)
+is looked up by its base id, so it reads the base id's fixture.
 
 All three packages load these through the same transport seam they use for live
 requests, so a fixture exercises the real existence logic. Live requests are

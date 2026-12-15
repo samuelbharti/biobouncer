@@ -34,7 +34,7 @@ it needs no network.
 ```{r}
 symbols <- c("TP53", "tp53", "MLL", "BRCA1", "NF1", "NRF2", "NOTAGENE")
 res <- check_id(symbols, source_db = "hgnc", how = "cache")
-res[c("input", "valid", "suggestion", "version")]
+res[c("input", "valid", "suggestion", "suggestion_kind", "version")]
 ```
 
 `tp53` has the wrong case and `MLL` is a previous symbol of `KMT2A`. Both
@@ -45,9 +45,9 @@ Read the suggestions before you apply them. A suggestion is the approved
 symbol behind a previous symbol or an alias, and that lookup ignores case, so
 lowercase `mll` resolves to `KMT2A` as `MLL` does. When the lookup finds
 nothing, the suggestion is the approved symbol with the nearest spelling,
-which can be a different gene. `NRF2` is an alias of two genes, `NFE2L2` and
-`GABPA`, so the snapshot cannot resolve it, and its suggestion here is
-`BRF2`.
+which can be a different gene, and its `suggestion_kind` is `nearest`. `NRF2`
+is an alias of two genes, `NFE2L2` and `GABPA`, so the snapshot cannot resolve
+it, and its suggestion here is `BRF2`.
 
 Reject the suggestions that are wrong, then apply the others. One pass over
 the result gives the repaired column and the rows to set aside.
@@ -74,6 +74,7 @@ clean[!keep]
 stopifnot(
   identical(human, c("TP53", "KMT2A", "BRCA1", "NF1")),
   identical(res$suggestion[res$input == "NRF2"], "BRF2"),
+  identical(res$suggestion_kind[res$input == "NRF2"], "nearest"),
   identical(check_id("mll", "hgnc", how = "cache")$suggestion, "KMT2A")
 )
 ```
@@ -169,22 +170,26 @@ res <- check_id(
   source_db = "hgnc",
   how = "cache"
 )
-res[c("input", "valid", "suggestion")]
+res[c("input", "valid", "suggestion", "suggestion_kind")]
 ```
 
 ```{r, include = FALSE}
-# The prose below names these suggestions.
-stopifnot(identical(res$suggestion, c("TP53", "KMT2A", "NF1", "FGF1")))
+# The prose below names these suggestions and their kinds.
+stopifnot(
+  identical(res$suggestion, c("TP53", "KMT2A", "NF1", "FGF1")),
+  identical(res$suggestion_kind, c("nearest", "format", "format", "nearest"))
+)
 ```
 
 For the first three symbols the suggestion is the human counterpart.
 For `Fgf15` it is the wrong gene: IMPC gives `Fgf15` as the mouse ortholog of
 human `FGF19`, and the suggestion is `FGF1`.
 
-`repair_id()` on this column would write human symbols over the mouse ones. A
-mouse symbol with the same spelling as a human symbol, such as `C3`, passes.
-In both cases the result says nothing about the mouse gene. Check a mouse gene
-by its MGI id.
+`Kmt2a` and `Nf1` differ from a human symbol only in case, so their
+suggestions are of kind `format`, and `repair_id()` on this column would write
+`KMT2A` and `NF1` over the mouse symbols. A mouse symbol with the same spelling
+as a human symbol, such as `C3`, passes. In both cases the result says nothing
+about the mouse gene. Check a mouse gene by its MGI id.
 
 ## Catch an answer from the wrong species
 
@@ -224,13 +229,11 @@ The mouse gene id for Trp53 passes the same check.
 is_valid_id("ENSMUSG00000059552", source_db = "ensembl", species = "mus_musculus")
 ```
 
-Write the species as a name in this form, or as an NCBI taxon id given as a
-number, such as `10090`. The species that the Ensembl source checks are listed
-in its
+Write the species as a name in this form, as its common name, such as
+`"mouse"`, or as an NCBI taxon id, such as `10090` or `"10090"`. The species
+that the Ensembl source checks are listed in its
 [source spec](https://github.com/samuelbharti/biobouncer/blob/main/shared/sources/ensembl.yaml).
-Any other value is not checked, and every well-formed id passes. That
-includes a name such as `"mouse"` and a taxon id passed as a string, such as
-`"10090"`.
+Any other value is an error that lists the accepted species.
 
 ## Genome assemblies
 

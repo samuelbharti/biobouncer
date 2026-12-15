@@ -26,22 +26,44 @@ symbol is `KMT2A`. `notagene` is invalid with no fix. `None` is missing, not a f
 
 ```python
 rep.to_frame()
-#       input  valid normalized suggestion error
-# 0      TP53   True       TP53        NaN  None
-# 1       MLL  False        NaN      KMT2A  None
-# 2  notagene  False        NaN        NaN  None
-# 3       NaN   None        NaN        NaN  None
+#       input  valid normalized suggestion suggestion_kind error
+# 0      TP53   True       TP53        NaN             NaN  None
+# 1       MLL  False        NaN      KMT2A        replaced  None
+# 2  notagene  False        NaN        NaN             NaN  None
+# 3       NaN   None        NaN        NaN             NaN  None
 ```
 
 ## Repair what you can
 
-`repair` substitutes only the invalid-but-suggestable values. Valid values,
-unmappable values, and missing values are left as they were, so the column keeps
-its length and order.
+`repair` substitutes the invalid values whose suggestion is certain. Valid
+values, unmappable values, and missing values are left as they were, so the
+column keeps its length and order.
 
 ```python
 rep.repair()
 # ['TP53', 'KMT2A', 'notagene', None]
+```
+
+Whether a suggestion is certain depends on its `suggestion_kind`. `repair()`
+applies `format` (the same id in its canonical form), `replaced` (the successor
+of a retired id), and `alias` (the approved symbol for an HGNC alias). It leaves
+`nearest` alone: that is the closest known id by edit distance, and for a gene
+symbol it can be a different gene. Pass `fuzzy=True` to apply it as well.
+
+```python
+rep = bg.report(["TP53", "MLL", "ERBB1", "TP52", "tp53"], "hgnc", how="cache")
+rep.to_frame()
+#    input  valid normalized suggestion suggestion_kind error
+# 0   TP53   True       TP53        NaN             NaN  None
+# 1    MLL  False        NaN      KMT2A        replaced  None
+# 2  ERBB1  False        NaN       EGFR           alias  None
+# 3   TP52  False        NaN       TP53         nearest  None
+# 4   tp53  False        NaN       TP53          format  None
+
+rep.repair()
+# ['TP53', 'KMT2A', 'EGFR', 'TP52', 'TP53']
+rep.repair(fuzzy=True)
+# ['TP53', 'KMT2A', 'EGFR', 'TP53', 'TP53']
 ```
 
 With a dataframe, repair the column in place:
@@ -56,7 +78,9 @@ df["gene"] = bg.report(df["gene"], "hgnc", how="cache").repair()
 ## Counts without a data frame
 
 `report` never requires a data-frame library for the verdicts themselves. Pass a
-list and read `.results` (a list of `Result`) or `.summary` (the counts):
+list and read `.results` (a list of `Result`) or `.summary` (the counts).
+`repairable` counts the values `repair()` changes by default, so a `nearest`
+suggestion is not counted:
 
 ```python
 rep = bg.report(genes, "hgnc", how="cache")

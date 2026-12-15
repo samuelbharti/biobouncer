@@ -47,7 +47,26 @@ check_id(
 
 The `normalized` column holds the canonical form of a valid input. The
 `suggestion` column holds a best-effort correction for an invalid but mappable
-input, such as the lowercase prefix above.
+input, such as the lowercase prefix above. The `suggestion_kind` column says
+what the suggestion is: `format` for the same id in its canonical form, as
+here, `replaced` for the successor of a retired id, `alias` for the approved
+symbol behind an HGNC alias, and `nearest` for an edit-distance guess that may
+name a different id.
+
+Other forms of the same id also get a `format` suggestion: a value with
+leading or trailing whitespace, the underscore form, and an IRI under a base
+the source lists.
+
+```{r forms}
+forms <- c(
+  " MONDO:0005148",
+  "MONDO_0005148",
+  "http://purl.obolibrary.org/obo/MONDO_0005148"
+)
+res <- check_id(forms, source_db = "mondo")
+res$suggestion
+res$suggestion_kind
+```
 
 For just the verdict, use `is_valid_id()`, which returns a logical vector.
 
@@ -60,6 +79,11 @@ is_valid_id(c("P04637", "p04637"), source_db = "uniprot")
 `cache` mode checks existence against a pinned, offline snapshot. A small
 `sample` snapshot ships with the package, so the examples below need no
 downloads. A real analysis pins a dated snapshot instead.
+
+With no `version`, cache mode reads the source's pinned snapshot or the newest
+one `biobouncer_pull()` downloaded. It never falls back to the sample, which is
+why the chunk below names it. The full HGNC set ships with the package, so an
+`hgnc` check needs no `version` (see [Clean a column](#clean-a-column)).
 
 ```{r cache}
 check_id(
@@ -88,8 +112,10 @@ it is not run in this vignette, but the call looks like this:
 # Live check against the Ensembl REST API.
 check_id("ENSG00000139618", source_db = "ensembl", how = "remote")
 
-# existence mode uses the snapshot that `version` names when it is installed,
-# otherwise remote, and pattern for a source with no resolver.
+# existence mode reads the snapshot that `version` names, or with no
+# `version` the default snapshot when one is installed. Otherwise it checks
+# remotely, or checks the pattern for a source with no resolver. The `how`
+# column names the mode that gave the answer.
 check_id("MONDO:0005148", source_db = "mondo", how = "existence", version = "sample")
 ```
 
@@ -109,10 +135,20 @@ so `pattern` mode can reject a well-formed id that belongs to the wrong species.
 # ENSMUSG is a mouse gene id.
 is_valid_id("ENSMUSG00000059552", source_db = "ensembl", species = "mus_musculus")
 is_valid_id("ENSMUSG00000059552", source_db = "ensembl", species = "homo_sapiens")
+
+# The common name and the NCBI taxon id work too.
+is_valid_id("ENSMUSG00000059552", source_db = "ensembl", species = "mouse")
+is_valid_id("ENSMUSG00000059552", source_db = "ensembl", species = 10090)
 ```
 
-`species` accepts a name such as `"homo_sapiens"` or an NCBI taxon id such as
-`9606`. A source that is not species-aware ignores the argument.
+`species` accepts a name such as `"homo_sapiens"`, a common name such as
+`"human"`, or an NCBI taxon id such as `9606` or `"9606"`. Any other value is
+an error that lists the accepted species. A source that is not species-aware
+ignores the argument with a warning.
+
+A versioned Ensembl id such as `ENSG00000139618.15` and a UniProt isoform such
+as `P04637-2` are valid and keep the form given. Cache and remote modes look up
+the id without the version or isoform suffix.
 
 ## HGVS variant syntax
 
@@ -134,6 +170,13 @@ is_valid_id(
 The last one is invalid: an insertion sits between two flanking positions,
 so it needs a range such as `c.76_77insG`.
 
+A protein change in one-letter amino acid codes is valid, and `normalized`
+gives it in three-letter codes.
+
+```{r hgvs-one-letter}
+check_id("NP_000537.3:p.R175H", source_db = "hgvs")$normalized
+```
+
 ## Clean a column
 
 Most input arrives as a whole column. `report_id()` checks the column in one
@@ -146,13 +189,18 @@ report_id(genes, "hgnc", how = "cache")
 ```
 
 `MLL` is a previous symbol of `KMT2A`, so it is invalid but repairable, and
-`KMT2A` is the suggestion. `repair_id()` substitutes the fixable values and
-leaves valid, unmappable, and missing values untouched, so it keeps the
-column's length and order and drops into `dplyr::mutate()`:
+`KMT2A` is the suggestion, of kind `replaced`. `repair_id()` substitutes the
+fixable values and leaves valid, unmappable, and missing values untouched, so
+it keeps the column's length and order and drops into `dplyr::mutate()`:
 
 ```{r repair}
 repair_id(genes, "hgnc", how = "cache")
 ```
+
+A suggestion of kind `format`, `replaced`, or `alias` counts as repairable,
+and `repair_id()` applies it. A `nearest` suggestion is a guess by spelling,
+which for a gene symbol can be a different gene. The report counts it as
+invalid, and `repair_id()` applies it only with `fuzzy = TRUE`.
 
 Calling `summary()` on a report returns the counts as a one-row table.
 
@@ -179,12 +227,15 @@ ids[is_mondo(ids)]
 ```
 
 For Shiny apps, `sv_biobouncer()` returns a shinyvalidate rule. The rule returns
-`NULL` for a valid input and a message otherwise:
+`NULL` for a valid input and a message otherwise. It also returns `NULL` for
+an empty input, so `shinyvalidate::sv_required()` decides whether a value is
+needed. A value of only spaces fails.
 
 ```{r shiny}
 rule <- sv_biobouncer("mondo")
 rule("MONDO:0005148")
 rule("mondo:5148")
+rule("")
 ```
 
 ## Generating test data
