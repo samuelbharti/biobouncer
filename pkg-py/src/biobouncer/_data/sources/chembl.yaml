@@ -9,8 +9,7 @@ normalize:
   case: upper
 # remote mode checks existence against the ChEMBL id-lookup endpoint, which
 # resolves an id of any entity type. This is an existence check only; the lookup
-# status field is not interpreted yet, so an obsolete id is not reported with a
-# successor.
+# status field is not read, so an obsolete id is not reported with a successor.
 remote:
   resolver: chembl
 provenance:

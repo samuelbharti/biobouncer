@@ -85,8 +85,8 @@
       )
     }
   }
-  # Radix sort for code-point order matching Python's sorted(), so R and Python
-  # pick the same default snapshot when several are installed.
+  # Radix sort gives code-point order, as Python's sorted() does, so R and Python
+  # list installed versions in the same order.
   sort(unique(versions), method = "radix")
 }
 
@@ -435,10 +435,10 @@ biobouncer_snapshots <- function() {
 }
 
 # Reject a caller-supplied version that could traverse the filesystem. The
-# version is interpolated into a snapshot filename, so a value with a path
-# separator or a ".." component is refused, so it cannot read or write
-# outside the per-source snapshot folder. Legitimate versions ("sample", a dated
-# "2026-07-07") pass through unchanged. Mirrors _validate_version() in Python.
+# version is interpolated into a snapshot filename, so a value that holds a path
+# separator or ".." is refused: it could read or write outside the per-source
+# snapshot folder. Normal versions such as "sample" or a dated "2026-07-07" pass
+# unchanged. Mirrors _validate_version() in Python.
 .validate_version <- function(version) {
   if (
     length(version) != 1 ||

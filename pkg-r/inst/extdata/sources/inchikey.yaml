@@ -4,7 +4,7 @@ description: Hashed InChI keys identifying chemical structures.
 # A 14-letter connectivity hash, a 10-letter block (remaining layers, flags, and
 # version), and a final protonation letter. All uppercase; a lowercase input is
 # suggested in its canonical case. Pattern only: existence would need a UniChem
-# or PubChem lookup, which is not offered yet.
+# or PubChem lookup, and there is no resolver for either.
 pattern: '[A-Z]{14}-[A-Z]{10}-[A-Z]'
 example: 'BSYNRYMUTXBXSQ-UHFFFAOYSA-N'
 normalize:

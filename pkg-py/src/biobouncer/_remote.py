@@ -3,14 +3,8 @@
 Remote mode mirrors cache mode, with membership in a pinned snapshot replaced by
 live existence via a resolver. A resolver names one API and knows how to build a
 lookup URL, read a status and body into an existence verdict, and reduce a
-response to the minimal body to cache. The resolvers cover OLS (EBI
-Ontology Lookup Service) for the ontology sources, Ensembl for stable ids,
-UniProt for protein accessions, Mutalyzer for HGVS variant descriptions, dbSNP
-for reference SNP ids, RCSB PDB for structure ids, ChEMBL for compound and other
-entity ids, Reactome for pathway stable ids, the EBI InterPro API for InterPro
-and Pfam accessions, Rfam for RNA families, UniParc for unique sequences, the EBI
-Complex Portal for macromolecular complexes, WikiPathways for pathways, and NCBI
-E-utilities for RefSeq and ClinVar accessions.
+response to the minimal body to cache. ``_RESOLVERS`` maps each
+``remote.resolver`` name in the source specs to its resolver.
 """
 
 from __future__ import annotations

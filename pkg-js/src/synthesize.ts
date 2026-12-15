@@ -1,6 +1,6 @@
-// Build a synthetic, labeled column of ids for any source, ported from
-// pkg-py/src/biobouncer/synthetic.py. Every value is labeled by running the
-// checker itself, so the labels are correct and match synthesize_ids in R.
+// Build a synthetic, labeled column of ids for any source. Mirrors
+// pkg-py/src/biobouncer/synthetic.py. Each value is labeled with the verdict
+// checkId() gives it, and the column matches synthesize_ids() in R.
 
 import { snapshotRetired, snapshotSet } from "./cache";
 import { checkId } from "./core";

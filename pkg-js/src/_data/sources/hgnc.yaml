@@ -2,9 +2,9 @@ key: hgnc
 name: HGNC gene symbols
 description: Approved HUGO Gene Nomenclature Committee gene symbols.
 # Gene symbols have no strict shape, so pattern mode is only a loose token check
-# using ASCII classes so R and Python agree. Existence is checked in cache mode
-# against the approved-symbol snapshot; a withdrawn or previous symbol resolves
-# to its approved successor through the snapshot's retired-map sidecar.
+# using ASCII classes so R, Python, and JavaScript agree. Existence is checked in
+# cache mode against the approved-symbol snapshot; a withdrawn or previous symbol
+# resolves to its approved successor through the snapshot's retired-map sidecar.
 pattern: "[A-Za-z0-9][A-Za-z0-9._@-]*"
 example: 'TP53'
 species_aware: false
@@ -22,7 +22,6 @@ cache:
 remote:
   resolver: genenames
 # In cache mode, a well-formed symbol that is neither approved nor a known
-# In cache mode, a well-formed symbol that is neither approved nor a known
 # previous symbol falls back to the nearest approved symbol within this edit
 # distance, so a typo like TP52 suggests TP53.
 #
@@ -33,11 +32,9 @@ remote:
 # corrupt them. The suggestion is always the snapshot's own spelling, so both
 # c9orf72 and C9ORF72 suggest C9orf72.
 #
-# Without it, case silently consumes the edit budget and the suggestion is wrong,
-# not merely absent: tp53 lands 2 edits from both TP53 and CD53, and the
-# tie-break picks the wrong gene, while brca1 is 4 edits from BRCA1 and out of
-# reach entirely. Lowercase symbols are common in real data, so this is the
-# normal case, not an edge case.
+# Without it, case uses up the edit budget: tp53 is 2 edits from both TP53 and
+# CD53 and the tie-break picks CD53, while brca1 is 4 edits from BRCA1 and out of
+# reach.
 suggest:
   case_insensitive: true
   fuzzy:

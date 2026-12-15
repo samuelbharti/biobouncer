@@ -1,4 +1,4 @@
-// Verify the browser bundle is actually browser-safe: no node builtins survive in
+// Verify the browser bundle is browser-safe: no node builtins survive in
 // the output, and the filesystem-free seam behaves. Run after build, when
 // dist/browser exists. The platform:browser build already fails on a stray
 // node:fs import, so this is a second, explicit check with a clear message.
@@ -50,7 +50,7 @@ if (isValidId("mondo:5148", "mondo") !== false) {
   problems.push("pattern mode failed on a malformed id in the browser bundle");
 }
 
-// No filesystem means no snapshots, and cache mode fails cleanly (not a crash).
+// No filesystem means no snapshots, and cache mode throws MissingDependencyError.
 if (snapshots().length !== 0) {
   problems.push("snapshots() should be empty in the browser bundle");
 }

@@ -1,7 +1,7 @@
 """Pattern mode: offline, deterministic checks against a source regex.
 
-The regexes live in the shared spec and use ASCII classes so that R (PCRE) and
-Python agree element for element.
+The regexes live in the shared spec and use ASCII classes so that R (PCRE),
+Python (re), and JavaScript (RegExp) agree element for element.
 """
 
 from __future__ import annotations
@@ -87,7 +87,7 @@ def _ensembl_species_prefix(species_block: dict, species) -> str | None:
 def _species_ok(source: Source, ident: str, species) -> bool:
     """Whether ``ident`` is consistent with the requested ``species``.
 
-    Lenient: a missing species, a source without a species scheme we know, or
+    Lenient: a missing species, a source with no supported species scheme, or
     a species outside the map all pass. A non-Ensembl-shaped id also passes;
     the base pattern decides shape.
     """

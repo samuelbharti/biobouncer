@@ -1,5 +1,7 @@
 # Adapters wrap the core classifier for other validation frameworks. They never
-# duplicate validation logic; each one calls is_valid_id().
+# duplicate validation logic; each one calls is_valid_id(). In every adapter only
+# an explicit FALSE fails: a missing value (NA) passes, matching the pandera and
+# narwhals column checks in the Python package.
 
 #' Check that identifiers are valid
 #'
@@ -29,8 +31,6 @@ check_valid_id <- function(
     species = species,
     version = version
   )
-  # A missing cell (NA) is not a failure, matching the pandera and narwhals
-  # column checks in the Python package: only an explicit FALSE fails.
   failed <- vapply(valid, isFALSE, logical(1))
   if (!any(failed)) {
     return(TRUE)
@@ -135,7 +135,6 @@ sv_biobouncer <- function(
   force(version)
   force(message)
   function(value) {
-    # Only an explicit FALSE fails; a missing value is not a failed id.
     failed <- any(vapply(
       is_valid_id(
         value,
@@ -195,8 +194,6 @@ id_predicate <- function(
   force(species)
   force(version)
   function(x) {
-    # Only an explicit FALSE fails; a missing cell (NA) passes, so it is never
-    # dropped by a filter, matching the pandera and narwhals checks in Python.
     !vapply(
       is_valid_id(
         x,

@@ -1,4 +1,4 @@
-// Remote mode: live existence checks against source web services, ported from
+// Remote mode: live existence checks against source web services. Mirrors
 // pkg-py/src/biobouncer/_remote.py. Network I/O is async in JS, so the remote
 // path is async (checkIdAsync) while the offline modes stay synchronous.
 //
@@ -67,14 +67,14 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-// Query parameters that carry a credential, never persisted or shown.
+/** Mask the NCBI key and email in a URL before it is cached or shown. */
 function redactUrl(url: string): string {
   return url.replace(/([?&](?:api_key|email)=)[^&]*/g, "$1REDACTED");
 }
 
-// --- NCBI politeness --------------------------------------------------------
 // NCBI throttles E-utilities to three requests a second anonymously and ten with
-// an API key. Other hosts are not gated. Matches Python's _min_interval_for.
+// an API key, so requests to an NCBI host are spaced out. Other hosts are not
+// gated. Matches Python's _min_interval_for.
 
 function hostOf(url: string): string {
   try {
@@ -241,9 +241,8 @@ async function send(url: string, post: string | null): Promise<RemoteResponse> {
   return { status: r.status as number, body };
 }
 
-// ---------------------------------------------------------------------------
-// Resolvers
-// ---------------------------------------------------------------------------
+// Resolvers. Each one builds the request for an id and reads the existence
+// verdict from the response.
 
 interface Resolver {
   name: string;
@@ -725,10 +724,7 @@ export function requireResolver(spec: SourceSpec): void {
   getResolver(spec);
 }
 
-// ---------------------------------------------------------------------------
-// Lookup and batch verdicts
-// ---------------------------------------------------------------------------
-
+/** The outcome of one id's remote lookup. */
 interface Lookup {
   valid: boolean;
   successor: string | null;
@@ -736,12 +732,12 @@ interface Lookup {
   fetchedAt: string | null;
 }
 
-// --- On-disk response cache (Node-only) ------------------------------------
-// A remote response is cached under the cache dir so a repeat check of the same
-// id does not hit the network. The cache is local and per-language; it never
-// changes a verdict, which is always recomputed from the cached status and body,
-// with species compared at read time. An indeterminate response is never cached.
-// The browser build has no disk, so it skips the cache.
+// The on-disk response cache (Node-only). A remote response is cached under the
+// cache dir so a repeat check of the same id does not hit the network. The cache
+// is local and per-language; it never changes a verdict, which is always
+// recomputed from the cached status and body, with species compared at read time.
+// An indeterminate response is never cached. The browser build has no disk, so it
+// skips the cache.
 
 /** Every character outside [A-Za-z0-9._-] becomes "_", as in R and Python. */
 export function safeIdent(id: string): string {
@@ -914,7 +910,7 @@ async function remoteLookup(
   }
 }
 
-/** One verdict tuple per item, in input order. fetchedAt is the stamp of the response used. */
+/** The verdict for one input item. fetchedAt is the stamp of the response used. */
 export interface RemoteVerdict {
   valid: boolean | null;
   normalized: string | null;

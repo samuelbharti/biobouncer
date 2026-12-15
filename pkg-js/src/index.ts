@@ -3,7 +3,7 @@
 // The API mirrors the R and Python packages and returns the same verdicts,
 // enforced by the shared conformance corpus. Names are idiomatic camelCase in
 // memory; serialized output uses the shared snake_case schema so result data is
-// identical across languages. This file grows as each phase lands.
+// identical across languages.
 
 // A named import so the bundler pulls in only the version, not all of package.json.
 import { version as pkgVersion } from "../package.json";

@@ -2,9 +2,9 @@
 //
 // cache.ts and remote.ts reach the disk and the environment only through this
 // module. The browser build swaps it for io.browser.ts (a filesystem-free stub),
-// which is how the package bundles for the browser without pulling in node:fs and
-// friends. Keep this file the only place in the runtime graph that imports node
-// builtins.
+// which is how the package bundles for the browser without pulling in node:fs or
+// any other Node builtin. Keep this file the only place in the runtime graph that
+// imports Node builtins.
 
 import { createHash } from "node:crypto";
 import {

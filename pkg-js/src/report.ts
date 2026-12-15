@@ -1,4 +1,4 @@
-// Validate and report on a whole column, ported from pkg-py/src/biobouncer/report.py.
+// Validate and report on a whole column. Mirrors pkg-py/src/biobouncer/report.py.
 // report() classifies the column; Report.repair() substitutes the fixable values.
 
 import { type CheckOptions, checkId, checkIdAsync, type IdValue } from "./core";

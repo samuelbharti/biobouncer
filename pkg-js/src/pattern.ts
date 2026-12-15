@@ -1,5 +1,5 @@
-// Pattern mode: offline, deterministic checks against a source regex, ported
-// from pkg-py/src/biobouncer/_pattern.py. The regexes use ASCII classes so R
+// Pattern mode: offline, deterministic checks against a source regex. Mirrors
+// pkg-py/src/biobouncer/_pattern.py. The regexes use ASCII classes so R
 // (PCRE), Python (re), and JavaScript (RegExp) agree element for element.
 
 import type { SourceSpec } from "./registry";

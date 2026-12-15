@@ -75,8 +75,6 @@ def sources() -> list[str]:
 def source_info() -> list[dict]:
     """Describe every source, one dict per source, sorted by key.
 
-    Each dict answers "what does a valid id look like and how can I check it?".
-
     Returns:
         A list of dicts with keys ``key``, ``name``, ``example`` (a valid
         identifier for the source), ``modes`` (the checking modes it supports),

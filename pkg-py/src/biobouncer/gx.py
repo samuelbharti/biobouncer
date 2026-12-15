@@ -1,8 +1,8 @@
 """Great Expectations integration: a column-map expectation for identifiers.
 
 This module requires Great Expectations, an optional dependency. Install it with
-``pip install "biobouncer[gx]"``. The adapter never duplicates validation logic; it
-calls :func:`biobouncer.is_valid_id`.
+``pip install "biobouncer[gx]"``. The expectation checks each value with
+:func:`biobouncer.is_valid_id`, so its verdicts match the core API.
 
 Example:
     >>> import pandas as pd

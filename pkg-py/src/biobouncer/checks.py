@@ -1,8 +1,8 @@
 """pandera integration: a Check for validating a column of identifiers.
 
 This module requires pandera, an optional dependency. Install it with
-``pip install biobouncer[adapters]``. The adapter never duplicates validation
-logic; it calls :func:`biobouncer.is_valid_id`.
+``pip install biobouncer[adapters]``. The check calls
+:func:`biobouncer.is_valid_id`, so its verdicts match the core API.
 
 Example:
     >>> import pandas as pd

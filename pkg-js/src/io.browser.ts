@@ -1,11 +1,11 @@
 // Filesystem and environment seam (browser stub).
 //
 // The browser build aliases "./io" to this file (see tsup.browser.config.ts), so
-// nothing in the browser bundle imports node:fs, node:zlib, or friends. There is
-// no filesystem here: cache mode is Node-only and degrades cleanly, while
-// pattern mode (pure logic) and remote mode (fetch) work unchanged. The remote
-// on-disk response cache simply turns into a no-op, so every remote check goes to
-// the network.
+// nothing in the browser bundle imports node:fs, node:zlib, or any other Node
+// builtin. There is no filesystem here: cache mode is Node-only and throws
+// MissingDependencyError, while pattern mode (pure logic) and remote mode (fetch)
+// work unchanged. The remote on-disk response cache turns into a no-op, so every
+// remote check goes to the network.
 
 /** True when a real filesystem is available (never, in the browser). */
 export const HAS_FS = false;

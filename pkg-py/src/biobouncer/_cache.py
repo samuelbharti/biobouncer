@@ -27,7 +27,12 @@ from ._registry import Source, get_source
 
 
 class MissingVersionError(ValueError):
-    """Raised when cache mode is used without a version."""
+    """Raised when no version is given and none can be found.
+
+    Cache mode raises it when no snapshot is installed to default to. ``pull()``
+    raises it when the download names no version and the source sets no
+    ``default_version``.
+    """
 
 
 class MissingSnapshotError(FileNotFoundError):

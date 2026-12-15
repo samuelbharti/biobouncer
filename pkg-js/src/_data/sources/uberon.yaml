@@ -1,7 +1,8 @@
 key: uberon
 name: Uberon
 description: Uberon cross-species anatomy ontology terms.
-# CURIE core pattern in ASCII classes so R (PCRE) and Python (re) agree.
+# CURIE core pattern in ASCII classes so R (PCRE), Python (re),
+# and JavaScript (RegExp) agree.
 pattern: "UBERON:[0-9]{7}"
 example: 'UBERON:0002107'
 species_aware: false

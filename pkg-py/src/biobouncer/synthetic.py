@@ -4,13 +4,14 @@
 ids, repairable ids (a wrong-case or unpadded form that suggests a valid one, or a
 retired id that maps to a successor), hard-invalid ids, and missing cells. Every
 value is labeled by running the checker itself, so the labels are always correct
-and match what the R ``synthesize_ids`` produces for the same source.
+and match what R's ``synthesize_ids`` and the JavaScript ``synthesize`` produce
+for the same source.
 
 It works in ``pattern`` mode (the shape) for any source, and in ``cache`` mode (the
 snapshot) for a source that ships one. It is useful for exercising a validation
 pipeline (feed the column to ``report``, ``repair``, or an adapter) and for
 teaching, without hand-writing test data. The generation is deterministic and
-offline: the same arguments always produce the same column, in both languages.
+offline: the same arguments always produce the same column, in every package.
 """
 
 from __future__ import annotations

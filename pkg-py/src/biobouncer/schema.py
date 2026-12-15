@@ -1,9 +1,10 @@
 """The single serialization point for a check result.
 
-Both the R and Python packages read the field order and version from one vendored
-description (``_data/schema/result.json``), so a serialized result has the same
-shape in either language. The command-line JSON output and the DataFrame report
-both go through here; nothing else should hand-build a result payload.
+The R, Python, and JavaScript packages read the field order and version from
+one vendored description (``_data/schema/result.json``), so a serialized result
+has the same shape in every language. The command-line JSON output and the
+DataFrame report both go through here; nothing else should hand-build a result
+payload.
 
 ``schema_version`` labels the payload shape. Read it before the fields: it is
 bumped whenever a field is added, removed, or renamed, so a consumer can tell one

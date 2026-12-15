@@ -9,7 +9,7 @@ example: 'R-HSA-68886'
 normalize:
   case: upper
 # remote mode checks existence against the Reactome content service. This is an
-# existence check only; a superseded stable id is not yet reported with its
+# existence check only; a superseded stable id is not reported with its
 # successor.
 remote:
   resolver: reactome

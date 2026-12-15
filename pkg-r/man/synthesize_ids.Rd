@@ -44,18 +44,18 @@ column (pattern mode).}
 A \link[tibble:tibble]{tibble} with the columns \code{input}, \code{category}
 (\code{"valid"}, \code{"repairable"}, \code{"invalid"}, or \code{"missing"}), and the \code{valid},
 \code{normalized}, and \code{suggestion} the checker returned for that input. Categories
-a source cannot produce are simply absent.
+a source cannot produce are absent.
 }
 \description{
 \code{synthesize_ids()} builds a small "messy column" for a source: a mix of
 well-formed ids, repairable ids (a wrong-case or unpadded form that suggests a
-valid one), hard-invalid ids, and missing cells. Every value is labeled by
-running the checker, so the labels are always correct and match what the Python
-\code{synthesize()} produces for the same source. It works in \code{pattern} mode (the
-shape) for any source and in \code{cache} mode (the snapshot) for a source that ships
-one. It is useful for exercising a validation pipeline (feed the column to
-\code{\link[=report_id]{report_id()}}, \code{\link[=repair_id]{repair_id()}}, or an adapter) without hand-writing test data. The
-generation is deterministic and offline.
+valid one), hard-invalid ids, and missing cells. Each value is labeled with the
+verdict \code{\link[=check_id]{check_id()}} gives it, and the column matches what the Python and
+JavaScript \code{synthesize()} produce for the same source. It works in \code{pattern}
+mode (the shape) for any source and in \code{cache} mode (the snapshot) for a source
+that ships one. It is useful for exercising a validation pipeline (feed the
+column to \code{\link[=report_id]{report_id()}}, \code{\link[=repair_id]{repair_id()}}, or an adapter) without hand-writing
+test data. The generation is deterministic and offline.
 }
 \examples{
 synthesize_ids("mondo")

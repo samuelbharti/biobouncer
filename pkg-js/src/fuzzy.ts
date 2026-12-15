@@ -1,4 +1,4 @@
-// Fuzzy "did you mean" for cache mode, ported from pkg-py/src/biobouncer/_fuzzy.py.
+// Fuzzy "did you mean" for cache mode. Mirrors pkg-py/src/biobouncer/_fuzzy.py.
 // Bounded unit-cost Levenshtein (insert/delete/substitute = 1, no transposition),
 // nearest candidate within k, ties broken by the code-point-smallest candidate in
 // the snapshot's own spelling. Lengths and edits count Unicode code points, as

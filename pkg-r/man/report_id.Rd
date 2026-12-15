@@ -37,9 +37,11 @@ different species is invalid: Ensembl is checked from its id prefix (in
 \code{pattern} and \code{remote} modes), and UniProt from the entry's organism in
 \code{remote} mode. A species outside the source map is not checked.}
 
-\item{version}{Snapshot version. In \code{cache} mode it selects the snapshot and
-defaults to the latest installed one when omitted; it selects the snapshot
-for \code{existence} mode; ignored in \code{pattern} and \code{remote} modes.}
+\item{version}{Snapshot version for \code{cache} and \code{existence} modes. When it is
+omitted in \code{cache} mode, the source's pinned default version is used if that
+snapshot is installed, else the newest installed version other than
+\code{"sample"}, else \code{"sample"}. In \code{existence} mode a snapshot answers only when
+\code{version} names an installed one. Ignored in \code{pattern} and \code{remote} modes.}
 
 \item{refresh}{In remote checks, skip any cached response and refetch. Ignored
 by the offline modes.}
@@ -62,8 +64,7 @@ counts.
 \description{
 \code{report_id()} runs \code{\link[=check_id]{check_id()}} over a column and returns its result table
 with the extra class \code{biobouncer_report}, so it prints with a one-line summary of
-how many values are valid, repairable, invalid, or missing. It is the
-recommended entry point for inspecting and cleaning a column. Use \code{\link[=repair_id]{repair_id()}}
+how many values are valid, repairable, invalid, or missing. Use \code{\link[=repair_id]{repair_id()}}
 inside \code{dplyr::mutate()} to substitute the fixable values. For enforcing
 validity inside a framework, reach for the adapters such as \code{\link[=id_predicate]{id_predicate()}}.
 }
